@@ -127,6 +127,8 @@ async function carregar(forcar) {
 const ativos = l => l.filter(x => x.ativo !== false);
 const itemDe = id => D.itens.find(i => i.id === id) || { nome: '(item apagado)', unidade: '' };
 const localDe = id => D.locais.find(l => l.id === id) || { nome: '—' };
+/* Estoques de onde a entrega saiu: uma entrega pode pegar EPI de mais de um (30/11/2026). */
+const estoquesDa = e => [...new Set(e.linhas.map(l => l.local_id))].map(id => localDe(id).nome).join(' + ');
 const funcDe = id => (estado.funcionarios || []).find(f => f.id === id);
 const contaNoLocal = (i, localId) => !Array.isArray(i.locais_contagem) || !i.locais_contagem.length || i.locais_contagem.includes(localId);
 const saldosDo = localId => saldosEpi(D, localId);
@@ -464,8 +466,12 @@ function telaDevol(tela) {
    para corrigir funcionário, data e EPIs: o lançamento é o mesmo (o Nº da
    entrega não muda, porque o banco numera por lancamento_id), as linhas velhas
    saem (voltam para o saldo) e entram as novas. Assinada, o botão some. */
-const FORM = { func: '', data: '', local: '', editando: '', num: null, linhas: [{ item: '', qtd: '1', mer: '' }] };
-const limparForm = () => Object.assign(FORM, { func: '', data: '', local: '', editando: '', num: null, linhas: [{ item: '', qtd: '1', mer: '' }] });
+/* Estoque por item (30/11/2026, pedido dele: "ao dar saída para o funcionário
+   quero selecionar por estoque cada item"). FORM.local é o estoque padrão da
+   entrega (o campo de cima, junto do funcionário); cada EPI pode ter o seu em
+   l.local, e vazio quer dizer "segue o padrão". */
+const FORM = { func: '', data: '', local: '', editando: '', num: null, linhas: [{ item: '', qtd: '1', mer: '', local: '' }] };
+const limparForm = () => Object.assign(FORM, { func: '', data: '', local: '', editando: '', num: null, linhas: [{ item: '', qtd: '1', mer: '', local: '' }] });
 
 function guia(id, passos) {
   try { if (localStorage.getItem('gr.guia.' + id) === 'x') return ''; } catch (e) { /* sem armazenamento */ }
@@ -507,7 +513,6 @@ function telaSaida(tela) {
       <div class="epm-bloco">
         <div class="epm-passo"><i>2</i> O que vai levar</div>
         <div id="epmLinhas" class="epm-itens"></div>
-        <datalist id="epmItens"></datalist>
         <button class="btn epm-mais" type="button" id="epmMais">+ Outro EPI</button>
       </div>
       <div class="barra entre epm-pe">
@@ -543,7 +548,7 @@ function telaSaida(tela) {
     <div class="epm-lista">
     ${vis.length ? vis.map(e => `<div class="epm-ent${SEL.has(e.id) ? ' marcada' : ''}">
       <input type="checkbox" class="epm-marca" data-epm-sel="${esc(e.id)}"${SEL.has(e.id) ? ' checked' : ''} title="Marcar para imprimir">
-      <div class="epm-ent-txt"><b>${esc(e.funcionario)}</b> <span class="dc-sem">${e.num ? `Nº ${numEntrega(e)} · ` : ''}${br(e.data)} · ${esc(localDe(e.local_id).nome)}</span><br>
+      <div class="epm-ent-txt"><b>${esc(e.funcionario)}</b> <span class="dc-sem">${e.num ? `Nº ${numEntrega(e)} · ` : ''}${br(e.data)} · ${esc(estoquesDa(e))}</span><br>
         <span class="epm-ent-itens">${e.linhas.map(l => `${esc(mostra(l.quantidade))} ${esc(nomeSemCa(itemDe(l.item_id).nome))}${l.ca ? ` <span class="dc-sem">CA ${esc(l.ca)}</span>` : ''}`).join(' · ')}</span></div>
       <div class="epm-ent-acoes">
         ${e.assinada ? '' : `<button class="btn mini" type="button" data-epm-editar="${esc(e.id)}" title="Corrigir o funcionário, a data ou os EPIs">✎ Editar</button>`}
@@ -562,7 +567,7 @@ function telaSaida(tela) {
   $('epmVerTrocas')?.addEventListener('click', () => { F.verTrocas = F.verTrocas ? '' : 'atrasada'; desenhar(); });
   tela.querySelectorAll('[data-epm-trocar]').forEach(b => b.addEventListener('click', () => {
     const t = listaTrocas[+b.dataset.epmTrocar], f = funcDe(t.funcionario_id);
-    Object.assign(FORM, { func: f ? f.id : '', local: '', linhas: [{ item: t.item.nome, qtd: '1', mer: '1' }] });
+    Object.assign(FORM, { func: f ? f.id : '', local: '', linhas: [{ item: t.item.nome, qtd: '1', mer: '1', local: '' }] });
     F.verTrocas = ''; desenhar(); $('epmForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
   $('epmBusca').addEventListener('input', ev => { F.busca = ev.target.value; const p = ev.target.selectionStart; desenhar(); const i = $('epmBusca'); i.focus(); i.setSelectionRange(p, p); });
@@ -609,8 +614,9 @@ function telaSaida(tela) {
 function abrirEdicao(e) {
   const g = new Map();
   for (const l of e.linhas) {
-    const k = [l.item_id, l.ca || '', l.mer || '', l.faz || ''].join('|');
-    const x = g.get(k) || { item: itemDe(l.item_id).nome, qtd: 0, mer: l.mer || '4', faz: l.faz || '', ca: l.ca || '', merManual: true, fazManual: true };
+    const k = [l.local_id, l.item_id, l.ca || '', l.mer || '', l.faz || ''].join('|');
+    const x = g.get(k) || { item: itemDe(l.item_id).nome, qtd: 0, mer: l.mer || '4', faz: l.faz || '', ca: l.ca || '',
+      local: l.local_id || '', merManual: true, fazManual: true, localManual: true };
     x.qtd += Number(l.quantidade) || 0;
     g.set(k, x);
   }
@@ -665,32 +671,38 @@ function ligarForm() {
   // FORM.func guarda o id do funcionário escolhido (13/11/2026: seletor próprio, não a lista do navegador)
   const funcSel = () => FORM.func ? funcs.find(f => f.id === FORM.func) || null : null;
   const localAtual = () => FORM.local || (D.locais[0] || {}).id || '';
-  let sal = new Map();
+  /* estoque desta linha: o dela, ou o padrão de cima (30/11/2026) */
+  const localLinha = l => l.local || localAtual();
+  /* saldo de cada estoque, contado uma vez por desenho da tela */
+  const CACHE_SAL = new Map();
+  const salDe = loc => { if (!CACHE_SAL.has(loc)) CACHE_SAL.set(loc, saldosDo(loc)); return CACHE_SAL.get(loc); };
+  const salL = l => salDe(localLinha(l));
   const jaRecebeu = (fid, item) => ativos(D.movimentos).some(m => m.sentido === 'saida' && m.funcionario_id === fid && tipoDoEpi(itemDe(m.item_id).nome) === tipoDoEpi(item.nome));
 
   const info = () => {
     const f = funcSel();
-    const locSel = `<select id="epmLocal" title="Estoque de onde o EPI sai">${D.locais.map(l => `<option value="${esc(l.id)}"${l.id === localAtual() ? ' selected' : ''}>${esc(l.nome)}</option>`).join('')}</select>`;
-    if (!f) { $('epmInfo').innerHTML = `Sai do estoque ${locSel}`; ligarLocal(); return; }
+    const locSel = `<select id="epmLocal" title="Estoque padrão da entrega — dá para trocar em cada EPI">${D.locais.map(l => `<option value="${esc(l.id)}"${l.id === localAtual() ? ' selected' : ''}>${esc(l.nome)}</option>`).join('')}</select>`;
+    if (!f) { $('epmInfo').innerHTML = `Sai do estoque ${locSel} <span class="dc-sem">(dá para trocar em cada EPI)</span>`; ligarLocal(); return; }
     const tr = trocas().filter(t => t.funcionario_id === f.id);
     const atr = tr.filter(t => t.sit.chave === 'atrasada' || t.sit.chave === 'logo');
-    $('epmInfo').innerHTML = `${f.tam_calcado ? 'calçado <b>' + esc(f.tam_calcado) + '</b> · ' : ''}${f.tam_camisa ? 'roupa <b>' + esc(f.tam_camisa) + '</b> · ' : ''}sai do estoque ${locSel}
+    $('epmInfo').innerHTML = `${f.tam_calcado ? 'calçado <b>' + esc(f.tam_calcado) + '</b> · ' : ''}${f.tam_camisa ? 'roupa <b>' + esc(f.tam_camisa) + '</b> · ' : ''}sai do estoque ${locSel} <span class="dc-sem">(dá para trocar em cada EPI)</span>
       ${atr.length ? `<br><span class="epm-avisinho">⟳ trocar: ${atr.map(t => esc(nomeSemCa(t.item.nome)) + ' (' + esc(t.sit.rotulo) + ')').join(', ')}</span>` : ''}
       ${!tr.length ? '<br><span class="dc-sem">Primeira entrega registrada para ele.</span>' : ''}`;
     ligarLocal();
   };
   const ligarLocal = () => $('epmLocal').addEventListener('change', ev => { FORM.local = ev.target.value; trocarLocal(); });
   const infoItem = l => {
-    const it = l.item ? itemPeloNome(l.item, localAtual()) : null;
+    const loc = localLinha(l);
+    const it = l.item ? itemPeloNome(l.item, loc) : null;
     if (!it) return l.item ? '<span class="es-num-falta">não está no cadastro de EPIs</span>' : '';
-    const ls = sal.get(it.id), s = (ls || {}).saldo || 0, semCa = ls ? (ls.porCa.get('') || 0) : 0;
-    return `<span class="${s <= 0 ? 'es-num-falta' : ''}">tem ${esc(mostra(s))} ${esc(it.unidade || '')} no estoque</span>${semCa && casDe(it).length > 1 ? ` · ${esc(mostra(semCa))} contado${semCa === 1 ? '' : 's'} sem separar o CA` : ''}`;
+    const ls = salL(l).get(it.id), s = (ls || {}).saldo || 0, semCa = ls ? (ls.porCa.get('') || 0) : 0;
+    return `<span class="${s <= 0 ? 'es-num-falta' : ''}">tem ${esc(mostra(s))} ${esc(it.unidade || '')} no estoque ${esc(localDe(loc).nome)}</span>${semCa && casDe(it).length > 1 ? ` · ${esc(mostra(semCa))} contado${semCa === 1 ? '' : 's'} sem separar o CA` : ''}`;
   };
   /* CA da linha: só os CAs daquele EPI, com saldo e validade; já vem o padrão. */
   const caSel = (l, i) => {
-    const it = l.item ? itemPeloNome(l.item, localAtual()) : null;
+    const it = l.item ? itemPeloNome(l.item, localLinha(l)) : null;
     if (!it) return `<select data-l="${i}" data-c="ca" disabled><option>—</option></select>`;
-    const ops = opcoesCa(it, sal.get(it.id));
+    const ops = opcoesCa(it, salL(l).get(it.id));
     if (!ops.length) return `<select data-l="${i}" data-c="ca" disabled><option value="">sem CA no cadastro</option></select>`;
     if (!l.ca || !ops.some(o => o.ca === l.ca)) l.ca = caPadrao(ops);
     const ord = [...ops].sort((a, b) => (a.ruim - b.ruim) || (b.tem > 0) - (a.tem > 0) || String(a.validade).localeCompare(String(b.validade)));
@@ -705,11 +717,17 @@ function ligarForm() {
   const fazSel = (l, i) => { if (!l.faz) l.faz = fazPadrao();
     return `<select data-l="${i}" data-c="faz" title="Fazenda onde o EPI vai ser usado (FAZ na ficha)">${fazendasLegenda().map(z =>
       `<option value="${esc(z.letra)}"${l.faz === z.letra ? ' selected' : ''}>${esc(z.letra)} · ${esc(z.nome)}</option>`).join('')}</select>`; };
+  /* Estoque de onde este EPI sai (30/11/2026): vem o padrão de cima, dá para
+     trocar em cada linha. A lista de EPIs, o saldo e os CAs seguem este campo. */
+  const estSel = (l, i) => `<select data-l="${i}" data-c="local" title="Estoque de onde este EPI sai">${D.locais.map(x =>
+    `<option value="${esc(x.id)}"${x.id === localLinha(l) ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>`;
   const desenharLinhas = () => {
     $('epmLinhas').innerHTML = FORM.linhas.map((l, i) => `<div class="epm-linha${l.item ? ' cheia' : ''}">
       ${FORM.linhas.length > 1 ? `<span class="epm-num">${i + 1}</span>` : ''}
-      <label class="campo epm-epi">EPI<input type="text" list="epmItens" data-l="${i}" data-c="item" value="${esc(l.item)}" placeholder="digite o EPI">
+      <label class="campo epm-epi">EPI<input type="text" list="epmItens${i}" data-l="${i}" data-c="item" value="${esc(l.item)}" placeholder="digite o EPI">
         <small data-info="${i}">${infoItem(l)}</small></label>
+      <datalist id="epmItens${i}">${opcoesItens(localLinha(l), salL(l))}</datalist>
+      <label class="campo epm-est">Estoque<span data-estsel="${i}">${estSel(l, i)}</span></label>
       <label class="campo epm-ca">CA<span data-casel="${i}">${caSel(l, i)}</span></label>
       <label class="campo epm-qtd">Qtd<input type="number" min="1" step="1" inputmode="numeric" data-l="${i}" data-c="qtd" value="${esc(l.qtd)}"></label>
       <label class="campo epm-faz">Fazenda de uso${fazSel(l, i)}</label>
@@ -721,15 +739,26 @@ function ligarForm() {
       const ev = inp.tagName === 'SELECT' ? 'change' : 'input';
       inp.addEventListener(ev, () => { FORM.linhas[+inp.dataset.l][inp.dataset.c] = inp.value; });
       if (inp.dataset.c === 'item') inp.addEventListener('change', () => {
-        const i = +inp.dataset.l, l = FORM.linhas[i], f = funcSel(), it = itemPeloNome(inp.value, localAtual());
+        const i = +inp.dataset.l, l = FORM.linhas[i], f = funcSel(), it = itemPeloNome(inp.value, localLinha(l));
         inp.closest('.epm-linha')?.classList.toggle('cheia', !!inp.value.trim());
-        if (it && !l.merManual) { l.mer = f && jaRecebeu(f.id, it) ? '1' : '4'; $('epmLinhas').querySelector(`select[data-l="${i}"]`).value = l.mer; }
+        if (it && !l.merManual) { l.mer = f && jaRecebeu(f.id, it) ? '1' : '4'; const sm = $('epmLinhas').querySelector(`select[data-c="mer"][data-l="${i}"]`); if (sm) sm.value = l.mer; }
         $('epmLinhas').querySelector(`[data-info="${i}"]`).innerHTML = infoItem(l);
         l.ca = '';
         $('epmLinhas').querySelector(`[data-casel="${i}"]`).innerHTML = caSel(l, i);
         ligarCa(i);
       });
       if (inp.dataset.c === 'mer') inp.addEventListener('change', () => { FORM.linhas[+inp.dataset.l].merManual = true; });
+      /* trocou o estoque desta linha: refaz a lista de EPIs, o saldo e os CAs dela */
+      if (inp.dataset.c === 'local') inp.addEventListener('change', () => {
+        const i = +inp.dataset.l, l = FORM.linhas[i];
+        l.localManual = true;
+        const dl = document.getElementById('epmItens' + i);
+        if (dl) dl.innerHTML = opcoesItens(localLinha(l), salL(l));
+        $('epmLinhas').querySelector(`[data-info="${i}"]`).innerHTML = infoItem(l);
+        l.ca = '';
+        $('epmLinhas').querySelector(`[data-casel="${i}"]`).innerHTML = caSel(l, i);
+        ligarCa(i);
+      });
       if (inp.dataset.c === 'faz') inp.addEventListener('change', () => { FORM.linhas[+inp.dataset.l].fazManual = true; });
     });
     $('epmLinhas').querySelectorAll('[data-tirar]').forEach(b => b.addEventListener('click', () => { FORM.linhas.splice(+b.dataset.tirar, 1); desenharLinhas(); }));
@@ -739,9 +768,9 @@ function ligarForm() {
     const sel = $('epmLinhas').querySelector(`select[data-c="ca"][data-l="${i}"]`);
     if (sel) sel.addEventListener('change', () => { FORM.linhas[i].ca = sel.value; sel.className = /vencido|irregular|suspenso|cancelado/i.test(sel.selectedOptions[0]?.text || '') ? 'epm-ca-ruim' : ''; });
   };
+  /* trocou o estoque padrão de cima: as linhas que ninguém mexeu acompanham */
   const trocarLocal = () => {
-    sal = saldosDo(localAtual());
-    $('epmItens').innerHTML = opcoesItens(localAtual(), sal);
+    for (const l of FORM.linhas) if (!l.localManual) l.local = '';
     desenharLinhas();
   };
 
@@ -810,8 +839,8 @@ function ligarForm() {
     if (l && l !== localAtual()) { FORM.local = l; info(); trocarLocal(); } else info();
     for (const [i, ln] of FORM.linhas.entries()) {   // motivo automático conforme o histórico dele; fazenda dele
       if (!ln.fazManual) { ln.faz = fazPadrao(); const z = $('epmLinhas').querySelector(`select[data-c="faz"][data-l="${i}"]`); if (z) z.value = ln.faz; }
-      const it = ln.item && itemPeloNome(ln.item, localAtual());
-      if (f && it && !ln.merManual) { ln.mer = jaRecebeu(f.id, it) ? '1' : '4'; const s = $('epmLinhas').querySelector(`select[data-l="${i}"]`); if (s) s.value = ln.mer; }
+      const it = ln.item && itemPeloNome(ln.item, localLinha(ln));
+      if (f && it && !ln.merManual) { ln.mer = jaRecebeu(f.id, it) ? '1' : '4'; const s = $('epmLinhas').querySelector(`select[data-c="mer"][data-l="${i}"]`); if (s) s.value = ln.mer; }
     }
     // já leva para o EPI
     const vazio = $('epmLinhas').querySelector('[data-c="item"]');
@@ -820,7 +849,7 @@ function ligarForm() {
   desenharPick();
   $('epmData').addEventListener('change', ev => { FORM.data = ev.target.value; });
   $('epmMais').addEventListener('click', () => { const ult = FORM.linhas[FORM.linhas.length - 1] || {};
-    FORM.linhas.push({ item: '', qtd: '1', mer: '4', faz: ult.faz || '', fazManual: !!ult.fazManual }); desenharLinhas(); $('epmLinhas').querySelector(`[data-l="${FORM.linhas.length - 1}"][data-c="item"]`).focus(); });
+    FORM.linhas.push({ item: '', qtd: '1', mer: '4', faz: ult.faz || '', fazManual: !!ult.fazManual, local: ult.local || '', localManual: !!ult.localManual }); desenharLinhas(); $('epmLinhas').querySelector(`[data-l="${FORM.linhas.length - 1}"][data-c="item"]`).focus(); });
   $('epmLimpar').addEventListener('click', () => { limparForm(); desenhar(); });
   if (!FORM.local) { const f = funcSel(); FORM.local = (f && localDoFunc(f)) || ''; }
   info(); trocarLocal();
@@ -839,42 +868,42 @@ function ligarForm() {
       aviso(edit ? 'Esta ficha já foi assinada — não dá para editar.' : 'Esta entrega não existe mais.');
       return;
     }
-    const data = $('epmData').value || hoje(), localId = localAtual();
-    const local = localDe(localId);
+    const data = $('epmData').value || hoje();
     const boas = [];
     for (const l of FORM.linhas) {
       if (!String(l.item).trim()) continue;
-      const it = itemPeloNome(l.item, localId);
+      const loc = localLinha(l);                  // cada EPI sai do seu estoque (30/11/2026)
+      const it = itemPeloNome(l.item, loc);
       const q = num(l.qtd);
       if (!it) { aviso(`"${l.item}" não está no cadastro de EPIs do Estoque.`); return; }
       if (!(q > 0)) { aviso(`Quantidade inválida em ${nomeSemCa(it.nome)}.`); return; }
       const ca = l.ca || casDe(it)[0] || '';
       if (casDe(it).length > 1 && !ca) { aviso(`Escolha o CA de ${nomeSemCa(it.nome)}.`); return; }
-      boas.push({ it, q, mer: l.mer || '4', ca, faz: l.faz || fazPadrao() });
+      boas.push({ it, q, mer: l.mer || '4', ca, faz: l.faz || fazPadrao(), loc });
     }
     if (!boas.length) { aviso('Escolha pelo menos um EPI.'); return; }
     // o que já estava nesta entrega volta para o saldo quando ela é refeita
     const nela = new Map();
-    if (edit) for (const l of edit.linhas) { const k = l.item_id + '|' + (l.ca || ''); nela.set(k, (nela.get(k) || 0) + (Number(l.quantidade) || 0)); }
-    const faltam = boas.filter(b => saldoDoCa(sal.get(b.it.id), b.ca) + (nela.get(b.it.id + '|' + (b.ca || '')) || 0) < b.q);
+    if (edit) for (const l of edit.linhas) { const k = l.local_id + '|' + l.item_id + '|' + (l.ca || ''); nela.set(k, (nela.get(k) || 0) + (Number(l.quantidade) || 0)); }
+    const faltam = boas.filter(b => saldoDoCa(salDe(b.loc).get(b.it.id), b.ca) + (nela.get(b.loc + '|' + b.it.id + '|' + (b.ca || '')) || 0) < b.q);
     const vencidos = boas.filter(b => b.ca && caReprovado(caObj(b.ca)));
     const avisos = [];
-    if (faltam.length) avisos.push(`O estoque ${local.nome} não tem o suficiente de: ${faltam.map(b => `${nomeSemCa(b.it.nome)}${b.ca ? ' (CA ' + b.ca + ')' : ''}`).join(', ')}.`);
+    // um aviso por estoque: cada EPI pode sair de um lugar diferente (30/11/2026)
+    for (const id of new Set(faltam.map(b => b.loc))) avisos.push(`O estoque ${localDe(id).nome} não tem o suficiente de: ${faltam.filter(b => b.loc === id).map(b => `${nomeSemCa(b.it.nome)}${b.ca ? ' (CA ' + b.ca + ')' : ''}`).join(', ')}.`);
     if (vencidos.length) avisos.push(`CA vencido ou irregular: ${vencidos.map(b => `${nomeSemCa(b.it.nome)} (CA ${b.ca})`).join(', ')}.`);
     if (avisos.length && !confirm(avisos.join('\n\n') + '\n\nSalvar a entrega mesmo assim?')) return;
     $('epmSalvar').disabled = true;
     // mesmo lancamento_id na edição: o gatilho do banco devolve o mesmo Nº
     const lanc = FORM.editando || crypto.randomUUID();
     if (edit) await marcarLinhas(edit.linhas, { ativo: false });
-    const faz = letraFaz(local);
     /* Um por um (18/11/2026, pedido do Vinicius): 2 ou mais do mesmo EPI viram
        uma linha por unidade — na ficha cada um tem a sua assinatura e a sua
        devolução. Quantidade quebrada (ex.: 1,5) fica numa linha só. */
     const unidades = boas.flatMap(b => Number.isInteger(b.q) && b.q > 1
       ? Array.from({ length: b.q }, () => ({ ...b, q: 1 })) : [b]);
-    const rows = unidades.map(b => ({ id: crypto.randomUUID(), local_id: localId, data, sentido: 'saida', tipo: 'uso', item_id: b.it.id,
+    const rows = unidades.map(b => ({ id: crypto.randomUUID(), local_id: b.loc, data, sentido: 'saida', tipo: 'uso', item_id: b.it.id,
       quantidade: b.q, documento: 'Ficha de EPI', funcionario_id: f.id, funcionario: f.nome, operador: quem(), criado_por: quem(),
-      lancamento_id: lanc, ativo: true, origem: 'epi', mer: b.mer || null, faz: b.faz || faz, ficha_assinada: false, ca: b.ca || null }));
+      lancamento_id: lanc, ativo: true, origem: 'epi', mer: b.mer || null, faz: b.faz || letraFaz(localDe(b.loc)), ficha_assinada: false, ca: b.ca || null }));
     // pela fila do núcleo: sem internet a entrega fica no aparelho e sobe depois (13/11/2026)
     for (const row of rows) await gravarMov(row, null);
     limparForm();
