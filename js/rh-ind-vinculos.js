@@ -105,6 +105,10 @@ export async function corrigirReativacao(f) {
  *  `antes` é o retrato tirado antes de salvar a unidade nova. */
 export async function transferir(f, antes, data, codigo, paraNome) {
   const a = abertoDe(f.id) || { funcionario_id: f.id, admissao: f.admissao || null, origem: 'app' };
+  /* Nenhum dia na unidade antiga não é transferência: corrige o vínculo aberto,
+     senão o desligamento cairia antes da admissão e o banco recusaria. */
+  if (a.admissao && diaAntes(data) < a.admissao)
+    return salvarV({ ...a, ...retrato(f), admissao: a.admissao });
   const fechado = await salvarV({ ...a, ...antes, desligamento: diaAntes(data), tipo_deslig: codigo,
     motivo: 'Transferência para ' + (paraNome || 'outra unidade'), observacao: a.observacao || null });
   return abrir(f, data, { transf_de: fechado.id });
@@ -195,6 +199,11 @@ export function ligarMovVinc() {
     if (precisaData && !data) return erro('Informe a data.');
     if (precisaData && ctx.admissao && modo === 'desligar' && data < ctx.admissao)
       return erro(`A data não pode ser antes da admissão (${br(ctx.admissao)}).`);
+    /* Transferência fecha o vínculo antigo no dia anterior: no dia da admissão
+       (ou antes) isso daria desligamento antes da admissão e o banco recusa —
+       e o lançamento ficava parado na fila para sempre (30/11/2026). */
+    if (modo === 'transferir' && escolha === 'transferencia' && ctx.admissao && data <= ctx.admissao)
+      return erro(`A transferência tem que ser depois da admissão (${br(ctx.admissao)}). Se a unidade estava errada desde o começo, escolha "Correção".`);
 
     if (modo === 'desligar') {
       const tipo = $('mvTipo').value, motivo = $('mvMotivo').value.trim();

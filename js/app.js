@@ -1349,6 +1349,7 @@ $('formFunc').addEventListener('submit', async ev => {
     const uVelha = jd.dados.unidades.find(u => u.id === vAntes.unidade_id);
     mov = await iv.pedirMovimento('transferir', {
       nome: f.nome, de: jd.nomeUnidade(uVelha), para: jd.nomeUnidade(uNova),
+      admissao: iv.abertoDe(f.id)?.admissao || f.admissao,
       mesmoEmpregador: uVelha?.empregador_id === uNova.empregador_id,
     });
     if (!mov) return;
