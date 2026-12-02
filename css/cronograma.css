@@ -679,3 +679,15 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-prio-faixa.sem h4{color:#A32D2D}
 /* campos escondidos da janela de tarefa (o display do .campo vencia o hidden) */
 .campo[hidden],.cr-foco-chk[hidden]{display:none !important}
+/* Placar do dia na Semana (02/12/2026) */
+.cr-sd.tudo .cr-sd-q{color:var(--verde-esc);font-weight:700}
+.cr-sd.sel.tudo .cr-sd-q{color:#C0DD97}
+.cr-placar{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 10px;border-radius:10px;background:var(--linha)}
+.cr-placar b{font-size:24px;line-height:1}
+.cr-placar span{font-size:13px;color:var(--suave)}
+.cr-placar .cr-sd-barra{flex-basis:100%}
+.cr-placar.tudo{background:#EAF3DE}.cr-placar.tudo b,.cr-placar.tudo span{color:#27500A}
+.cr-placar.ruim b{color:var(--erro)}
+.cr-sd-sec{margin:10px 0 2px;font-size:13px;display:flex;gap:6px;align-items:center;color:var(--suave)}
+.cr-sd-sec span{font-size:11px;background:var(--linha);border-radius:9px;padding:0 7px}
+.cr-sd-sec.ruim{color:var(--erro)}.cr-sd-sec.ok{color:var(--verde-esc)}

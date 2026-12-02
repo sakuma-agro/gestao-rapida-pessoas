@@ -1919,19 +1919,30 @@ function escolhaPessoa() {
   const chip = (id, nome, ini) => `<button type="button" class="cr-sp${est.pessoa === id && est.filtro !== 'minhas' ? ' on' : ''}" data-sempessoa="${esc(id)}">${ini != null ? `<span class="cr-av">${esc(ini)}</span>` : ''}${esc(nome)}</button>`;
   return `<div class="cr-sp-lin">${chip('', 'Todos', null)}${ps.map(p => chip(p.id, p.nome.split(' ')[0], iniciais(p))).join('')}</div>`;
 }
+/* Placar do dia (02/12/2026, pedido dele: "Vinícius, o que você tinha que
+   fazer hoje? Foi feito ou não?"). Cada aba de seg a sex mostra "5 de 8" e a
+   lista do dia vem em duas partes: Não feito (A fazer, se o dia ainda não
+   passou) e Feito ✓. Entra o que vence no dia e o que foi concluído no dia. */
 function semana() {
   const seg = segDe(est.dia), sex = addDias(seg, 4);
-  const doDia = d => unicos(itensDoDia(d));
+  const feitosNo = d => filtrados().filter(i => i.sit === 'feito' && i.feitaEm === d);
+  // "Começa:" (período mensal) e "cobrar" não contam no placar: o prazo é outro dia
+  const marcasDe = d => itensDoDia(d).filter(x => x.inicio || x.cobrar);
+  const doDia = d => unicos([...itensDoDia(d).filter(x => !x.inicio && !x.cobrar), ...feitosNo(d)]);
   const abas = [0, 1, 2, 3, 4].map(i => {
-    const d = addDias(seg, i), l = doDia(d), ab = l.filter(x => x.sit !== 'feito').length;
-    const cls = ['cr-sd', d === est.dia ? 'sel' : '', d === hoje() ? 'hoje' : '', l.some(atrasado) ? 'atraso' : ''].filter(Boolean).join(' ');
+    const d = addDias(seg, i), l = doDia(d), ok = l.filter(x => x.sit === 'feito').length;
+    const falta = l.length - ok, passou = d < hoje();
+    const cls = ['cr-sd', d === est.dia ? 'sel' : '', d === hoje() ? 'hoje' : '', l.length && !falta ? 'tudo' : '', falta && (passou || l.some(atrasado)) ? 'atraso' : ''].filter(Boolean).join(' ');
     return `<button type="button" class="${cls}" data-semdia="${d}" role="tab" aria-selected="${d === est.dia}">
-      <b>${SEMANA[i + 1]}</b><small>${brCurto(d)}</small><span class="cr-sd-q">${l.length ? (ab ? `${ab} ${ab === 1 ? 'aberta' : 'abertas'}` : '✓ tudo feito') : '—'}</span></button>`;
+      <b>${SEMANA[i + 1]}</b><small>${brCurto(d)}</small><span class="cr-sd-q">${l.length ? (falta ? `${ok} de ${l.length}` : `✓ ${ok} de ${l.length}`) : '—'}</span></button>`;
   }).join('');
-  const l = doDia(est.dia).sort(ordemItens);
-  const feitas = l.filter(x => x.sit === 'feito').length, pct = l.length ? Math.round(feitas * 100 / l.length) : 0;
+  const l = doDia(est.dia).sort(ordemItens), marcas = unicos(marcasDe(est.dia)).filter(x => !l.some(y => y.chave === x.chave));
+  const feitos = l.filter(x => x.sit === 'feito'), abertos = l.filter(x => x.sit !== 'feito');
+  const pct = l.length ? Math.round(feitos.length * 100 / l.length) : 0;
+  const passou = est.dia < hoje();
   const fds = unicos([...itensDoDia(addDias(seg, 5)), ...itensDoDia(addDias(seg, 6))]).length;
   const nomeP = est.filtro === 'minhas' ? 'Só as minhas' : est.pessoa === '-' ? 'Sem responsável' : est.pessoa ? (pessoa(est.pessoa)?.nome || '') : 'Todos';
+  const rotAberto = passou ? '✗ Não feito' : est.dia === hoje() ? 'Ainda não feito' : 'A fazer';
   return `<div class="cr-semana">
     ${escolhaPessoa()}
     <div class="cr-mes-nav">
@@ -1942,9 +1953,13 @@ function semana() {
     </div>
     <div class="cr-sd-abas" role="tablist">${abas}</div>
     <div class="cr-lista">
-      <div class="cr-lista-cab"><b>${SEMANA[dataDe(est.dia).getDay()]}, ${brCurto(est.dia)}${est.dia === hoje() ? ' · hoje' : ''} · ${esc(nomeP)}</b><span>${l.length ? `${feitas} de ${l.length} ${l.length === 1 ? 'feita' : 'feitas'}` : ''}</span></div>
-      ${l.length ? `<div class="cr-sd-barra" title="${pct}% feito"><i style="width:${pct}%"></i></div>` : ''}
-      ${l.length ? l.map(linha).join('') : '<p class="cr-vazio">Nada neste dia.</p>'}
+      <div class="cr-lista-cab"><b>${SEMANA[dataDe(est.dia).getDay()]}, ${brCurto(est.dia)}${est.dia === hoje() ? ' · hoje' : ''} · ${esc(nomeP)}</b></div>
+      ${l.length ? `<div class="cr-placar${!abertos.length ? ' tudo' : passou ? ' ruim' : ''}"><b>${feitos.length} de ${l.length}</b><span>${!abertos.length ? 'tudo feito ✓' : `${feitos.length === 1 ? 'feita' : 'feitas'} · ${abertos.length} ${passou ? (abertos.length === 1 ? 'não feita' : 'não feitas') : (abertos.length === 1 ? 'falta' : 'faltam')}`}</span>
+        <div class="cr-sd-barra" title="${pct}% feito"><i style="width:${pct}%"></i></div></div>` : ''}
+      ${abertos.length ? `<h4 class="cr-sd-sec ${passou || est.dia === hoje() ? 'ruim' : ''}">${rotAberto} <span>${abertos.length}</span></h4>${abertos.map(linha).join('')}` : ''}
+      ${feitos.length ? `<h4 class="cr-sd-sec ok">✓ Feito <span>${feitos.length}</span></h4>${feitos.map(linha).join('')}` : ''}
+      ${marcas.length ? `<h4 class="cr-sd-sec">Começa ou cobrar neste dia <span>${marcas.length}</span></h4><p class="cr-sub">Não contam no placar: o prazo é outro dia.</p>${marcas.map(linha).join('')}` : ''}
+      ${!l.length && !marcas.length ? '<p class="cr-vazio">Nada neste dia.</p>' : ''}
       <button type="button" class="cr-sd-nova" id="crSemNova">+ Tarefa ${SEMANA[dataDe(est.dia).getDay()].toLowerCase()} ${brCurto(est.dia)}</button>
       ${fds ? `<p class="cr-sub">Fim de semana: ${fds} ${fds === 1 ? 'tarefa' : 'tarefas'} no sábado ou domingo — veja no Calendário.</p>` : ''}
     </div>
