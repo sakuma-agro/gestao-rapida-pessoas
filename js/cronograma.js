@@ -1058,6 +1058,29 @@ function vezesVisiveis(t) {
   });
 }
 
+/* Acumula × Só a da vez (02/12/2026, pedido dele: "toda segunda lançar EPI;
+   não lancei, na próxima tenho que lançar… no mesmo cartão, para não ficar
+   vários cartões"). cron_tarefas.se_atrasar = 'acumula': as vezes passadas não
+   feitas ficam somadas no cartão da vez mais recente ("2 semanas acumuladas");
+   concluir fecha todas. 'vez' (padrão): como antes, a antiga some quando vem
+   a nova. Só conta vezes com o mesmo dono de cartão (a própria rotina). */
+const SE_ATRASAR = {
+  acumula: { nome: 'Acumula', exp: 'se não fizer, soma no mesmo cartão até pôr em dia' },
+  vez: { nome: 'Só a da vez', exp: 'se passar, some e vem a nova' },
+};
+const UNID_ACUM = { diaria: ['dia', 'dias'], semanal: ['semana', 'semanas'], mensal: ['mês', 'meses'], semestral: ['semestre', 'semestres'], anual: ['ano', 'anos'] };
+function acumuladasDe(t) {
+  if (t.se_atrasar !== 'acumula' || !t.recorrencia || t.recorrencia === 'nenhuma') return null;
+  const passadas = ocorrencias(t).filter(d => (prazoDe(t, d) || d) <= hoje());
+  if (!passadas.length) return null;
+  const ultima = passadas[passadas.length - 1];
+  const antes = passadas.slice(0, -1).filter(d => { const e = estadoDe(`t:${t.id}:${d}`); return !e || (e.situacao !== 'feito' && e.situacao !== 'bloqueado' && !e.foco_em); });
+  return { ultima, antes };
+}
+const seloAcum = it => it.acumuladas?.length && it.sit !== 'feito'
+  ? ` <span class="cr-acum" title="Faltou: ${esc(it.acumuladas.map(brCurto).join(', '))}">⧉ ${it.acumuladas.length + 1} ${(UNID_ACUM[it.tarefa?.recorrencia] || ['vez', 'vezes'])[1]} acumuladas</span>`
+  : it.tarefa?.se_atrasar === 'acumula' && it.tarefa.recorrencia !== 'nenhuma' ? ' <span class="cr-acum leve">⧉ Acumula</span>' : '';
+
 function todosItens() {
   const padrao = responsaveisPadrao();
   const itens = [];
@@ -1075,7 +1098,10 @@ function todosItens() {
     // privada de outra pessoa (sobra de cache num aparelho compartilhado): não mostra
     if (t.privada && String(t.dono_email || '').toLowerCase() !== meuEmail()) continue;
     const rep = t.recorrencia && t.recorrencia !== 'nenhuma';
+    const acc = rep ? acumuladasDe(t) : null;
+    const ocultas = new Set(acc ? acc.antes : []);
     for (const d of vezesVisiveis(t)) {
+      if (ocultas.has(d)) continue;  // somada no cartão da vez mais recente
       const chave = rep ? `t:${t.id}:${d}` : `t:${t.id}`;
       const e = rep ? estadoDe(chave) : null;
       const explicito = e?.responsavel_id || VINC_TELA[t.ir] || t.responsavel_id || vincTexto(t.titulo) || null;
@@ -1092,6 +1118,7 @@ function todosItens() {
         checklist: Array.isArray(t.checklist) && t.checklist.length ? t.checklist : null,
         checks: (rep ? e?.checks : t.checks) || [],
         privada: !!t.privada,
+        acumuladas: acc && d === acc.ultima && acc.antes.length ? acc.antes : null,
       });
       // Adm - mensais: checklist e marcas vêm do Custo Base (lançado do mês)
       if (t.ir === ADM_IR) {
@@ -2078,7 +2105,7 @@ function linha(it) {
   const r = rotuloData(it);
   return `<button type="button" class="cr-item${it.sit === 'feito' ? ' feito' : ''}" data-item="${esc(it.chave)}">
     <span class="cr-barra" style="background:${areaDe(it.area).cor}"></span>
-    <span class="cr-item-txt"><b>${numDe(it) ? `<span class="cr-num">#${numDe(it)}</span> ` : ''}${it.cobrar ? 'Cobrar: ' : ''}${it.inicio ? 'Começa: ' : ''}${it.sit === 'bloqueado' ? '🔒 ' : ''}${seloPriv(it)}${esc(it.titulo)}</b><small>${tagOrigem(it)}${it.checklist ? ' ' + seloCk(it) : ''}${it.sit !== 'afazer' && it.sit !== 'feito' ? ' · ' + SIT[it.sit].toLowerCase() : ''}</small>${it.bloq ? `<small class="cr-bloq-txt">Depende de: ${esc(it.bloq.motivo || 'a definir')}${diasParado(it) != null ? ` · parado há ${diasParado(it)} ${diasParado(it) === 1 ? 'dia' : 'dias'}` : ''}</small>` : ''}</span>
+    <span class="cr-item-txt"><b>${numDe(it) ? `<span class="cr-num">#${numDe(it)}</span> ` : ''}${it.cobrar ? 'Cobrar: ' : ''}${it.inicio ? 'Começa: ' : ''}${it.sit === 'bloqueado' ? '🔒 ' : ''}${seloPriv(it)}${esc(it.titulo)}</b><small>${tagOrigem(it)}${seloAcum(it)}${it.checklist ? ' ' + seloCk(it) : ''}${it.sit !== 'afazer' && it.sit !== 'feito' ? ' · ' + SIT[it.sit].toLowerCase() : ''}</small>${it.bloq ? `<small class="cr-bloq-txt">Depende de: ${esc(it.bloq.motivo || 'a definir')}${diasParado(it) != null ? ` · parado há ${diasParado(it)} ${diasParado(it) === 1 ? 'dia' : 'dias'}` : ''}</small>` : ''}</span>
     <span class="cr-item-dir">${botaoIr(it)}${avatares(it)}<span class="cr-data ${r.cls}">${esc(r.txt)}</span>
       ${it.sit !== 'feito' && it.sit !== 'bloqueado' ? (it.focoEm ? '<span class="cr-nofoco">🎯 no foco</span>'
         : est.visao === 'semana' && est.prioAberta !== it.chave ? `<span class="cr-ac foco" role="button" tabindex="0" data-acao="prioMenu" data-alvo="${esc(it.chave)}">🎯 Foco do dia</span>`
@@ -2161,7 +2188,7 @@ function card(it, { semResp = false, comSit = false, comAcoes = true, mover = fa
   const r = it.sit === 'fazendo' && it.inicioEm ? { txt: 'iniciada ' + brCurto(it.inicioEm) + (atrasado(it) ? ' · venceu ' + brCurto(it.data) : ''), cls: atrasado(it) ? 'atraso' : '' }
     : atrasado(it) ? { txt: 'venceu ' + brCurto(it.data), cls: 'atraso' } : rotuloData(it);
   return `<button type="button" class="cr-card${it.sit === 'bloqueado' ? ' bloq' : ''}${it.sit === 'feito' ? ' feito' : ''}" draggable="true" data-item="${esc(it.chave)}">
-    <span class="cr-card-top"><span class="cr-card-tags">${seloNum(it)}${tagOrigem(it)}</span>${mover ? `<span class="cr-mover"><span class="cr-mv" role="button" tabindex="0" data-acao="subir" data-alvo="${esc(it.chave)}" title="Subir">▲</span><span class="cr-mv" role="button" tabindex="0" data-acao="descer" data-alvo="${esc(it.chave)}" title="Descer">▼</span></span>` : ''}${comSit ? `<span class="cr-sit ${sitCor(it)}">${atrasado(it) ? 'Atrasada' : SIT[it.sit]}</span>` : seloSit(it)}</span>
+    <span class="cr-card-top"><span class="cr-card-tags">${seloNum(it)}${tagOrigem(it)}${seloAcum(it)}</span>${mover ? `<span class="cr-mover"><span class="cr-mv" role="button" tabindex="0" data-acao="subir" data-alvo="${esc(it.chave)}" title="Subir">▲</span><span class="cr-mv" role="button" tabindex="0" data-acao="descer" data-alvo="${esc(it.chave)}" title="Descer">▼</span></span>` : ''}${comSit ? `<span class="cr-sit ${sitCor(it)}">${atrasado(it) ? 'Atrasada' : SIT[it.sit]}</span>` : seloSit(it)}</span>
     ${noFocoAberta(it) ? etiquetaPrio(it) : ''}
     <b>${seloPriv(it)}${esc(it.titulo)}</b>
     ${it.checklist ? `<span class="cr-ckbar"><i style="width:${Math.round(feitosCk(it) / totalCk(it) * 100)}%"></i></span>` : ''}
@@ -2708,6 +2735,13 @@ async function mudar(it, { sit, resp, bloq, foco, prio }) {
     r = await gravar('cron_tarefas', 'id', { ...it.tarefa, situacao: novaSit, feita_em: feita, responsavel_id: novoResp, ...extra });
   } else {
     r = await gravar('cron_estado', 'chave', { chave: it.chave, situacao: novaSit, feita_em: feita, responsavel_id: novoResp, ...extra });
+    // Acumula: concluir a vez mais recente fecha as que ficaram para trás
+    if (novaSit === 'feito' && r === 'ok' && it.acumuladas?.length) {
+      for (const d of it.acumuladas) {
+        const r2 = await gravar('cron_estado', 'chave', { chave: `t:${it.tarefa.id}:${d}`, situacao: 'feito', feita_em: feita, responsavel_id: novoResp });
+        if (r2 !== 'ok') r = r2;
+      }
+    }
   }
   recado(r);
 }
@@ -3163,6 +3197,8 @@ function abrirTarefa(chave) {
             <label>Até <input type="date" id="tkAte" value="${esc(t.ate || '')}"></label>
             ${comDias(t.recorrencia) ? `<div class="cr-dias-l"><small>Dias da semana</small>${seletorDias('tkDias', diasPadrao(t.recorrencia, t, t.data))}</div>` : ''}
             ${t.recorrencia === 'mensal' ? `<label>Prazo até o dia <input type="number" id="tkPrazo" min="1" max="31" style="width:64px" value="${esc(t.prazo_dia || '')}" placeholder="—"></label>` : ''}
+            <label>Se não fizer na data <select id="tkSeAtr">${Object.entries(SE_ATRASAR).map(([k, x]) => `<option value="${k}" ${(t.se_atrasar || 'vez') === k ? 'selected' : ''}>${x.nome} — ${x.exp}</option>`).join('')}</select></label>
+            ${it.acumuladas?.length ? `<small class="cr-acum-txt">Faltou: ${esc(it.acumuladas.map(x => SEMANA[dataDe(x).getDay()].slice(0, 3).toLowerCase() + ' ' + brCurto(x)).join(' · '))}. Concluir esta fecha todas.</small>` : ''}
             <small>O responsável vale para todas as vezes.</small></div>` : ''}
 
         ${edita ? `<div class="cr-tk-rot" id="tkLembRot">⏰ Lembrete${rep ? ' (todas as vezes)' : ''}</div>
@@ -3283,6 +3319,7 @@ function abrirTarefa(chave) {
     const novos = todosItens().filter(x => x.tarefa?.id === t.id).sort((a, b) => (a.data < b.data ? 1 : -1));
     reabrir(novos[0]?.chave || it.chave);
   });
+  if ($('tkSeAtr')) $('tkSeAtr').onchange = async () => { await salvarT({ se_atrasar: $('tkSeAtr').value }); reabrir(); };
   if ($('tkPrazo')) $('tkPrazo').onchange = async () => {
     const n = parseInt($('tkPrazo').value, 10);
     await salvarT({ prazo_dia: n >= 1 && n <= 31 ? n : null });
@@ -3387,6 +3424,7 @@ function abrirItem(chave) {
       </select></label>
       <div class="campo plena" id="crDiasCampo" ${comDias(t?.recorrencia) ? '' : 'hidden'}>Dias da semana${seletorDias('crDias', diasPadrao(t?.recorrencia, t, t?.data || (opc.area ? hoje() : est.dia) || hoje()))}</div>
       <label class="campo" id="crAteCampo" ${rep ? '' : 'hidden'}>Até (opcional)<input type="date" id="crAte" value="${esc(t?.ate || '')}"></label>
+      <label class="campo plena" id="crSeAtrCampo" ${rep ? '' : 'hidden'}>Se não fizer na data<select id="crSeAtr">${Object.entries(SE_ATRASAR).map(([k, x]) => `<option value="${k}" ${(t?.se_atrasar || 'vez') === k ? 'selected' : ''}>${x.nome} — ${x.exp}</option>`).join('')}</select></label>
       <label class="campo">⏰ Lembrete (hora)<input type="time" id="crHora" value="${esc(horaCurta(t?.lembrete_hora))}"></label>
       <label class="campo">Avisar<select id="crAntes">${opcoesAntes(t?.lembrete_antes)}</select></label>
       ${nova || !t?.dono_email || String(t.dono_email).toLowerCase() === meuEmail() ? `<label class="campo plena cr-priv-campo"><span><input type="checkbox" id="crPriv" ${t?.privada ? 'checked' : ''}> <b>Só eu vejo</b> — a tarefa não aparece para mais ninguém da equipe</span></label>` : ''}
@@ -3452,7 +3490,7 @@ function abrirItem(chave) {
     verFoco();
   }
   const rep2 = $('crRep');
-  if (rep2) rep2.onchange = () => { $('crAteCampo').hidden = rep2.value === 'nenhuma'; $('crDiasCampo').hidden = !comDias(rep2.value);
+  if (rep2) rep2.onchange = () => { $('crAteCampo').hidden = rep2.value === 'nenhuma'; if ($('crSeAtrCampo')) $('crSeAtrCampo').hidden = rep2.value === 'nenhuma'; $('crDiasCampo').hidden = !comDias(rep2.value);
     if (rep2.value === 'diaria' && !diasDe(t).length) document.querySelectorAll('#crDias input').forEach(x => { x.checked = DIAS_UTEIS.includes(Number(x.value)); x.closest('.cr-dia')?.classList.toggle('on', x.checked); });
     verFoco(); };
   if ($('crDias')) $('crDias').querySelectorAll('input').forEach(c => c.onchange = () => c.closest('.cr-dia')?.classList.toggle('on', c.checked));
@@ -3482,6 +3520,7 @@ function abrirItem(chave) {
         situacao: t?.situacao || 'afazer', feita_em: t?.feita_em || null,
         criado_por: t?.criado_por || acesso.nome || acesso.email || null,
         privada: t?.privada || false, dono_email: t?.dono_email || meuEmail() || null,
+        se_atrasar: recorrencia !== 'nenhuma' && $('crSeAtr') ? $('crSeAtr').value : (t?.se_atrasar || 'vez'),
       };
       if ($('crPriv')) {
         base.privada = $('crPriv').checked;
