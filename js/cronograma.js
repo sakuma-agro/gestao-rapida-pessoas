@@ -1049,7 +1049,9 @@ function vezesVisiveis(t) {
   const ds = ocorrencias(t);
   if (t.recorrencia === 'nenhuma' || !t.recorrencia) return ds;
   const passadas = ds.filter(d => d <= hoje());
-  const ultima = passadas[passadas.length - 1];
+  // rotina encerrada (até já passou, ex.: trocada por outra na reorganização):
+  // a última vez não fica pendurada como atrasada para sempre (02/12/2026)
+  const ultima = t.ate && t.ate < hoje() ? null : passadas[passadas.length - 1];
   return ds.filter(d => {
     if (d > hoje() || d === ultima) return true;
     if (verSemana && d >= verSemana[0] && d <= verSemana[1]) return true;
@@ -1600,6 +1602,7 @@ function desenhar() {
         <button type="button" class="cr-chip" data-colunas="situacao" aria-pressed="${est.colunas === 'situacao'}">Situação</button>
         <button type="button" class="cr-chip" data-colunas="pessoa" aria-pressed="${est.colunas === 'pessoa'}">Pessoa</button>` : ''}
     </div>
+    ${est.visao === 'foco' && !est.busca && !est.pessoa && est.filtro !== 'minhas' ? painelEquipe() : ''}
     <div id="crCorpo">${est.visao === 'semana' && !est.busca ? semana() : est.visao === 'ano' && !est.busca ? ano() : est.visao === 'rotinas' ? rotinas() : est.busca ? resultados() : est.visao === 'situacao' ? situacao() : est.visao === 'foco' ? foco() : est.visao === 'modulos' ? modulos() : calendario()}</div>
     <div class="cr-legenda">${est.visao === 'rotinas' ? legendaFreq() : est.visao === 'ano' ? legendaAno() : est.visao === 'semana' ? legendaFreq() + legendaSit() : (est.visao === 'calendario' || est.visao === 'situacao') ? legendaSit() : Object.values(AREAS_C).map(a => `<span><i style="background:${a.cor}"></i>${esc(a.nome)}</span>`).join('')}
       <span class="cr-auto-leg"><span class="cr-tag" style="background:#51534A">Do app</span> vem sozinha de outra área · <span class="cr-tag avulsa">Avulsa</span> lançada à mão</span></div>`}
@@ -2218,12 +2221,40 @@ const ordemFoco = (a, b, pos = posFoco()) => {
   return (rankPrio(a) - rankPrio(b)) || pa - pb || ordemFocoBase(a, b);
 };
 const ordemFocoBase = (a, b) => (naoFeito(b) - naoFeito(a)) || (a.focoEm || '').localeCompare(b.focoEm || '') || a.data.localeCompare(b.data) || a.titulo.localeCompare(b.titulo, 'pt-BR');
+/* Equipe hoje (02/12/2026, pedido dele: "eu, gerente administrativo, qual a
+   melhor forma de visualizar rápido"). No topo do Foco do dia, com "Todos":
+   uma linha por pessoa — foco de hoje (feitas de quantas), não feitas de dias
+   anteriores, atrasadas, bloqueadas e vezes acumuladas. Tocar abre a Semana da
+   pessoa. Anomalias em aberto no fim (são do escritório, não de uma pessoa). */
+function painelEquipe() {
+  const its = todosItens().filter(it => !est.area || it.area === est.area);
+  const linhas = pessoasAtivas().map(p => {
+    const meu = its.filter(i => i.resps.includes(p.id));
+    const foco = meu.filter(i => i.focoEm && !naoFeito(i) && i.sit !== 'bloqueado' && (i.sit !== 'feito' || (i.feitaEm || hoje()) >= hoje()));
+    const ok = foco.filter(i => i.sit === 'feito').length;
+    const nf = meu.filter(i => naoFeito(i) && i.sit !== 'bloqueado').length;
+    const at = meu.filter(i => atrasado(i) && !i.focoEm).length;
+    const bq = meu.filter(i => i.sit === 'bloqueado').length;
+    const ac = meu.reduce((n, i) => n + (i.sit !== 'feito' && i.acumuladas ? i.acumuladas.length : 0), 0);
+    return { p, foco: foco.length, ok, nf, at, bq, ac };
+  }).filter(l => l.foco + l.nf + l.at + l.bq + l.ac > 0);
+  if (!linhas.length) return '';
+  const n = (v, cls, rot) => `<span class="cr-eq-n${v ? ' ' + cls : ''}" title="${rot}"><b>${v}</b><small>${rot}</small></span>`;
+  const an = nAnomAbertas();
+  return `<details class="cr-equipe" ${est.eqFechado ? '' : 'open'} id="crEquipe"><summary><b>Equipe hoje</b><small>toque numa pessoa para abrir a semana dela</small></summary>
+    <div class="cr-eq-lista">${linhas.map(l => `<button type="button" class="cr-eq-lin" data-eqp="${esc(l.p.id)}">
+      ${avatar(l.p.id)}<span class="cr-eq-nome"><b>${esc(l.p.nome.split(' ')[0])}</b><span class="cr-eq-bar"><i style="width:${l.foco ? Math.round(l.ok * 100 / l.foco) : 0}%"></i></span><small>foco: ${l.ok} de ${l.foco}</small></span>
+      ${n(l.nf, 'ruim', 'não feitas')}${n(l.at, 'ruim', 'atrasadas')}${n(l.bq, 'bloq', 'bloqueadas')}${n(l.ac, 'acum', 'acumuladas')}
+    </button>`).join('')}</div>
+    ${an ? `<button type="button" class="cr-eq-anom" data-visao="anomalias">⚠ ${an} ${an === 1 ? 'anomalia aberta' : 'anomalias abertas'} sem ação →</button>` : ''}
+  </details>`;
+}
 function foco() {
   const pos = posFoco();
   const itens = filtrados().filter(it => it.focoEm && it.sit !== 'bloqueado' && (it.sit !== 'feito' || (it.feitaEm || hoje()) >= hoje())).sort((a, b) => ordemFoco(a, b, pos));
   if (!itens.length && (est.colunas === 'pessoa' || !filtrados().some(i => i.sit === 'bloqueado'))) return `<div class="cr-foco-vazio"><b>Ninguém tem tarefa no foco agora.</b>
-    <p>Na reunião da manhã, cada pessoa escolhe o que vai fazer no dia e toca em "Foco do dia →". Fora da reunião, o botão também aparece nas tarefas do calendário.</p>
-    <button type="button" class="btn principal" data-visao="reuniao">Abrir a reunião</button></div>`;
+    <p>De manhã, cada pessoa abre a Semana, escolhe o próprio nome e manda para o foco o que vai fazer no dia.</p>
+    <button type="button" class="btn principal" data-visao="semana">Abrir a Semana</button></div>`;
   let cols;
   if (est.colunas === 'pessoa') {
     const ps = pessoasAtivas();
@@ -2568,6 +2599,8 @@ function ligarTela() {
   $('crAtualizar').onclick = () => carregarCronograma();
   $('crNova').onclick = () => abrirItem(null);
   if ($('crResp')) $('crResp').onclick = abrirResponsaveis;
+  r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; est.visao = 'semana'; est.dia = hoje(); guardarVis(); desenhar(); });
+  if ($('crEquipe')) $('crEquipe').ontoggle = () => { est.eqFechado = !$('crEquipe').open; };
   r.querySelectorAll('[data-sempessoa]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.sempessoa; est.filtro = 'todos'; guardarVis(); desenhar(); });
   r.querySelectorAll('[data-semdia]').forEach(b => b.onclick = () => { est.dia = b.dataset.semdia; desenhar(); });
   r.querySelectorAll('[data-semnav]').forEach(b => b.onclick = () => { const n = +b.dataset.semnav; est.dia = n ? addDias(segDe(est.dia), n) : hoje(); desenhar(); });

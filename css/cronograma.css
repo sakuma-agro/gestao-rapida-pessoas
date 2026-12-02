@@ -651,3 +651,23 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-acum{display:inline-block;font-size:10.5px;font-weight:700;color:#791F1F;background:#FCEBEB;border-radius:4px;padding:0 6px;line-height:16px;white-space:nowrap}
 .cr-acum.leve{color:#0C447C;background:#E6F1FB;font-weight:600}
 .cr-acum-txt{color:#A32D2D;font-weight:600}
+/* Equipe hoje (02/12/2026) */
+.cr-equipe{border:1px solid var(--linha);border-radius:12px;background:var(--papel);padding:8px 10px;max-width:1100px}
+.cr-equipe summary{cursor:pointer;display:flex;align-items:baseline;gap:8px;list-style:none;padding:2px 0}
+.cr-equipe summary::-webkit-details-marker{display:none}
+.cr-equipe summary::before{content:'▸';color:var(--suave)}
+.cr-equipe[open] summary::before{content:'▾'}
+.cr-equipe summary small{color:var(--suave);font-size:11.5px}
+.cr-eq-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px;margin-top:8px}
+.cr-eq-lin{font:inherit;display:flex;align-items:center;gap:8px;border:1px solid var(--linha);border-radius:10px;background:var(--papel);color:var(--texto);padding:6px 8px;cursor:pointer;text-align:left;min-height:52px}
+.cr-eq-lin:hover{border-color:var(--verde)}
+.cr-eq-nome{flex:1;min-width:70px;display:flex;flex-direction:column;gap:2px}
+.cr-eq-nome small{font-size:10.5px;color:var(--suave)}
+.cr-eq-bar{height:5px;border-radius:3px;background:var(--linha);overflow:hidden;display:block}
+.cr-eq-bar i{display:block;height:100%;background:var(--verde)}
+.cr-eq-n{display:flex;flex-direction:column;align-items:center;min-width:52px;color:var(--suave)}
+.cr-eq-n b{font-size:16px;line-height:1.1}
+.cr-eq-n small{font-size:9.5px}
+.cr-eq-n.ruim{color:var(--erro)}.cr-eq-n.bloq{color:#8A560F}.cr-eq-n.acum{color:#185FA5}
+.cr-eq-anom{font:inherit;font-size:12.5px;font-weight:700;margin-top:8px;border:1px solid #F09595;background:#FCEBEB;color:#791F1F;border-radius:8px;padding:6px 10px;cursor:pointer}
+@media (max-width:520px){.cr-eq-lista{grid-template-columns:1fr}.cr-eq-n{min-width:44px}.cr-equipe summary small{display:none}}
