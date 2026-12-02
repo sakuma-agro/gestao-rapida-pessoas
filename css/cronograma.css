@@ -757,3 +757,17 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-h-tit small .rot{color:#185FA5}
 
 .cr-h-busca{display:block;box-sizing:border-box;width:100%;max-width:520px;height:40px;min-height:0;flex:none;margin:0 0 10px;font-size:14px}
+/* Pacote boletim (02/12/2026) */
+.cr-pac{display:inline-block;padding:0 6px;border-radius:4px;background:#EAF3DE;color:#27500A;font-weight:600}
+.cr-h-ck.pac{border-color:#84BD00;border-style:dashed}
+.cr-tk-pac{margin:6px 0 10px;padding:8px 10px;border:1px solid #C0DD97;border-radius:8px;background:#F6FAEF;font-size:13px;line-height:1.6}
+.cr-tk-pac .btn{margin-top:6px}
+.cr-pac-form{min-width:min(520px,92vw)}
+.cr-pac-lista{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
+.cr-pac-an{padding:6px 8px;border:1px solid var(--linha);border-radius:8px;font-size:13px;display:flex;gap:6px;align-items:center}
+.cr-pac-an button{margin-left:auto}
+.cr-pac-q{padding:1px 6px;border-radius:4px;background:#FAEEDA;color:#633806;font-size:12px;font-weight:600}
+.cr-pac-add{display:grid;grid-template-columns:120px 1fr;gap:6px;margin-bottom:8px}
+.cr-pac-add input,.cr-pac-add select{min-height:34px;padding:4px 8px;border:1px solid var(--linha);border-radius:8px;font:inherit;font-size:13px}
+.cr-pac-add #pcOque{grid-column:1/-1}
+.cr-pac-add #pcAdd{grid-column:1/-1;justify-self:start}

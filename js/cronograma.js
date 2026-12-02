@@ -1563,6 +1563,7 @@ function desenhar() {
         <button type="button" class="btn cr-topo-bt${nAnomAbertas() ? ' alerta' : ''}" data-visao="anomalias">⚠ Anomalias${nAnomAbertas() ? ` <span class="cr-seg-n">${nAnomAbertas()}</span>` : ''}</button>
         <button type="button" class="btn" data-visao="compras">🛒 Compras</button>
         <button type="button" class="btn" id="crAtualizar" ${dados.carregando ? 'disabled' : ''}>Atualizar</button>
+        <button type="button" class="btn" id="crPacote" title="Novo pacote de boletins">📦 Pacote boletim</button>
         <button type="button" class="btn principal" id="crNova">+ Tarefa</button>
       </div>
     </div>
@@ -1922,6 +1923,103 @@ const rotinaDoDia = i => !i.auto && ['diaria', 'semanal'].includes(i.tarefa?.rec
 const entraHoje = i => (i.focoEm && doHojeVale(i)) || rotinaDoDia(i);
 const horaDe = i => (!i.auto && i.tarefa?.lembrete_hora) ? horaCurta(i.tarefa.lembrete_hora) : '99';
 const ordemHoje = pos => (a, b) => ((a.prio === 'agora' ? 0 : 1) - (b.prio === 'agora' ? 0 : 1)) || horaDe(a).localeCompare(horaDe(b)) || rankPrio(a) - rankPrio(b) || ordemFoco(a, b, pos);
+/* ---------------- Pacote boletim (02/12/2026, pedido dele) ----------------
+   Seg/qua/sex recolhem os boletins diários dos operadores. Matriz: o Lincoln
+   faz tudo (recolhe, vê anomalias, lança e conclui). Quebra Cocão: a Laís
+   recolhe, cria o pacote e confere as anomalias; ao tocar em "Conferido" o
+   cartão passa para o Lincoln, que lança e conclui (indicador dele).
+   Substitui o cartão do Trello "#nº PACOTE BOLETIM (data) (I, N)". */
+const PAC_LANCA = 'reu-lincoln', PAC_QC = 'reu-lais';
+const PAC_QUEM = ['Sebastião', 'Matheus', 'Lincoln', 'Laís', 'Outro'];
+const pacotes = () => dados.tarefas.filter(t => t.ativo !== false && t.pacote && t.situacao !== 'feito');
+async function pacotePronto(it) {
+  const t = it.tarefa; if (!t?.pacote) return;
+  const r = await gravar('cron_tarefas', 'id', { ...t, responsavel_id: PAC_LANCA, foco_em: hoje(), prioridade: t.prioridade || 'seguida',
+    situacao: t.situacao === 'bloqueado' ? 'afazer' : t.situacao,
+    pacote: { ...t.pacote, etapa: 'lancar', montou: t.pacote.montou || t.responsavel_id, conferido_em: hoje() } });
+  recado(r);
+}
+function abrirPacote() {
+  const d = dialogo();
+  const ehLais = eu()?.id === PAC_QC;
+  const ab = pacotes(), conf = ab.filter(t => t.pacote.etapa === 'conferir'), lan = ab.filter(t => t.pacote.etapa !== 'conferir');
+  const somaB = l => l.reduce((n, t) => n + (Number(t.pacote.n) || 0) + (Number(t.pacote.i) || 0), 0);
+  const anoms = [];
+  d.innerHTML = `<form method="dialog" id="crPacForm" class="cr-pac-form">
+    <h3>📦 Novo pacote de boletins</h3>
+    <p class="cr-dlg-orig">Em aberto: <b>${lan.length}</b> para o Lincoln lançar (${somaB(lan)} boletins)${conf.length ? ` · <b>${conf.length}</b> esperando conferência da Laís` : ''}</p>
+    <div class="grade">
+      <label class="campo">Recolhido em<input type="date" id="pcRec" value="${hoje()}"></label>
+      <label class="campo">Fazenda<select id="pcFaz"><option value="matriz" ${ehLais ? '' : 'selected'}>Matriz</option><option value="qc" ${ehLais ? 'selected' : ''}>Quebra Cocão</option></select></label>
+      <label class="campo">Normais (N)<input type="number" id="pcN" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+      <label class="campo">Com insumos (I)<input type="number" id="pcI" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+    </div>
+    <p class="cr-sub" id="pcTot">Total: 0 boletins</p>
+    <p class="cr-sub" id="pcFluxo"></p>
+    <div class="cr-tk-rot">Anomalias do pacote</div>
+    <div id="pcLista" class="cr-pac-lista"></div>
+    <div class="cr-pac-add">
+      <select id="pcQuem" aria-label="Quem verifica">${PAC_QUEM.map(q => `<option>${q}</option>`).join('')}</select>
+      <input id="pcOp" maxlength="60" placeholder="Operador (quem teve)" aria-label="Operador">
+      <input id="pcOque" maxlength="160" placeholder="O que foi (ex.: marcou 0,5 tanque)" aria-label="O que foi">
+      <button type="button" class="btn" id="pcAdd">+ Anomalia</button>
+    </div>
+    <p class="cr-erro" id="pcErro" hidden>Coloque a quantidade de boletins (normais ou com insumos).</p>
+    <div class="barra entre"><span class="dc-sem">O número do pacote (#) aparece no cartão — escreva no pacote de papel.</span><span class="barra">
+      <button class="btn" value="cancelar" formnovalidate>Cancelar</button>
+      <button type="button" class="btn principal" id="pcOk">Criar pacote</button></span></div>
+  </form>`;
+  d.showModal();
+  const num = id => Math.max(0, Math.round(Number($(id).value) || 0));
+  const atual = () => {
+    $('pcTot').innerHTML = `Total: <b>${num('pcN') + num('pcI')} boletins</b>`;
+    $('pcFluxo').textContent = $('pcFaz').value === 'qc'
+      ? 'Quebra Cocão: fica com a Laís para conferir; ao tocar em "Conferido" passa para o Lincoln lançar.'
+      : 'Matriz: vai direto para o Hoje do Lincoln lançar.';
+  };
+  const lista = () => {
+    $('pcLista').innerHTML = anoms.length ? anoms.map((a, k) => `<div class="cr-pac-an"><span class="cr-pac-q">${esc(a.quem)}</span> ${esc(a.op ? a.op + ' · ' : '')}${esc(a.oque)} <button type="button" class="cr-tk-link" data-pcdel="${k}" aria-label="Tirar">×</button></div>`).join('')
+      : '<p class="cr-vazio">Sem anomalias. Se tiver, escolha quem verifica, o operador e o que foi.</p>';
+    $('pcLista').querySelectorAll('[data-pcdel]').forEach(b => b.onclick = () => { anoms.splice(+b.dataset.pcdel, 1); lista(); });
+  };
+  const add = () => {
+    const oque = limpo($('pcOque').value); if (!oque) { $('pcOque').focus(); return; }
+    anoms.push({ quem: $('pcQuem').value, op: limpo($('pcOp').value), oque }); $('pcOp').value = ''; $('pcOque').value = ''; lista(); $('pcOp').focus();
+  };
+  ['pcN', 'pcI', 'pcFaz'].forEach(id => $(id).oninput = $(id).onchange = () => { $('pcErro').hidden = true; atual(); });
+  $('pcAdd').onclick = add;
+  $('pcOque').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+  atual(); lista(); $('pcN').focus();
+  $('pcOk').onclick = async () => {
+    if (limpo($('pcOque').value)) add();
+    const n = num('pcN'), i = num('pcI'), faz = $('pcFaz').value, rec = $('pcRec').value || hoje();
+    if (!n && !i) { $('pcErro').hidden = false; return; }
+    const grupos = [];
+    for (const a of anoms) {
+      const g = 'Verificar ' + a.quem; let gr = grupos.find(x => x.g === g);
+      if (!gr) grupos.push(gr = { g, i: [] });
+      gr.i.push(`${a.op ? a.op + ' · ' : ''}${a.oque}`);
+    }
+    grupos.push({ g: 'Lincoln', i: [`Lançar os ${n + i} boletins (N ${n} · I ${i})`] });
+    const qc = faz === 'qc';
+    const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+    const base = { id, titulo: `Pacote boletim ${brCurto(rec)} · ${qc ? 'Quebra Cocão' : 'Matriz'} (I${i}, N${n})`,
+      descricao: `Recolhido em ${br(rec)} · ${n + i} boletins (N ${n} normais · I ${i} com insumos)${anoms.length ? ` · ${anoms.length} anomalia${anoms.length > 1 ? 's' : ''}` : ''}`,
+      data: hoje(), area: 'esc', recorrencia: 'nenhuma', ate: null, ativo: true, dias_semana: null,
+      responsavel_id: qc ? PAC_QC : PAC_LANCA, situacao: 'afazer', feita_em: null, foco_em: hoje(), prioridade: 'seguida',
+      criado_por: acesso.nome || acesso.email || null, privada: false, dono_email: meuEmail() || null, ir: null,
+      checklist: grupos, checks: [],
+      pacote: { faz, rec, n, i, etapa: qc ? 'conferir' : 'lancar', montou: qc ? PAC_QC : (eu()?.id || PAC_LANCA), conferido_em: qc ? null : hoje() } };
+    d.close();
+    const r = await gravar('cron_tarefas', 'id', base);
+    recado(r);
+    await garantirNumeros();
+    const nro = dados.numeros['t:' + id];
+    const a = $('avisoGlobal');
+    if (a && nro) { a.textContent = `📦 Pacote #${nro} criado — escreva o número #${nro} no pacote de papel.`; a.className = 'aviso info'; a.hidden = false;
+      clearTimeout(recado.t); recado.t = setTimeout(() => { a.hidden = true; }, 9000); }
+  };
+}
 function linhaHoje(it, { lista = false, n = null } = {}) {
   const feito = it.sit === 'feito', p = prioDe(it);
   const meta = [];
@@ -1932,13 +2030,15 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
   if (!lista && !it.focoEm && rotinaDoDia(it)) meta.push('<span class="rot">rotina do dia</span>');
   if (it.sit === 'fazendo') meta.push('em andamento');
   if (it.sit === 'bloqueado') meta.push(`<span class="bloq">depende de: ${esc(it.bloq?.motivo || 'a definir')}</span>`);
+  const pac = !it.auto && it.tarefa?.pacote;
+  if (pac) meta.unshift(`<span class="cr-pac">${numDe(it) ? '#' + numDe(it) + ' · ' : ''}${pac.etapa === 'conferir' && !feito ? 'conferir → Lincoln' : (pac.n || 0) + (pac.i || 0) + ' boletins'}</span>`);
   if (it.checklist) meta.push(seloCk(it));
   if (it.acumuladas?.length && !feito) meta.push(`<span class="ruim">${it.acumuladas.length + 1} acumuladas</span>`);
   // nome escrito em vez das iniciais (02/12/2026, pedido dele)
   const nomes = it.resps.map(id => (pessoa(id)?.nome || '').split(' ')[0]).filter(Boolean);
   const quem = !est.pessoa || est.filtro === 'minhas' ? `<span class="cr-h-quem${nomes.length ? '' : ' sem'}">${esc(nomes.join(', ') || 'Sem responsável')}</span>` : '';
   return `<div class="cr-h-lin${feito ? ' feito' : ''}" style="--pc:${it.prio || it.focoEm ? p.cor : 'transparent'}" data-item="${esc(it.chave)}" role="button" tabindex="0">
-    <span class="cr-h-ck" role="button" tabindex="0" aria-label="${feito ? 'Desmarcar' : 'Marcar como feito'}" data-acao="${feito ? 'afazer' : 'feito'}" data-alvo="${esc(it.chave)}">${feito ? '✓' : ''}</span>
+    <span class="cr-h-ck${pac && pac.etapa === 'conferir' && !feito ? ' pac' : ''}" role="button" tabindex="0" aria-label="${feito ? 'Desmarcar' : pac && pac.etapa === 'conferir' ? 'Conferido: passar para o Lincoln lançar' : 'Marcar como feito'}" title="${pac && pac.etapa === 'conferir' && !feito ? 'Conferido → passa para o Lincoln lançar' : ''}" data-acao="${feito ? 'afazer' : pac && pac.etapa === 'conferir' ? 'pacpronto' : 'feito'}" data-alvo="${esc(it.chave)}">${feito ? '✓' : ''}</span>
     <span class="cr-h-tit">${n ? `<i class="cr-h-n">${n}º</i>` : ''}${esc(it.titulo)}${meta.length ? `<small>${meta.join(' · ')}</small>` : ''}</span>
     ${botaoIr(it)}${quem}
     ${lista && !feito ? `<span class="cr-h-ir" role="button" tabindex="0" data-acao="hoje" data-alvo="${esc(it.chave)}">→ Hoje</span>` : ''}
@@ -2798,6 +2898,7 @@ function ligarTela() {
   if ($('crArea')) $('crArea').onchange = e => { est.area = e.target.value; desenhar(); };
   if ($('crPeriodo')) $('crPeriodo').onchange = e => { est.periodo = +e.target.value; guardarVis(); desenhar(); };
   $('crAtualizar').onclick = () => carregarCronograma();
+  if ($('crPacote')) $('crPacote').onclick = () => abrirPacote();
   $('crNova').onclick = () => abrirItem(null);
   if ($('crResp')) $('crResp').onclick = abrirResponsaveis;
   r.querySelectorAll('[data-rsmes]').forEach(b => b.onclick = ev => { ev.stopPropagation(); novaNoMes(Number(b.dataset.rsmes), b.dataset.rspid); });
@@ -2947,6 +3048,7 @@ function acaoRapida(chave, acao) {
     prio: it.prio && !(it.prio === 'agora' && agoraCheio(it)) ? it.prio : 'seguida' });
   // concluída fora do foco entra no foco de hoje como "Concluído hoje" (02/12/2026)
   if (acao === 'feito') return mudar(it, { sit: 'feito', foco: true });
+  if (acao === 'pacpronto') return pacotePronto(it);
   if (acao === 'subir') return moverNoFoco(chave, -1);
   if (acao === 'descer') return moverNoFoco(chave, 1);
   return mudar(it, { sit: acao });
@@ -3456,6 +3558,8 @@ function abrirTarefa(chave) {
 
         ${it.sit !== 'feito' ? `<div class="cr-tk-rot">Prioridade${rep ? ' (todas as vezes)' : ''}</div>
         <div class="cr-tk-seg prio" role="group" aria-label="Prioridade">${PRIO.map(p => `<button type="button" data-tkprio="${p.id}" class="${it.prio === p.id ? 'on' : ''}" style="--pc:${p.fundo || p.cor};--pt:${p.tx}" aria-pressed="${it.prio === p.id}">${p.curto}</button>`).join('')}</div>` : ''}
+        ${t?.pacote ? `<div class="cr-tk-pac">📦 ${t.pacote.faz === 'qc' ? 'Quebra Cocão' : 'Matriz'} · recolhido ${esc(brCurto(t.pacote.rec || it.data))} · <b>N ${t.pacote.n || 0} · I ${t.pacote.i || 0}</b> · ${(t.pacote.n || 0) + (t.pacote.i || 0)} boletins
+          ${t.pacote.etapa === 'conferir' && it.sit !== 'feito' ? '<br><button type="button" class="btn principal mini" id="tkPacPronto">✓ Conferido → Lincoln lançar</button>' : t.pacote.conferido_em ? `<br><small>Conferido por ${esc((pessoa(t.pacote.montou)?.nome || '').split(' ')[0] || '—')} em ${esc(brCurto(t.pacote.conferido_em))}</small>` : ''}</div>` : ''}
         <div class="cr-tk-rot">Situação${rep ? ' (desta vez)' : ''}</div>
         <div class="cr-tk-seg" role="group" aria-label="Situação">${Object.entries(SIT).map(([k, n]) =>
           `<button type="button" data-tksit="${k}" class="${it.sit === k ? 'on' : ''}" aria-pressed="${it.sit === k}">${it.sit === k ? '● ' : ''}${n}</button>`).join('')}</div>
@@ -3609,6 +3713,7 @@ function abrirTarefa(chave) {
     reabrir();
   });
   // situação
+  if ($('tkPacPronto')) $('tkPacPronto').onclick = () => { d.close(); pacotePronto(it); };
   d.querySelectorAll('[data-tksit]').forEach(b => b.onclick = async () => {
     const s = b.dataset.tksit;
     if (s === it.sit) return;
