@@ -771,3 +771,6 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-pac-add input,.cr-pac-add select{min-height:34px;padding:4px 8px;border:1px solid var(--linha);border-radius:8px;font:inherit;font-size:13px}
 .cr-pac-add #pcOque{grid-column:1/-1}
 .cr-pac-add #pcAdd{grid-column:1/-1;justify-self:start}
+.cr-h-bq{flex:none;font-size:12px;font-weight:600;color:#51534A;border:1px solid var(--linha);background:var(--fundo-card,#fff);border-radius:16px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+.cr-h-bq:hover{border-color:#744F28;color:#744F28}
+@media (max-width:520px){.cr-h-bq{padding:4px 7px;font-size:11px}}

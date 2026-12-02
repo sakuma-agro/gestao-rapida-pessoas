@@ -2042,6 +2042,8 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
     <span class="cr-h-tit">${n ? `<i class="cr-h-n">${n}º</i>` : ''}${esc(it.titulo)}${meta.length ? `<small>${meta.join(' · ')}</small>` : ''}</span>
     ${botaoIr(it)}${quem}
     ${lista && !feito ? `<span class="cr-h-ir" role="button" tabindex="0" data-acao="hoje" data-alvo="${esc(it.chave)}">→ Hoje</span>` : ''}
+    ${!feito ? (it.sit === 'bloqueado' ? `<span class="cr-h-bq" role="button" tabindex="0" title="Liberar (voltar para A fazer)" data-acao="liberar" data-alvo="${esc(it.chave)}">🔓 Liberar</span>`
+      : `<span class="cr-h-bq" role="button" tabindex="0" title="Bloquear: depende de alguém ou de algo" data-acao="bloquear" data-alvo="${esc(it.chave)}">🔒 Bloquear</span>`) : ''}
     ${!lista && !feito && it.focoEm ? `<span class="cr-h-tira" role="button" tabindex="0" title="Tirar de hoje" data-acao="tirar" data-alvo="${esc(it.chave)}">↩</span>` : ''}
   </div>`;
 }
