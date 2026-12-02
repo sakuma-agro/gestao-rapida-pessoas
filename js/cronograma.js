@@ -1914,6 +1914,14 @@ async function mostrarQrAnomalia() {
    quadradinho para marcar feito. Embaixo, fechadas ou abertas: Atrasadas,
    Próximos 7 dias, Próximos 30 dias e Bloqueadas. */
 const H_LIM = 40;
+/* Rotina do dia entra sozinha no Hoje (02/12/2026, pedido dele: "a rotina é o
+   combinado"): vez de hoje das rotinas diárias e semanais, sem precisar do
+   "→ Hoje". A reunião cuida só da exceção (atrasadas, avulsas, anomalias). */
+const doHojeVale = i => i.sit !== 'bloqueado' && (i.sit !== 'feito' || (i.feitaEm || hoje()) >= hoje());
+const rotinaDoDia = i => !i.auto && ['diaria', 'semanal'].includes(i.tarefa?.recorrencia) && i.data === hoje() && doHojeVale(i);
+const entraHoje = i => (i.focoEm && doHojeVale(i)) || rotinaDoDia(i);
+const horaDe = i => (!i.auto && i.tarefa?.lembrete_hora) ? horaCurta(i.tarefa.lembrete_hora) : '99';
+const ordemHoje = pos => (a, b) => ((a.prio === 'agora' ? 0 : 1) - (b.prio === 'agora' ? 0 : 1)) || horaDe(a).localeCompare(horaDe(b)) || rankPrio(a) - rankPrio(b) || ordemFoco(a, b, pos);
 function linhaHoje(it, { lista = false, n = null } = {}) {
   const feito = it.sit === 'feito', p = prioDe(it);
   const meta = [];
@@ -1921,6 +1929,7 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
   if (!feito && naoFeito(it)) meta.push(`<span class="ruim">de ${brCurto(it.focoEm)}</span>`);
   if (!feito && atrasado(it)) meta.push(`<span class="ruim">venceu ${brCurto(it.data)}</span>`);
   else if (lista && !feito) meta.push(diasAte(it.data) === 1 ? 'amanhã' : `${SEMANA[dataDe(it.data).getDay()].slice(0, 3).toLowerCase()} ${brCurto(it.data)}`);
+  if (!lista && !it.focoEm && rotinaDoDia(it)) meta.push('<span class="rot">rotina do dia</span>');
   if (it.sit === 'fazendo') meta.push('em andamento');
   if (it.sit === 'bloqueado') meta.push(`<span class="bloq">depende de: ${esc(it.bloq?.motivo || 'a definir')}</span>`);
   if (it.checklist) meta.push(seloCk(it));
@@ -1933,7 +1942,7 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
     <span class="cr-h-tit">${n ? `<i class="cr-h-n">${n}º</i>` : ''}${esc(it.titulo)}${meta.length ? `<small>${meta.join(' · ')}</small>` : ''}</span>
     ${botaoIr(it)}${quem}
     ${lista && !feito ? `<span class="cr-h-ir" role="button" tabindex="0" data-acao="hoje" data-alvo="${esc(it.chave)}">→ Hoje</span>` : ''}
-    ${!lista && !feito ? `<span class="cr-h-tira" role="button" tabindex="0" title="Tirar de hoje" data-acao="tirar" data-alvo="${esc(it.chave)}">↩</span>` : ''}
+    ${!lista && !feito && it.focoEm ? `<span class="cr-h-tira" role="button" tabindex="0" title="Tirar de hoje" data-acao="tirar" data-alvo="${esc(it.chave)}">↩</span>` : ''}
   </div>`;
 }
 /* "Minha rotina de seg a sex" (02/12/2026, pedido dele: "o Vinícius senta,
@@ -2002,11 +2011,11 @@ function telaHoje() {
   // quem não é gerente abre já no próprio nome (uma vez; depois vale o que escolher)
   if (!est.pessoa && est.filtro !== 'minhas' && !acesso.admin && eu() && !est.hAuto) { est.hAuto = true; est.pessoa = eu().id; }
   const pos = posFoco(), base = filtrados(), d7 = addDias(hoje(), 7), d30 = addDias(hoje(), 30);
-  const doDia = base.filter(it => it.focoEm && it.sit !== 'bloqueado' && (it.sit !== 'feito' || (it.feitaEm || hoje()) >= hoje()));
-  const hr = i => (!i.auto && i.tarefa?.lembrete_hora) || '99';
-  const abertos = doDia.filter(i => i.sit !== 'feito').sort((a, b) => rankPrio(a) - rankPrio(b) || hr(a).localeCompare(hr(b)) || ordemFoco(a, b, pos));
+  const doDia = base.filter(entraHoje);
+  const abertos = doDia.filter(i => i.sit !== 'feito').sort(ordemHoje(pos));
   const feitos = doDia.filter(i => i.sit === 'feito');
-  const fora = base.filter(i => !i.focoEm && i.sit !== 'feito');
+  const noHoje = new Set(doDia.map(i => i.chave));
+  const fora = base.filter(i => !i.focoEm && i.sit !== 'feito' && !noHoje.has(i.chave));
   const porPrio = (a, b) => (a.prio ? rankPrio(a) : 9) - (b.prio ? rankPrio(b) : 9) || a.data.localeCompare(b.data);
   const atr = fora.filter(i => i.sit !== 'bloqueado' && atrasado(i)).sort(porPrio);
   const sem = fora.filter(i => i.sit !== 'bloqueado' && !atrasado(i) && i.data <= d7).sort((a, b) => a.data.localeCompare(b.data) || porPrio(a, b));
@@ -2390,7 +2399,7 @@ function painelEquipe() {
   const its = todosItens().filter(it => !est.area || it.area === est.area);
   const linhas = pessoasAtivas().map(p => {
     const meu = its.filter(i => i.resps.includes(p.id));
-    const foco = meu.filter(i => i.focoEm && !naoFeito(i) && i.sit !== 'bloqueado' && (i.sit !== 'feito' || (i.feitaEm || hoje()) >= hoje()));
+    const foco = meu.filter(i => entraHoje(i) && !naoFeito(i));
     const ok = foco.filter(i => i.sit === 'feito').length;
     const nf = meu.filter(i => naoFeito(i) && i.sit !== 'bloqueado').length;
     const at = meu.filter(i => atrasado(i) && !i.focoEm).length;

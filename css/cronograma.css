@@ -754,3 +754,4 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 @media (max-width:700px){.cr-rs-grade.mes{grid-template-columns:repeat(2,minmax(0,1fr))}.cr-rs-dia.m.vazio{display:none}}
 .cr-h-quem{flex:none;font-size:12.5px;font-weight:700;color:#1B232B;background:#EAF3DE;border:1px solid #C0DD97;border-radius:14px;padding:3px 10px;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
 .cr-h-quem.sem{background:#FCEBEB;border-color:#F7C1C1;color:#791F1F}
+.cr-h-tit small .rot{color:#185FA5}
