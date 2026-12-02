@@ -1948,11 +1948,25 @@ function rotinaSemana(pid) {
     const l = minhas.filter(t => diasT(t).includes(w)).sort(ord);
     return `<div class="cr-rs-dia${w === hojeW ? ' hoje' : ''}"><b>${SEMANA[w]}<button type="button" class="cr-rs-mais" data-rsnova="${w}" data-rspid="${esc(pid)}" title="Acrescentar uma atividade toda ${SEMANA[w].toLowerCase()}" aria-label="Acrescentar atividade na ${SEMANA[w].toLowerCase()}">+</button></b>${l.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0">${hora(t) ? `<i>${hora(t)}</i>` : ''}${esc(t.titulo)}</span>`).join('') || '<small>—</small>'}</div>`;
   }).join('');
-  const mens = minhas.filter(t => !['diaria', 'semanal'].includes(t.recorrencia)).sort((a, b) => (a.data.slice(8) + (a.prazo_dia || '')).localeCompare(b.data.slice(8) + (b.prazo_dia || '')));
+  /* Mensal (02/12/2026, pedido dele): "um calendário de um mês normal, do
+     dia 1 ao 31 — toda atividade que é do dia 20 aparece no dia 20". O dia é
+     o da data de início da rotina mensal; com prazo, mostra "até dia X". */
+  const mens = minhas.filter(t => t.recorrencia === 'mensal');
+  const outras = minhas.filter(t => ['semestral', 'anual'].includes(t.recorrencia));
+  const celMes = Array.from({ length: 31 }, (_, i) => i + 1).map(n => {
+    const l = mens.filter(t => Number(t.data.slice(8)) === n).sort(ord);
+    return `<div class="cr-rs-dia m${n === Number(hoje().slice(8)) ? ' hoje' : ''}${l.length ? '' : ' vazio'}"><b>${n}<button type="button" class="cr-rs-mais" data-rsmes="${n}" data-rspid="${esc(pid)}" title="Acrescentar uma atividade todo dia ${n}" aria-label="Acrescentar atividade no dia ${n}">+</button></b>${l.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0">${hora(t) ? `<i>${hora(t)}</i>` : ''}${esc(t.titulo)}${t.prazo_dia ? `<small> · até dia ${t.prazo_dia}</small>` : ''}</span>`).join('')}</div>`;
+  }).join('');
+  const aba = est.rsAba === 'mes' ? 'mes' : 'sem';
   return `<details class="cr-h-sec rot" data-hsec="rot" ${est.hAbre.rot ? 'open' : ''}>
-    <summary><b>Minha rotina de segunda a sexta</b><small>o que repete toda semana, com o horário</small></summary>
-    <div class="cr-rs-grade">${cols}</div>
-    ${mens.length ? `<div class="cr-rs-mes"><b>Todo mês</b>${mens.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0"><i>dia ${Number(t.data.slice(8))}${t.prazo_dia ? ' a ' + t.prazo_dia : ''}</i>${esc(t.titulo)}</span>`).join('')}</div>` : ''}
+    <summary><b>Minha rotina</b><small>o que se repete, com o horário</small></summary>
+    <div class="cr-rs-abas" role="tablist">
+      <button type="button" role="tab" data-rsaba="sem" aria-selected="${aba === 'sem'}">Toda semana · seg a sex</button>
+      <button type="button" role="tab" data-rsaba="mes" aria-selected="${aba === 'mes'}">Todo mês · dia 1 a 31${mens.length ? ` <span>${mens.length}</span>` : ''}</button>
+    </div>
+    ${aba === 'sem' ? `<div class="cr-rs-grade">${cols}</div>` : `<div class="cr-rs-grade mes">${celMes}</div>
+      <p class="cr-sub">Mês curto: o que é do dia 29, 30 ou 31 cai no último dia; sábado e domingo passam para a segunda.</p>`}
+    ${outras.length ? `<div class="cr-rs-mes"><b>Semestral e anual</b>${outras.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0"><i>${brCurto(t.data)}</i>${esc(t.titulo)}</span>`).join('')}</div>` : ''}
   </details>`;
 }
 /* "+" em cima de cada dia da rotina (02/12/2026, pedido dele): abre a tarefa
@@ -1965,6 +1979,17 @@ function novaNaRotina(w, pid) {
   const rep = $('crRep');
   if (rep) { rep.value = 'semanal'; rep.dispatchEvent(new Event('change')); }
   document.querySelectorAll('#crDias input').forEach(x => { x.checked = Number(x.value) === w; x.closest('.cr-dia')?.classList.toggle('on', x.checked); });
+  const r = $('crRespSel'); if (r && [...r.options].some(o => o.value === pid)) r.value = pid;
+  $('crTit')?.focus();
+}
+function novaNoMes(n, pid) {
+  // próxima data com esse dia do mês (mês curto: pula para o seguinte que tenha)
+  let d = hoje();
+  for (let i = 0; i < 70 && Number(d.slice(8)) !== n; i++) d = addDias(d, 1);
+  est.dia = d;
+  abrirItem(null);
+  const rep = $('crRep');
+  if (rep) { rep.value = 'mensal'; rep.dispatchEvent(new Event('change')); }
   const r = $('crRespSel'); if (r && [...r.options].some(o => o.value === pid)) r.value = pid;
   $('crTit')?.focus();
 }
@@ -2736,6 +2761,8 @@ function ligarTela() {
   $('crAtualizar').onclick = () => carregarCronograma();
   $('crNova').onclick = () => abrirItem(null);
   if ($('crResp')) $('crResp').onclick = abrirResponsaveis;
+  r.querySelectorAll('[data-rsmes]').forEach(b => b.onclick = ev => { ev.stopPropagation(); novaNoMes(Number(b.dataset.rsmes), b.dataset.rspid); });
+  r.querySelectorAll('[data-rsaba]').forEach(b => b.onclick = () => { est.rsAba = b.dataset.rsaba; desenhar(); });
   r.querySelectorAll('[data-rsnova]').forEach(b => b.onclick = ev => { ev.stopPropagation(); novaNaRotina(Number(b.dataset.rsnova), b.dataset.rspid); });
   r.querySelectorAll('[data-hsec]').forEach(x => x.ontoggle = () => { est.hAbre[x.dataset.hsec] = x.open; });
   r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; if (est.visao !== 'hoje') { est.visao = 'semana'; est.dia = hoje(); } guardarVis(); desenhar(); });
