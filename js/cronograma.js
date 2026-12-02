@@ -1946,7 +1946,7 @@ function rotinaSemana(pid) {
   const hojeW = dataDe(hoje()).getDay();
   const cols = [1, 2, 3, 4, 5].map(w => {
     const l = minhas.filter(t => diasT(t).includes(w)).sort(ord);
-    return `<div class="cr-rs-dia${w === hojeW ? ' hoje' : ''}"><b>${SEMANA[w]}</b>${l.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0">${hora(t) ? `<i>${hora(t)}</i>` : ''}${esc(t.titulo)}</span>`).join('') || '<small>—</small>'}</div>`;
+    return `<div class="cr-rs-dia${w === hojeW ? ' hoje' : ''}"><b>${SEMANA[w]}<button type="button" class="cr-rs-mais" data-rsnova="${w}" data-rspid="${esc(pid)}" title="Acrescentar uma atividade toda ${SEMANA[w].toLowerCase()}" aria-label="Acrescentar atividade na ${SEMANA[w].toLowerCase()}">+</button></b>${l.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0">${hora(t) ? `<i>${hora(t)}</i>` : ''}${esc(t.titulo)}</span>`).join('') || '<small>—</small>'}</div>`;
   }).join('');
   const mens = minhas.filter(t => !['diaria', 'semanal'].includes(t.recorrencia)).sort((a, b) => (a.data.slice(8) + (a.prazo_dia || '')).localeCompare(b.data.slice(8) + (b.prazo_dia || '')));
   return `<details class="cr-h-sec rot" data-hsec="rot" ${est.hAbre.rot ? 'open' : ''}>
@@ -1954,6 +1954,19 @@ function rotinaSemana(pid) {
     <div class="cr-rs-grade">${cols}</div>
     ${mens.length ? `<div class="cr-rs-mes"><b>Todo mês</b>${mens.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0"><i>dia ${Number(t.data.slice(8))}${t.prazo_dia ? ' a ' + t.prazo_dia : ''}</i>${esc(t.titulo)}</span>`).join('')}</div>` : ''}
   </details>`;
+}
+/* "+" em cima de cada dia da rotina (02/12/2026, pedido dele): abre a tarefa
+   nova já como "Toda semana" naquele dia, para a pessoa escolhida. */
+function novaNaRotina(w, pid) {
+  let d = hoje();
+  while (dataDe(d).getDay() !== w) d = addDias(d, 1);
+  est.dia = d;
+  abrirItem(null);
+  const rep = $('crRep');
+  if (rep) { rep.value = 'semanal'; rep.dispatchEvent(new Event('change')); }
+  document.querySelectorAll('#crDias input').forEach(x => { x.checked = Number(x.value) === w; x.closest('.cr-dia')?.classList.toggle('on', x.checked); });
+  const r = $('crRespSel'); if (r && [...r.options].some(o => o.value === pid)) r.value = pid;
+  $('crTit')?.focus();
 }
 function telaHoje() {
   // quem não é gerente abre já no próprio nome (uma vez; depois vale o que escolher)
@@ -2723,6 +2736,7 @@ function ligarTela() {
   $('crAtualizar').onclick = () => carregarCronograma();
   $('crNova').onclick = () => abrirItem(null);
   if ($('crResp')) $('crResp').onclick = abrirResponsaveis;
+  r.querySelectorAll('[data-rsnova]').forEach(b => b.onclick = ev => { ev.stopPropagation(); novaNaRotina(Number(b.dataset.rsnova), b.dataset.rspid); });
   r.querySelectorAll('[data-hsec]').forEach(x => x.ontoggle = () => { est.hAbre[x.dataset.hsec] = x.open; });
   r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; if (est.visao !== 'hoje') { est.visao = 'semana'; est.dia = hoje(); } guardarVis(); desenhar(); });
   if ($('crEquipe')) $('crEquipe').ontoggle = () => { est.eqFechado = !$('crEquipe').open; };

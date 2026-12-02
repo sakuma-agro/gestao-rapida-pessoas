@@ -740,3 +740,6 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-rs-mes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
 .cr-rs-mes>b{font-size:12.5px;margin-right:4px}
 @media (max-width:700px){.cr-rs-grade{grid-template-columns:1fr}}
+.cr-rs-dia>b{display:flex;align-items:center;justify-content:space-between}
+.cr-rs-mais{font:inherit;font-size:15px;font-weight:800;width:24px;height:24px;border-radius:6px;border:1px dashed #84BD00;background:var(--papel);color:#3B6D11;cursor:pointer;line-height:1;padding:0}
+.cr-rs-mais:hover{background:#84BD00;color:#fff}
