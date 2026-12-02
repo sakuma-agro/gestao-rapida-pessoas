@@ -1476,9 +1476,11 @@ function rotinas() {
    da data mostrada para o Foco do dia de hoje. */
 function botaoFocoRot(it) {
   if (!it || it.sit === 'feito') return '';
-  if (it.sit === 'bloqueado') return ' <span class="cr-rot-foco no">⛔ Bloqueada</span>';
-  if (it.focoEm) return ' <span class="cr-rot-foco no">🎯 No foco</span>';
-  return ` <button type="button" class="cr-rot-foco" data-rotfoco="${esc(it.chave)}" title="Enviar esta vez (${esc(brCurto(it.data))}) para o Foco do dia">🎯 Enviar para o Foco do dia</button>`;
+  // ✓ Concluir também na aba Rotinas (02/12/2026, pedido dele)
+  const ok = (it.comeca || it.data) > hoje() ? '' : ` <button type="button" class="cr-rot-foco ok" data-rotok="${esc(it.chave)}" title="Concluir esta vez (${esc(brCurto(it.data))})">✓ Concluir</button>`;
+  if (it.sit === 'bloqueado') return ok + ' <span class="cr-rot-foco no">⛔ Bloqueada</span>';
+  if (it.focoEm) return ok + ' <span class="cr-rot-foco no">🎯 No foco</span>';
+  return ok + ` <button type="button" class="cr-rot-foco" data-rotfoco="${esc(it.chave)}" title="Enviar esta vez (${esc(brCurto(it.data))}) para o Foco do dia">🎯 Enviar para o Foco do dia</button>`;
 }
 const legendaFreq = () => FREQ.map(f => `<span><i style="background:${f.cor}"></i>${f.rot}</span>`).join('');
 
@@ -2634,9 +2636,11 @@ function ligarTela() {
     b.onclick = ev => {
       const f = ev.target.closest('[data-rotfoco]');
       if (f) { ev.preventDefault(); ev.stopPropagation(); f.disabled = true; f.textContent = 'Enviando…'; acaoRapida(f.dataset.rotfoco, 'foco'); return; }
+      const k = ev.target.closest('[data-rotok]');
+      if (k) { ev.preventDefault(); ev.stopPropagation(); k.disabled = true; k.textContent = 'Concluindo…'; acaoRapida(k.dataset.rotok, 'feito'); return; }
       abre();
     };
-    b.onkeydown = ev => { if (ev.target.closest('[data-rotfoco]')) return; if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abre(); } };
+    b.onkeydown = ev => { if (ev.target.closest('[data-rotfoco], [data-rotok]')) return; if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abre(); } };
   });
   r.querySelectorAll('[data-colmob]').forEach(b => b.onclick = () => { est.colMob = b.dataset.colmob; desenhar(); });
   r.querySelectorAll('[data-colmobsit]').forEach(b => b.onclick = () => { est.colMobSit = b.dataset.colmobsit; desenhar(); });
