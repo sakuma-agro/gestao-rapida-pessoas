@@ -777,3 +777,16 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 /* No ano + Trimestral (02/12/2026) */
 .cr-h-sec.ano{border-left-color:#C278F2}
 .cr-freq{display:inline-block;padding:0 6px;border-radius:4px;font-weight:600;color:#fff;background:var(--fc,#888)}
+/* Painel Pacotes (02/12/2026) */
+.cr-pc-cab{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.cr-pc-kpis{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.cr-pc-kpis div{background:var(--papel);border:1px solid var(--linha);border-radius:10px;padding:6px 12px}
+.cr-pc-kpis small{display:block;font-size:11.5px;color:var(--suave)}.cr-pc-kpis b{font-size:16px}.cr-pc-kpis .r b{color:#A32D2D}
+.cr-pc-board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:start}
+@media (max-width:900px){.cr-pc-board{grid-template-columns:1fr}}
+.cr-pc-col{background:var(--papel);border:1px solid var(--linha);border-top:5px solid var(--pcc);border-radius:12px;padding:8px}
+.cr-pc-col h3{margin:2px 2px 8px;font-size:14px;display:flex;justify-content:space-between;gap:6px}.cr-pc-col h3 small{color:var(--suave);font-weight:400}
+.cr-pc-c{border:1px solid var(--linha);border-radius:10px;padding:7px 9px;margin-bottom:7px;font-size:12.5px;line-height:1.5;cursor:pointer;background:var(--fundo-card,#fff)}
+.cr-pc-c:hover{border-color:#84BD00}
+.cr-pc-t{font-weight:600;font-size:13px}.cr-pc-m{color:var(--suave)}.cr-pc-a{color:#A32D2D}
+.cr-pc-old{display:inline-block;margin-top:2px;padding:0 5px;border-radius:4px;background:#F1EFE8;color:#5F5E5A;font-size:11px}

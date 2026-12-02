@@ -1581,6 +1581,7 @@ function desenhar() {
     ${dados.semTabelas ? '<div class="aviso erro">O banco ainda não tem as tabelas do Cronograma. As tarefas lançadas à mão e a mudança de situação só funcionam depois disso — os vencimentos das áreas já aparecem.</div>' : ''}
     <div class="cr-seg" role="tablist">
       <button type="button" role="tab" data-visao="hoje" aria-selected="${est.visao === 'hoje'}">Hoje</button>
+      <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Pacotes</button>
       <button type="button" role="tab" data-visao="semana" aria-selected="${est.visao === 'semana'}">Semana</button>
       <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
       ${acesso.admin ? `<button type="button" role="tab" data-visao="todas" aria-selected="${VIS_TODAS.includes(est.visao) || est.visao === 'foco'}">Organizar</button>` : ''}
@@ -1591,7 +1592,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' || est.visao === 'anomalias' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>${est.visao === 'compras' ? 'Compras' : 'Anomalias'}</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1632,6 +1633,7 @@ function desenhar() {
   if (est.visao === 'reuniao') ligarReuniao();
   if (est.visao === 'compras') abrirCompras($('crCmp'), { rastro: true });
   if (est.visao === 'anomalias') ligarAnomalias();
+  if ($('pcNovo')) $('pcNovo').onclick = () => abrirPacote();
 }
 
 /* Itens de um dia do calendário (o vencimento, o "Começa:" e o "Cobrar:"). */
@@ -2030,6 +2032,76 @@ function abrirPacote() {
     if (a && nro) { a.textContent = `📦 Pacote #${nro} criado — escreva o número #${nro} no pacote de papel.`; a.className = 'aviso info'; a.hidden = false;
       clearTimeout(recado.t); recado.t = setTimeout(() => { a.hidden = true; }, 9000); }
   };
+}
+/* Painel Pacotes (02/12/2026, pedido dele): só os pacotes de boletins, em
+   colunas — A conferir (Laís) · A lançar (Lincoln) · Em andamento · Bloqueado
+   com anomalia · Concluídos no mês. Os cartões antigos digitados à mão
+   ("#1414 PACOTE BOLETIM (30/10/2026) (I7, N43)") entram lendo o nome. */
+const RX_PAC = /pacotes?\s+(semanal\s+)?boletin|pacotes?\s+boletim|#\d+\s+boletim\s*\(/i;
+function infoPacote(it) {
+  const t = it.tarefa, p = t?.pacote;
+  if (p) return { faz: p.faz, rec: p.rec || t.data, n: Number(p.n) || 0, i: Number(p.i) || 0, etapa: p.etapa, novo: true, conferido: p.conferido_em };
+  const tit = t?.titulo || '';
+  const dms = [...tit.matchAll(/(\d{2})\/(\d{2})\/(\d{4})/g)], dm = dms[dms.length - 1], ii = tit.match(/\bI\s*(\d+)/), nn = tit.match(/\bN\s*(\d+)/);
+  return { faz: /\bQC\b|quebra/i.test(tit) ? 'qc' : 'matriz', rec: dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : t?.data, n: nn ? +nn[1] : 0, i: ii ? +ii[1] : 0, etapa: 'lancar', novo: false };
+}
+function anomAbertas(it) {
+  const ck = it.checklist || [], feitos = new Set(it.checks || []), l = [];
+  for (const g of ck) for (const x0 of g.i || []) {
+    const x = txtCk(x0);
+    if (/^lançar os \d+ boletins/i.test(x) || feitos.has(chaveCk(g.g, x0))) continue;
+    l.push({ quem: String(g.g || '').replace(/^verificar\s+/i, '').replace(/\s*\(.*\)$/, ''), x });
+  }
+  return l;
+}
+function painelPacotes() {
+  const mesIni = addDias(hoje(), -30);
+  const todos = todosItens().filter(i => !i.auto && i.tarefa && (i.tarefa.pacote || RX_PAC.test(i.tarefa.titulo || '')) && i.tarefa.recorrencia !== 'semanal');
+  const col = { conf: [], lan: [], and: [], bq: [], ok: [] };
+  for (const it of todos) {
+    const inf = infoPacote(it);
+    if (it.sit === 'feito') { if ((it.feitaEm || '') >= mesIni) col.ok.push([it, inf]); continue; }
+    if (it.sit === 'bloqueado') col.bq.push([it, inf]);
+    else if (inf.etapa === 'conferir') col.conf.push([it, inf]);
+    else if (it.sit === 'fazendo') col.and.push([it, inf]);
+    else col.lan.push([it, inf]);
+  }
+  const porRec = (a, b) => (a[1].rec || '').localeCompare(b[1].rec || '');
+  Object.values(col).forEach(l => l.sort(porRec));
+  col.ok.sort((a, b) => (b[0].feitaEm || '').localeCompare(a[0].feitaEm || ''));
+  const bol = l => l.reduce((n, [, f]) => n + f.n + f.i, 0);
+  const aLancar = [...col.lan, ...col.and];
+  const dias = d => { const n = Math.round((dataDe(hoje()) - dataDe(d)) / 864e5); return n <= 0 ? 'hoje' : n === 1 ? 'há 1 dia' : `há ${n} dias`; };
+  const cartao = ([it, f], fim) => {
+    const ab = fim ? [] : anomAbertas(it), nro = numDe(it);
+    return `<div class="cr-pc-c" data-item="${esc(it.chave)}" role="button" tabindex="0">
+      <div class="cr-pc-t">${nro ? `<span class="cr-pac">#${nro}</span> ` : ''}${f.rec ? esc(brCurto(f.rec)) : '—'} · ${f.faz === 'qc' ? 'Quebra Cocão' : 'Matriz'}</div>
+      <div class="cr-pc-m">${f.n + f.i ? `N ${f.n} · I ${f.i} · ${f.n + f.i} boletins` : 'quantidade não informada'}${fim ? ` · ✓ ${esc(brCurto(it.feitaEm || ''))}` : ` · ${dias(f.rec || hoje())}`}${!fim && it.checklist ? ' · ' + seloCk(it) : ''}</div>
+      ${it.bloq?.motivo ? `<div class="cr-pc-a">🔒 ${esc(it.bloq.motivo)}${it.bloq.quem ? ` <small>(${esc((pessoa(it.bloq.quem)?.nome || it.bloq.quem).split(" ")[0])})</small>` : ''}</div>` : ''}
+      ${ab.slice(0, 3).map(a => `<div class="cr-pc-a"><span class="cr-pac-q">${esc(a.quem || '—')}</span> ${esc(a.x)}</div>`).join('')}
+      ${ab.length > 3 ? `<div class="cr-pc-a">+ ${ab.length - 3} anomalia${ab.length - 3 > 1 ? 's' : ''}</div>` : ''}
+      ${f.conferido ? `<div class="cr-pc-m">conferido ${esc(brCurto(f.conferido))}</div>` : ''}${f.novo ? '' : '<span class="cr-pc-old">antigo</span>'}
+    </div>`;
+  };
+  const coluna = (id, nome, dica, cor, l, fim) => `<section class="cr-pc-col" style="--pcc:${cor}">
+    <h3>${nome}<small>${dica ? dica + ' · ' : ''}${l.length}</small></h3>
+    ${l.length ? l.slice(0, fim ? 6 : 99).map(x => cartao(x, fim)).join('') : '<p class="cr-vazio">Nenhum.</p>'}
+    ${fim && l.length > 6 ? `<p class="cr-sub">+ ${l.length - 6} pacotes concluídos</p>` : ''}</section>`;
+  const comAnom = todos.filter(i => i.sit !== 'feito' && (i.sit === 'bloqueado' || anomAbertas(i).length)).length;
+  return `<div class="cr-pc">
+    <div class="cr-pc-cab"><button type="button" class="btn principal" id="pcNovo">+ Novo pacote</button>
+      <div class="cr-pc-kpis">
+        <div><small>A lançar</small><b>${aLancar.length} · ${bol(aLancar)} boletins</b></div>
+        <div class="r"><small>Com anomalia</small><b>${comAnom} pacote${comAnom === 1 ? '' : 's'}</b></div>
+        <div><small>Concluídos · 30 dias</small><b>${col.ok.length} · ${bol(col.ok)} bol.</b></div>
+      </div></div>
+    <div class="cr-pc-board">
+      ${coluna('conf', 'A conferir', 'Laís', '#7F77DD', col.conf)}
+      ${coluna('lan', 'A lançar', 'Lincoln', '#1D9E75', col.lan)}
+      ${coluna('and', 'Em andamento', '', '#EF9F27', col.and)}
+      ${coluna('bq', 'Bloqueado com anomalia', '', '#E24B4A', col.bq)}
+      ${coluna('ok', 'Concluídos · 30 dias', '', '#888780', col.ok, true)}
+    </div></div>`;
 }
 function linhaHoje(it, { lista = false, n = null } = {}) {
   const feito = it.sit === 'feito', p = prioDe(it);
