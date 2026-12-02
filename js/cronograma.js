@@ -44,7 +44,7 @@ import { estado, gravarLocal } from './store.js';
 import { acesso, abrirModulo, moduloDe, podeTela } from './acesso.js';
 import { entrarNaArea, areasLiberadas } from './areas.js';
 import { resumoSemana, marcarAtividadeSemana, salvarFraseSemana, aoMudarReuniao } from './reuniao.js';
-import { abrirCompras, carregarCompras, pedidosAbertos, ehComprador, URG as URG_CMP } from './compras.js';
+import { abrirCompras, carregarCompras, pedidosAbertos, ehComprador, URG as URG_CMP, svgQr } from './compras.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
@@ -198,14 +198,14 @@ const sitCor = it => it.sit === 'afazer' && atrasado(it) ? 'atraso' : it.sit;
 
 /* ---------------- dados ---------------- */
 const dados = {
-  pessoas: [], tarefas: [], estados: [], config: [], auto: [], numeros: {},
+  pessoas: [], tarefas: [], estados: [], config: [], auto: [], numeros: {}, anom: [],
   adm: { itens: [], lanc: [] }, hor: [], out: { itens: [], rec: [] },
   em: null, carregando: false, falhas: [],
 };
 (() => { const c = ler(CACHE, null); if (c) Object.assign(dados, c, { carregando: false }); })();
 const salvarCache = () => gravarLocal(CACHE, {
   pessoas: dados.pessoas, tarefas: dados.tarefas, estados: dados.estados,
-  config: dados.config, auto: dados.auto, numeros: dados.numeros, adm: dados.adm, hor: dados.hor, out: dados.out, em: dados.em,
+  config: dados.config, auto: dados.auto, numeros: dados.numeros, adm: dados.adm, hor: dados.hor, out: dados.out, em: dados.em, anom: dados.anom,
 });
 /* Custo Base › Adm mensais (09/11/2026, pedido dele): a tarefa mensal
    "Adm - mensais" (ir = 'admMes') tem o checklist montado do cadastro do
@@ -833,18 +833,24 @@ const FONTES = [
 let ouvintes = new Set();
 const avisar = () => ouvintes.forEach(fn => { try { fn(); } catch {} });
 
+/* Anomalias (01/12/2026): cron_anomalias — as abertas e as resolvidas dos últimos 60 dias. */
+const lerAnomalias = c => c.from('cron_anomalias').select('*').eq('ativo', true)
+  .or(`situacao.neq.resolvida,resolvida_em.gte.${addDias(hoje(), -60)}`).order('numero', { ascending: false }).limit(500)
+  .then(x => x, e => ({ error: e }));
 export async function carregarCronograma() {
   if (!estado.cliente || !estado.sessao || dados.carregando) return;
   dados.carregando = true; avisar();
   try {
     await enviarFila();
     const c = estado.cliente;
-    const [pes, tar, est, cfg] = await Promise.all([
+    const [pes, tar, est, cfg, anm] = await Promise.all([
       c.from('reu_pessoas').select('*'),
       c.from('cron_tarefas').select('*').eq('ativo', true),
       c.from('cron_estado').select('*'),
       c.from('cron_config').select('*'),
+      lerAnomalias(c),
     ]);
+    if (anm && !anm.error) dados.anom = anm.data || [];
     if (!pes.error) dados.pessoas = pes.data || [];
     if (!tar.error) dados.tarefas = tar.data || [];
     if (!est.error) dados.estados = est.data || [];
@@ -886,11 +892,13 @@ async function releituraLeve() {
   try {
     await enviarFila();
     const c = estado.cliente;
-    const [tar, est2, nums] = await Promise.all([
+    const [tar, est2, nums, anm] = await Promise.all([
       c.from('cron_tarefas').select('*').eq('ativo', true),
       c.from('cron_estado').select('*'),
       c.from('cron_numeros').select('chave,numero').limit(20000).then(x => x, e => ({ error: e })),
+      lerAnomalias(c),
     ]);
+    if (anm && !anm.error && JSON.stringify(anm.data) !== JSON.stringify(dados.anom)) { dados.anom = anm.data || []; if (est.visao === 'anomalias' && !document.querySelector('dialog[open]')) avisar(); }
     await lerAdm(c);
     const antes = JSON.stringify([dados.tarefas, dados.estados, dados.numeros]);
     if (!tar.error) dados.tarefas = tar.data || [];
@@ -1160,6 +1168,7 @@ const IR_CK = {
   vencMaq: { a: 'manutencoes', x: 'acao=vencimentos' }, certAud: { a: 'certificacao', t: 'ceCertificacoes' },
   certAcoes: { a: 'certificacao', t: 'mcMelhorias' }, cadRel: { a: 'pessoas', t: 'cadRelatorios' },
   campanhas: { a: 'pessoas', t: 'camLista' }, reuniao: { a: 'pessoas', t: 'reuSemana' },
+  anomalias: { a: 'anomalias' },
 };
 const irCk = x => typeof x === 'object' && x?.ir ? (IR_CK[x.ir] || null) : null;
 const seloCk = it => it.checklist ? `<span class="cr-ck${feitosCk(it) === totalCk(it) ? ' ok' : ''}">☑ ${feitosCk(it)}/${totalCk(it)}</span>` : '';
@@ -1168,7 +1177,8 @@ const diasParado = it => it.bloq?.desde ? Math.max(0, -diasAte(it.bloq.desde)) :
 /* ---------------- tela ---------------- */
 const vis = ler('gr.cronograma.vis', null) || {};
 const est = {
-  visao: vis.visao === 'kanban' ? 'foco' : (vis.visao || 'calendario'),  // calendario | foco | reuniao
+  visao: vis.visao === 'kanban' || vis.visao === 'reuniao' ? 'foco' : (vis.visao || 'foco'),  // Reunião saiu das abas (01/12/2026)
+  anomSit: 'abertas',
   colMob: 'afazer',                     // aba do quadro no celular
   colMobSit: 'atraso',                  // o mesmo, na aba Situação
   colunas: vis.colunas || 'situacao',   // situacao | pessoa
@@ -1513,23 +1523,26 @@ function desenhar() {
       </div>
       <div class="cr-acoes">
         ${acesso.admin ? '<button type="button" class="btn" id="crResp">Responsáveis</button>' : ''}
+        <button type="button" class="btn" data-visao="compras">🛒 Compras</button>
         <button type="button" class="btn" id="crAtualizar" ${dados.carregando ? 'disabled' : ''}>Atualizar</button>
         <button type="button" class="btn principal" id="crNova">+ Tarefa</button>
       </div>
     </div>
     ${dados.semTabelas ? '<div class="aviso erro">O banco ainda não tem as tabelas do Cronograma. As tarefas lançadas à mão e a mudança de situação só funcionam depois disso — os vencimentos das áreas já aparecem.</div>' : ''}
     <div class="cr-seg" role="tablist">
-      <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
-      <button type="button" role="tab" data-visao="semana" aria-selected="${est.visao === 'semana'}">Semana</button>
-      <button type="button" role="tab" data-visao="situacao" aria-selected="${est.visao === 'situacao'}">Situação</button>
-      <button type="button" role="tab" data-visao="modulos" aria-selected="${est.visao === 'modulos'}">Por módulo</button>
-      <button type="button" role="tab" data-visao="rotinas" aria-selected="${est.visao === 'rotinas'}">Rotinas</button>
       <button type="button" role="tab" data-visao="foco" aria-selected="${est.visao === 'foco'}">Foco do dia</button>
-      <button type="button" role="tab" data-visao="reuniao" aria-selected="${est.visao === 'reuniao'}">Reunião</button>
-      <button type="button" role="tab" data-visao="compras" aria-selected="${est.visao === 'compras'}">Compras</button>
+      <button type="button" role="tab" data-visao="semana" aria-selected="${est.visao === 'semana'}">Semana</button>
+      <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
+      <button type="button" role="tab" data-visao="todas" aria-selected="${VIS_TODAS.includes(est.visao)}">Todas</button>
+      <button type="button" role="tab" data-visao="anomalias" aria-selected="${est.visao === 'anomalias'}">Anomalias${nAnomAbertas() ? ` <span class="cr-seg-n">${nAnomAbertas()}</span>` : ''}</button>
     </div>
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : `
-    <div class="cr-filtros">
+    ${VIS_TODAS.includes(est.visao) ? `<div class="cr-sub-seg">Agrupar:
+      <button type="button" class="cr-chip" data-visao="situacao" aria-pressed="${est.visao === 'situacao'}">Por situação</button>
+      <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
+      <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
+    ${est.visao === 'compras' ? '<div class="cr-volta"><button type="button" class="btn mini" data-visao="foco">‹ Voltar ao Rastro</button> <b>Compras</b></div>' : ''}
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : `
+    <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
       <button type="button" class="cr-chip" data-filtro="minhas" aria-pressed="${est.filtro === 'minhas'}" ${meu ? '' : 'disabled title="Seu nome não está entre as pessoas do escritório (Reunião semanal › Responsáveis)."'}>Só as minhas</button>
@@ -1567,6 +1580,7 @@ function desenhar() {
   ligarTela();
   if (est.visao === 'reuniao') ligarReuniao();
   if (est.visao === 'compras') abrirCompras($('crCmp'), { rastro: true });
+  if (est.visao === 'anomalias') ligarAnomalias();
 }
 
 /* Itens de um dia do calendário (o vencimento, o "Começa:" e o "Cobrar:"). */
@@ -1639,6 +1653,217 @@ function abrirAtalhoDia(dia) {
   };
   desenharAt();
   if (!d.open) d.showModal();
+}
+
+
+/* ---------------- Anomalias (01/12/2026, pedido dele) ----------------
+   "Retire a Reunião e crie uma de anomalias aonde iremos registrar e depois
+   trabalhar em cima." Anomalia é tudo que atrapalha ou dificulta o trabalho.
+   Registrar: o que aconteceu + área + local (quem e quando entram sozinhos);
+   também pelo QR code sem login (anomalia.html → cron_anomalia_publica).
+   Trabalhar: "Criar ação" lança uma tarefa no Rastro (responsável, prazo e,
+   se quiser, já no Foco do dia) e a anomalia fica "Tratando"; quando a ação
+   é concluída, o cartão pede para confirmar "Resolvida". Bloquear uma tarefa
+   pode registrar a anomalia junto. Banco: cron_anomalias (supabase/anomalias.sql). */
+const VIS_TODAS = ['situacao', 'modulos', 'rotinas'];
+const LOCAIS_AN = ['Lote 35 PADAP', 'Faz. Faca', 'Faz. Morro Branco', 'Faz. Três Riachos', 'Faz. Quebra Cocão', 'Escritório', 'Oficina'];
+const LINK_QR_AN = 'https://sakuma-agro.github.io/gestao-rapida-pessoas/anomalia.html?k=';
+const SIT_AN = {
+  aberta: { nome: 'Aberta', cor: '#E24B4A', fundo: '#FCEBEB', tx: '#791F1F' },
+  tratando: { nome: 'Tratando', cor: '#EF9F27', fundo: '#FAEEDA', tx: '#633806' },
+  resolvida: { nome: 'Resolvida', cor: '#639922', fundo: '#EAF3DE', tx: '#27500A' },
+};
+const numAn = a => '#A' + String(a.numero || '').padStart(2, '0');
+const tarefaDaAnom = a => a.tarefa_id ? dados.tarefas.find(t => t.id === a.tarefa_id) || null : null;
+const nAnomAbertas = () => (dados.anom || []).filter(a => a.situacao === 'aberta').length;
+const diasDesde = ts => Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 86400000));
+async function registrarAnomalia(campos) {
+  if (!estado.cliente || !navigator.onLine) { alert('Sem internet agora. Registre a anomalia quando a conexão voltar.'); return null; }
+  const linha = { area: 'esc', situacao: 'aberta', origem: 'app', registrado_por_nome: acesso.nome || acesso.email || null,
+    registrado_por_email: meuEmail() || null, atualizado_por: acesso.nome || acesso.email || null, ...campos };
+  const { data, error } = await estado.cliente.from('cron_anomalias').insert(linha).select().single().then(x => x, e => ({ error: e }));
+  if (error) { alert('Não deu para registrar a anomalia: ' + (error.message || 'erro')); return null; }
+  dados.anom = [data, ...(dados.anom || [])]; salvarCache(); avisar();
+  return data;
+}
+async function mudarAnomalia(a, campos) {
+  const novo = { ...campos, atualizado_em: new Date().toISOString(), atualizado_por: acesso.nome || acesso.email || null };
+  const { error } = await estado.cliente.from('cron_anomalias').update(novo).eq('id', a.id).then(x => x, e => ({ error: e }));
+  if (error) { alert('Não deu para gravar: ' + (error.message || 'erro')); return false; }
+  Object.assign(a, novo); salvarCache(); avisar();
+  return true;
+}
+function anomalias() {
+  const todas = dados.anom || [];
+  const cont = k => todas.filter(a => a.situacao === k).length;
+  const q = norm(est.busca || '');
+  const l = todas.filter(a => (est.anomSit === 'todas' || (est.anomSit === 'abertas' ? a.situacao !== 'resolvida' : a.situacao === 'resolvida'))
+    && (!est.area || a.area === est.area) && (!q || norm([a.descricao, a.local, a.registrado_por_nome, numAn(a)].join(' ')).includes(q)))
+    .sort((x, y) => (x.situacao === 'resolvida') - (y.situacao === 'resolvida') || (x.situacao === 'tratando') - (y.situacao === 'tratando') || y.numero - x.numero);
+  const cartao = a => {
+    const s = SIT_AN[a.situacao] || SIT_AN.aberta, t = tarefaDaAnom(a);
+    const quem = a.origem === 'qr' ? `${esc(a.registrado_por_nome || '')} <span class="cr-an-qr">via QR</span>` : esc((a.registrado_por_nome || '').split(' ')[0] || 'Escritório');
+    const acao = t ? `<div class="cr-an-acao"><span>Ação:</span> ${esc(t.titulo)} · <b>${esc(nomesDe(t.responsavel_id ? [t.responsavel_id] : []) || 'sem responsável')}</b> · até ${esc(brCurto(t.data))}
+        ${t.situacao === 'feito' ? '<span class="cr-an-ok">✓ ação concluída</span>' : t.foco_em ? ' <span class="cr-an-foco">🎯 no foco</span>' : ''}</div>` : '';
+    const bts = a.situacao === 'resolvida'
+      ? `<button type="button" class="btn mini" data-anreab="${a.id}">Reabrir</button>`
+      : `${a.situacao === 'aberta' || (t && t.situacao === 'feito') ? `<button type="button" class="btn mini" data-anacao="${a.id}">${t ? '+ Outra ação' : '→ Criar ação'}</button>` : ''}
+         <button type="button" class="btn mini${t && t.situacao === 'feito' ? ' principal' : ''}" data-anres="${a.id}">✓ Resolvida</button>`;
+    return `<div class="cr-an-card" style="--ac:${s.cor}">
+      <div class="cr-an-top"><b>${numAn(a)} ${esc(a.descricao)}</b></div>
+      <div class="cr-an-meta">${quem} · ${esc(brCurto(String(a.criado_em).slice(0, 10)))} · ${tagArea(a.area)}${a.local ? ' · ' + esc(a.local) : ''}${a.situacao !== 'resolvida' ? ` · há ${diasDesde(a.criado_em)} ${diasDesde(a.criado_em) === 1 ? 'dia' : 'dias'}` : ''}</div>
+      ${acao}
+      ${a.situacao === 'resolvida' && a.solucao ? `<div class="cr-an-acao"><span>Solução:</span> ${esc(a.solucao)}</div>` : ''}
+      <div class="cr-an-pe"><span class="cr-an-sit" style="background:${s.fundo};color:${s.tx}">${s.nome}${a.situacao === 'resolvida' && a.resolvida_em ? ' ' + esc(brCurto(a.resolvida_em)) : ''}</span><span class="cr-an-bts">${bts}</span></div>
+    </div>`;
+  };
+  return `<div class="cr-anom">
+    <p class="cr-anomalia">⚠ ${esc(ANOMALIA)}</p>
+    <div class="cr-an-nums">
+      <button type="button" data-ansit="abertas" class="a${est.anomSit === 'abertas' ? ' on' : ''}"><b>${cont('aberta')}</b>Abertas</button>
+      <button type="button" data-ansit="abertas" class="t${est.anomSit === 'abertas' ? ' on' : ''}"><b>${cont('tratando')}</b>Tratando</button>
+      <button type="button" data-ansit="resolvidas" class="r${est.anomSit === 'resolvidas' ? ' on' : ''}"><b>${cont('resolvida')}</b>Resolvidas <small>60 dias</small></button>
+    </div>
+    <form class="cr-an-nova" id="crAnForm" autocomplete="off">
+      <b>+ Registrar anomalia</b>
+      <textarea id="crAnTxt" rows="2" maxlength="600" placeholder="O que aconteceu? Ex.: boletins chegaram sem assinatura"></textarea>
+      <div class="cr-an-linha">
+        <select id="crAnArea" aria-label="Área">${Object.entries(AREAS_C).map(([k, x]) => `<option value="${k}" ${k === 'esc' ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+        <select id="crAnLocal" aria-label="Local"><option value="">Local (opcional)</option>${LOCAIS_AN.map(x => `<option>${esc(x)}</option>`).join('')}</select>
+        <button type="submit" class="btn principal">Registrar</button>
+      </div>
+      <p class="cr-erro" id="crAnErro" hidden>Escreva o que aconteceu.</p>
+    </form>
+    <div class="cr-an-filtro">
+      <button type="button" class="cr-chip" data-ansit="abertas" aria-pressed="${est.anomSit === 'abertas'}">Em aberto</button>
+      <button type="button" class="cr-chip" data-ansit="resolvidas" aria-pressed="${est.anomSit === 'resolvidas'}">Resolvidas</button>
+      <button type="button" class="cr-chip" data-ansit="todas" aria-pressed="${est.anomSit === 'todas'}">Todas</button>
+      <input type="search" id="crAnBusca" class="cr-busca" placeholder="Pesquisar" value="${esc(est.busca)}" aria-label="Pesquisar anomalia">
+      <span class="cr-cresce"></span>
+      <button type="button" class="btn mini" id="crAnQr">QR code para a parede</button>
+    </div>
+    <div class="cr-an-lista">${l.length ? l.map(cartao).join('') : `<p class="cr-vazio">${est.anomSit === 'resolvidas' ? 'Nenhuma resolvida nos últimos 60 dias.' : 'Nenhuma anomalia em aberto. 👍'}</p>`}</div>
+  </div>`;
+}
+function ligarAnomalias() {
+  const r = alvo;
+  r.querySelectorAll('[data-ansit]').forEach(b => b.onclick = () => { est.anomSit = b.dataset.ansit; desenhar(); });
+  const f = $('crAnForm');
+  if (f) {
+    $('crAnTxt').oninput = () => { $('crAnErro').hidden = true; };
+    f.onsubmit = async ev => {
+      ev.preventDefault();
+      const descricao = limpo($('crAnTxt').value);
+      if (descricao.length < 2) { $('crAnErro').hidden = false; $('crAnTxt').focus(); return; }
+      const bt = f.querySelector('button[type=submit]'); bt.disabled = true; bt.textContent = 'Registrando…';
+      const a = await registrarAnomalia({ descricao, area: $('crAnArea').value, local: $('crAnLocal').value || null });
+      bt.disabled = false; bt.textContent = 'Registrar';
+      if (a) { est.anomSit = 'abertas'; desenhar(); }
+    };
+  }
+  if ($('crAnBusca')) { let tm; $('crAnBusca').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { est.busca = e.target.value; desenhar(); const b = $('crAnBusca'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 300); }; }
+  const acha = id => (dados.anom || []).find(a => a.id === id);
+  r.querySelectorAll('[data-anacao]').forEach(b => b.onclick = () => { const a = acha(b.dataset.anacao); if (a) abrirAcaoAnomalia(a); });
+  r.querySelectorAll('[data-anres]').forEach(b => b.onclick = () => { const a = acha(b.dataset.anres); if (a) abrirResolverAnomalia(a); });
+  r.querySelectorAll('[data-anreab]').forEach(b => b.onclick = async () => { const a = acha(b.dataset.anreab);
+    if (a && confirm('Reabrir esta anomalia?')) await mudarAnomalia(a, { situacao: tarefaDaAnom(a) && tarefaDaAnom(a).situacao !== 'feito' ? 'tratando' : 'aberta', resolvida_em: null }); });
+  if ($('crAnQr')) $('crAnQr').onclick = mostrarQrAnomalia;
+}
+/* Criar ação: tarefa avulsa no Rastro ligada à anomalia (ir = 'anomalias'). */
+function abrirAcaoAnomalia(a) {
+  const d = dialogo();
+  d.innerHTML = `<form method="dialog" id="crAnAcForm">
+    <h3>→ Criar ação</h3>
+    <p class="cr-dlg-orig">${numAn(a)} ${esc(a.descricao)}</p>
+    <div class="grade">
+      <label class="campo plena">O que vai ser feito<input id="crAcTit" required maxlength="160" placeholder="Ex.: chamar o técnico da impressora"></label>
+      <label class="campo">Quem faz<select id="crAcResp"><option value="">Escolha</option>${pessoasAtivas().map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></label>
+      <label class="campo">Até quando<input type="date" id="crAcData" value="${addDias(hoje(), 2)}"></label>
+      <label class="campo plena"><span><input type="checkbox" id="crAcFoco"> 🎯 Já mandar para o Foco do dia de hoje (Fazer em seguida)</span></label>
+    </div>
+    <p class="cr-erro" id="crAcErro" hidden>Escreva o que vai ser feito e escolha quem faz.</p>
+    <div class="barra entre"><span class="dc-sem">A tarefa aparece na Semana e no Calendário de quem faz.</span><span class="barra">
+      <button class="btn" value="cancelar" formnovalidate>Cancelar</button>
+      <button type="button" class="btn principal" id="crAcOk">Criar ação</button></span></div>
+  </form>`;
+  d.showModal();
+  $('crAcTit').focus();
+  $('crAcOk').onclick = async () => {
+    const titulo = limpo($('crAcTit').value), resp = $('crAcResp').value, data = $('crAcData').value || hoje();
+    if (!titulo || !resp) { $('crAcErro').hidden = false; return; }
+    const foco = $('crAcFoco').checked;
+    if (foco && data > hoje()) { /* foco é de hoje: vale mesmo com prazo depois */ }
+    const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+    const base = { id, titulo, descricao: `Anomalia ${numAn(a)}: ${a.descricao}`, data, area: a.area || 'esc', recorrencia: 'nenhuma', ate: null,
+      ativo: true, dias_semana: null, responsavel_id: resp, situacao: 'afazer', feita_em: null,
+      criado_por: acesso.nome || acesso.email || null, privada: false, dono_email: meuEmail() || null, ir: 'anomalias', checklist: null,
+      ...(foco ? { foco_em: hoje(), prioridade: 'seguida' } : {}) };
+    d.close();
+    const r = await gravar('cron_tarefas', 'id', base);
+    recado(r);
+    if (r === 'ok') await mudarAnomalia(a, { situacao: 'tratando', tarefa_id: id });
+  };
+}
+function abrirResolverAnomalia(a) {
+  const d = dialogo(), t = tarefaDaAnom(a);
+  d.innerHTML = `<form method="dialog">
+    <h3>✓ Anomalia resolvida</h3>
+    <p class="cr-dlg-orig">${numAn(a)} ${esc(a.descricao)}</p>
+    <label class="campo plena">Como foi resolvida <small class="dica">(opcional)</small><input id="crAnSol" maxlength="300" value="${esc(t && t.situacao === 'feito' ? t.titulo : '')}"></label>
+    ${t && t.situacao !== 'feito' ? '<p class="dc-sem">A ação ligada a ela ainda está aberta e será marcada como concluída.</p>' : ''}
+    <div class="barra entre" style="margin-top:10px"><span></span><span class="barra">
+      <button class="btn" value="cancelar" formnovalidate>Cancelar</button>
+      <button type="button" class="btn principal" id="crAnSolOk">Marcar resolvida</button></span></div>
+  </form>`;
+  d.showModal();
+  $('crAnSolOk').onclick = async () => {
+    const solucao = limpo($('crAnSol').value) || null;
+    d.close();
+    if (t && t.situacao !== 'feito') { const it = todosItens().find(x => x.tarefa?.id === t.id); if (it) await mudar(it, { sit: 'feito' }); }
+    await mudarAnomalia(a, { situacao: 'resolvida', resolvida_em: hoje(), solucao });
+  };
+}
+async function mostrarQrAnomalia() {
+  let link;
+  try {
+    const { data: chave, error } = await estado.cliente.rpc('cron_anom_chave_qr');
+    if (error || !chave) throw new Error('chave');
+    link = LINK_QR_AN + chave;
+  } catch { alert('Não deu para montar o QR agora. Tente de novo com internet.'); return; }
+  const svg = await svgQr(link).catch(() => '');
+  const d = dialogo();
+  d.innerHTML = `<form method="dialog" class="cr-an-qrdlg">
+    <h3>QR code de anomalias</h3>
+    <p class="dc-sem">Quem apontar a câmera registra uma anomalia sem login: nome, local e o que aconteceu. Ela cai aqui como "Aberta".</p>
+    <div class="cr-an-qrimg">${svg}</div>
+    <p class="cr-an-link">${esc(link)}</p>
+    <div class="barra entre"><span class="barra">
+      <button type="button" class="btn" id="crAnQrPrint">Imprimir placa</button>
+      <button type="button" class="btn" id="crAnQrZap">Enviar pelo WhatsApp</button>
+      ${acesso.admin ? '<button type="button" class="btn" id="crAnQrTroca" title="O QR antigo para de funcionar">Trocar código</button>' : ''}</span>
+      <button class="btn principal" value="ok">Fechar</button></div>
+  </form>`;
+  d.showModal();
+  $('crAnQrZap').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(`*Anomalias — SAKUMA*\nAlgo atrapalhou ou dificultou o seu trabalho? Toque no link, escreva seu nome e o que aconteceu. Não precisa de login.\n${link}`), '_blank', 'noopener');
+  $('crAnQrPrint').onclick = () => {
+    const w = window.open('', '_blank'); if (!w) return;
+    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Placa — Anomalias</title><style>
+      @page{size:A4 portrait;margin:14mm}body{font-family:Arial,sans-serif;color:#1B232B;text-align:center;margin:0}
+      h1{font-size:34pt;margin:8mm 0 2mm}p{font-size:16pt;margin:2mm 0;color:#51534A}.qr{width:120mm;margin:8mm auto}.qr svg{width:100%;height:auto}
+      .faixa{background:#84BD00;color:#fff;font-weight:700;font-size:18pt;padding:4mm;border-radius:3mm;margin:6mm 10mm}
+      .pe{margin-top:8mm}.pe img{height:14mm}</style></head><body>
+      <h1>TEVE UMA ANOMALIA?</h1><p>Anomalia é tudo que atrapalha ou dificulta o seu trabalho.</p>
+      <div class="qr">${svg}</div><div class="faixa">Aponte a câmera, escreva o que aconteceu e envie</div><p>Não precisa de login.</p>
+      <div class="pe"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}img/lop-marca.png" alt="LOP"></div>
+      <script>window.onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);
+    w.document.close();
+  };
+  if ($('crAnQrTroca')) $('crAnQrTroca').onclick = async () => {
+    if (!confirm('Trocar o código do QR? As placas impressas até agora PARAM de funcionar.')) return;
+    const { error } = await estado.cliente.rpc('cron_anom_trocar_chave_qr').then(x => x, e => ({ error: e }));
+    if (error) { alert('Não deu para trocar: ' + error.message); return; }
+    d.close(); mostrarQrAnomalia();
+  };
 }
 
 /* ---------------- Semana e Ano (01/12/2026, pedido dele) ----------------
@@ -1815,6 +2040,7 @@ const legendaSit = () => [['atraso', 'Atrasado'], ['afazer', 'A fazer'], ['fazen
    ganham "Ir para", que abre a área e a tela de onde o item veio. */
 function podeIr(ir) {
   if (!ir) return false;
+  if (ir.a === 'anomalias') return true;
   const areaIr = ir.a === 'pessoas' && ir.t && moduloDe(ir.t) === 'sst' ? 'sst' : ir.a;
   if (!areasLiberadas().some(a => a.id === areaIr)) return false;
   if (ir.a === 'pessoas') return !!ir.t && podeTela(ir.t) && !!moduloDe(ir.t);
@@ -1831,6 +2057,7 @@ function irPara(ir) {
   const d = $('dlgCron'); if (d?.open) d.close();
   // Compras (10/11/2026): abre a aba Compras aqui mesmo, sem sair do Rastro
   if (ir.a === 'compras') { est.visao = 'compras'; guardarVis(); desenhar(); return; }
+  if (ir.a === 'anomalias') { est.visao = 'anomalias'; est.anomSit = 'todas'; guardarVis(); desenhar(); return; }
   if (ir.a === 'pessoas' && moduloDe(ir.t) === 'sst') entrarNaArea('sst', ir.t);   // SST virou área própria (13/11/2026)
   else if (ir.a === 'pessoas') { entrarNaArea('pessoas'); abrirModulo(moduloDe(ir.t), ir.t); }
   else if (ir.a === 'certificacao') entrarNaArea('certificacao', ir.t);
@@ -1854,6 +2081,7 @@ function linha(it) {
     <span class="cr-item-txt"><b>${numDe(it) ? `<span class="cr-num">#${numDe(it)}</span> ` : ''}${it.cobrar ? 'Cobrar: ' : ''}${it.inicio ? 'Começa: ' : ''}${it.sit === 'bloqueado' ? '🔒 ' : ''}${seloPriv(it)}${esc(it.titulo)}</b><small>${tagOrigem(it)}${it.checklist ? ' ' + seloCk(it) : ''}${it.sit !== 'afazer' && it.sit !== 'feito' ? ' · ' + SIT[it.sit].toLowerCase() : ''}</small>${it.bloq ? `<small class="cr-bloq-txt">Depende de: ${esc(it.bloq.motivo || 'a definir')}${diasParado(it) != null ? ` · parado há ${diasParado(it)} ${diasParado(it) === 1 ? 'dia' : 'dias'}` : ''}</small>` : ''}</span>
     <span class="cr-item-dir">${botaoIr(it)}${avatares(it)}<span class="cr-data ${r.cls}">${esc(r.txt)}</span>
       ${it.sit !== 'feito' && it.sit !== 'bloqueado' ? (it.focoEm ? '<span class="cr-nofoco">🎯 no foco</span>'
+        : est.visao === 'semana' && est.prioAberta !== it.chave ? `<span class="cr-ac foco" role="button" tabindex="0" data-acao="prioMenu" data-alvo="${esc(it.chave)}">🎯 Foco do dia</span>`
         : botoesFoco(it)) : ''}</span>
   </button>`;
 }
@@ -2272,7 +2500,12 @@ function ligarReuniao() {
 /* ---------------- eventos ---------------- */
 function ligarTela() {
   const r = alvo;
-  r.querySelectorAll('[data-visao]').forEach(b => b.onclick = () => { est.visao = b.dataset.visao; guardarVis(); desenhar(); });
+  r.querySelectorAll('[data-visao]').forEach(b => b.onclick = () => {
+    const v = b.dataset.visao;
+    est.visao = v === 'todas' ? (VIS_TODAS.includes(est.ultTodas) ? est.ultTodas : 'situacao') : v;
+    if (VIS_TODAS.includes(est.visao)) est.ultTodas = est.visao;
+    guardarVis(); desenhar();
+  });
   r.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => { est.filtro = b.dataset.filtro; guardarVis(); desenhar(); });
   r.querySelectorAll('[data-prazo]').forEach(b => b.onclick = () => { est.prazo = b.dataset.prazo; guardarVis(); desenhar(); });
   r.querySelectorAll('[data-mostrar]').forEach(b => b.onclick = () => { est.mostrar = b.dataset.mostrar; desenhar(); });
@@ -2493,6 +2726,7 @@ function abrirBloquear(it) {
       <label class="campo plena">Depende de<input id="crBqMot" required maxlength="200" value="${esc(b.motivo || '')}" placeholder="Oficina devolver as motos"></label>
       <label class="campo">Quem precisa agir<select id="crBqQuem"><option value="">Fora da equipe</option>${pessoasAtivas().map(p => `<option value="${p.id}" ${b.quem === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
       <label class="campo">Cobrar de novo em<input type="date" id="crBqCob" value="${esc(b.cobrar || addDias(hoje(), 3))}"></label>
+      ${it.bloq ? '' : '<label class="campo plena cr-bq-anom"><span><input type="checkbox" id="crBqAnom"> Registrar também como anomalia</span><small class="dica">Vai para a aba Anomalias, ligada a esta tarefa.</small></label>'}
     </div>
     <p class="cr-erro" id="crBqErro" hidden>Escreva do que a tarefa depende.</p>
     <div class="barra entre"><span></span><span class="barra">
@@ -2504,8 +2738,11 @@ function abrirBloquear(it) {
   $('crBqOk').onclick = async () => {
     const motivo = limpo($('crBqMot').value);
     if (!motivo) { $('crBqErro').hidden = false; $('crBqMot').focus(); return; }
+    const anom = $('crBqAnom')?.checked;
     d.close();
     await mudar(it, { sit: 'bloqueado', bloq: { motivo, quem: $('crBqQuem').value || null, cobrar: $('crBqCob').value || null } });
+    if (anom) registrarAnomalia({ descricao: `${it.titulo} — depende de: ${motivo}`, area: it.area || 'esc', origem: 'bloqueio',
+      situacao: 'tratando', tarefa_id: it.tarefa?.id || null });
   };
 }
 

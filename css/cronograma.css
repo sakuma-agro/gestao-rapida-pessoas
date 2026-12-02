@@ -8,11 +8,10 @@
 .cr-sub{margin:4px 0 0;color:var(--suave);font-size:13px}
 .cr-acoes{display:flex;gap:8px;flex-wrap:wrap}
 
-.cr-seg{display:grid;grid-template-columns:repeat(8,1fr);max-width:1120px;background:var(--linha);border-radius:10px;padding:3px}
+.cr-seg{display:grid;grid-template-columns:repeat(5,1fr);max-width:820px;background:var(--linha);border-radius:10px;padding:3px}
 .cr-seg button{font:inherit;font-size:14px;min-height:40px;border:0;border-radius:8px;background:transparent;color:var(--suave);cursor:pointer}
 .cr-seg button[aria-selected="true"]{background:var(--papel);color:var(--texto);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 @media (max-width:520px){.cr-seg button{font-size:12px;padding:0 2px;line-height:1.15}}
-@media (max-width:760px){.cr-seg{grid-template-columns:repeat(4,1fr);row-gap:3px}}
 
 .cr-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .cr-filtros select{width:auto;min-height:38px;border-radius:19px;padding:6px 12px;font-size:13px;background:var(--papel)}
@@ -607,3 +606,44 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-an-dia.hoje{background:#1B232B;color:#fff;font-weight:700}
 .cr-an-pts{display:flex;gap:1px;margin-top:2px;min-height:4px}
 .cr-an-pts i{width:4px;height:4px;border-radius:50%}
+
+/* Rastro com 5 abas + Anomalias (01/12/2026) */
+.cr-seg-n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#E24B4A;color:#fff;font-size:11px;font-weight:700;line-height:18px}
+.cr-sub-seg{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--suave)}
+.cr-volta{display:flex;gap:8px;align-items:center}
+.cr-anom{display:flex;flex-direction:column;gap:10px;max-width:820px}
+.cr-anom .cr-anomalia{font-size:13px;padding:8px 12px;border-radius:8px;background:rgba(186,117,23,.08);border:1px solid rgba(186,117,23,.3);font-style:normal;font-weight:600}
+.cr-an-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cr-an-nums button{font:inherit;font-size:12px;border:1px solid transparent;border-radius:10px;padding:8px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}
+.cr-an-nums b{font-size:22px;line-height:1.1}
+.cr-an-nums small{font-size:10px;opacity:.8}
+.cr-an-nums .a{background:#FCEBEB;color:#791F1F}.cr-an-nums .t{background:#FAEEDA;color:#633806}.cr-an-nums .r{background:#EAF3DE;color:#27500A}
+.cr-an-nums .on{border-color:currentColor}
+.cr-an-nova{display:flex;flex-direction:column;gap:8px;border:1.5px solid var(--verde);border-radius:12px;padding:12px;background:var(--papel)}
+.cr-an-nova textarea{font:inherit;font-size:15px;width:100%;border:1px solid var(--linha);border-radius:8px;padding:8px 10px;resize:vertical;background:var(--papel);color:var(--texto)}
+.cr-an-linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cr-an-linha select{width:auto;min-height:38px;border-radius:19px;padding:6px 12px;font-size:13px;background:var(--papel)}
+.cr-an-linha .btn{margin-left:auto}
+.cr-an-filtro{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cr-an-filtro .cr-busca{max-width:200px}
+.cr-cresce{flex:1}
+.cr-an-lista{display:flex;flex-direction:column;gap:8px}
+.cr-an-card{background:var(--papel);border:1px solid var(--linha);border-left:5px solid var(--ac);border-radius:0 10px 10px 0;padding:10px 12px;display:flex;flex-direction:column;gap:5px}
+.cr-an-top b{font-size:14.5px}
+.cr-an-meta{font-size:12px;color:var(--suave)}
+.cr-an-qr{font-size:10.5px;font-weight:700;color:#185FA5;background:#E6F1FB;padding:1px 6px;border-radius:4px}
+.cr-an-acao{font-size:12.5px;background:var(--linha);border-radius:8px;padding:6px 9px}
+.cr-an-acao>span:first-child{color:var(--suave)}
+.cr-an-ok{color:var(--verde-esc);font-weight:700;margin-left:4px}
+.cr-an-foco{color:var(--verde-esc)}
+.cr-an-pe{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cr-an-sit{font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:6px}
+.cr-an-bts{margin-left:auto;display:flex;gap:6px}
+.cr-an-qrimg{width:220px;max-width:70vw;margin:8px auto}
+.cr-an-qrimg svg{width:100%;height:auto;display:block}
+.cr-an-link{font-size:11px;word-break:break-all;color:var(--suave);text-align:center}
+.cr-bq-anom span{display:flex;gap:8px;align-items:center;font-weight:600}
+.cr-semana .cr-item{flex-wrap:wrap}
+.cr-semana .cr-item-txt{flex:1 1 calc(100% - 24px);min-width:0}
+.cr-semana .cr-item-dir{width:100%;flex-direction:row;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px}
+.cr-filtros[hidden]{display:none}
