@@ -673,3 +673,9 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 @media (max-width:520px){.cr-eq-lista{grid-template-columns:1fr}.cr-eq-n{min-width:44px}.cr-equipe summary small{display:none}}
 .cr-rot-foco.ok{border-color:#84BD00;background:#84BD00;color:#fff}
 .cr-rot-foco.ok:hover{background:#6E9E00}
+/* Prioridade na criação e na janela (02/12/2026) */
+.cr-foco-chk{display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:600}
+.cr-tk-seg.prio button.on{background:var(--pc);color:var(--pt);font-weight:700}
+.cr-prio-faixa.sem h4{color:#A32D2D}
+/* campos escondidos da janela de tarefa (o display do .campo vencia o hidden) */
+.campo[hidden],.cr-foco-chk[hidden]{display:none !important}

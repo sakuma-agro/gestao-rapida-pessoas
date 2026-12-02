@@ -1117,6 +1117,7 @@ function todosItens() {
         sit: rep ? (e?.situacao || 'afazer') : (t.situacao || 'afazer'),
         feitaEm: rep ? e?.feita_em : t.feita_em,
         ...bloqDe(rep ? e : t),
+        ...(rep && !e?.prioridade && t.prioridade ? { prio: t.prioridade } : {}),
         checklist: Array.isArray(t.checklist) && t.checklist.length ? t.checklist : null,
         checks: (rep ? e?.checks : t.checks) || [],
         privada: !!t.privada,
@@ -2274,8 +2275,12 @@ function foco() {
       </section>`;
     }).join('')}</div>`;
   }
+  /* A fazer mostra também todas as atrasadas fora do foco (02/12/2026, pedido
+     dele), na faixa da prioridade delas; sem prioridade vão para "Sem
+     prioridade", no fim, para alguém escolher a cor. */
+  const atrasFora = filtrados().filter(i => !i.focoEm && i.sit === 'afazer' && atrasado(i)).sort((a, b) => a.data.localeCompare(b.data));
   cols = [
-    { id: 'afazer', nome: 'A fazer', cor: '#51534A', itens: itens.filter(i => i.sit === 'afazer') },
+    { id: 'afazer', nome: 'A fazer', cor: '#51534A', itens: [...itens.filter(i => i.sit === 'afazer'), ...atrasFora] },
     { id: 'fazendo', nome: 'Em andamento', cor: COR_SIT.fazendo, itens: itens.filter(i => i.sit === 'fazendo') },
     { id: 'feito', nome: 'Concluído hoje', cor: COR_SIT.feito, itens: itens.filter(i => i.sit === 'feito') },
     /* Bloqueado (09/11/2026, pedido dele): lista de todas as bloqueadas — no
@@ -2304,13 +2309,16 @@ function colAfazer(itens) {
     const n = itens.filter(i => i.prio === 'agora').length;
     return n < VAGAS_AGORA ? `<p class="cr-prio-vaga">${VAGAS_AGORA - n === 1 ? 'Vaga livre' : '2 vagas livres'} — escolha ${VAGAS_AGORA - n === 1 ? 'mais uma' : 'até duas'} para "Fazer agora"</p>` : '';
   };
+  const semPrio = itens.filter(i => !i.focoEm && !i.prio);
   return legendaPrio() + PRIO.map(p => {
-    const g = itens.filter(i => prioDe(i).id === p.id);
+    const g = itens.filter(i => (i.focoEm || i.prio) && prioDe(i).id === p.id);
     if (!g.length && p.id !== 'agora') return '';
     const nAgora = p.id === 'agora' ? vagas() : '';
     return `<div class="cr-prio-faixa" style="--pc:${p.cor};--pt:${p.tx}"><h4>${p.nome}${g.length ? ` <span>${g.length}</span>` : ''}</h4>
-      <div class="cr-col-corpo">${g.map(i => card(i, { mover: true })).join('')}${nAgora || (!g.length ? '<p class="cr-vazio">Nenhuma tarefa aqui ainda.</p>' : '')}</div></div>`;
-  }).join('');
+      <div class="cr-col-corpo">${g.map(i => card(i, { mover: !!i.focoEm })).join('')}${nAgora || (!g.length ? '<p class="cr-vazio">Nenhuma tarefa aqui ainda.</p>' : '')}</div></div>`;
+  }).join('') + (semPrio.length ? `<div class="cr-prio-faixa sem" style="--pc:#E24B4A;--pt:#791F1F"><h4>Atrasadas sem prioridade <span>${semPrio.length}</span></h4>
+      <p class="cr-sub">Abra a tarefa e escolha a prioridade para ela subir para a faixa certa.</p>
+      <div class="cr-col-corpo">${semPrio.map(i => card(i)).join('')}</div></div>` : '');
 }
 
 /* ---------------- modo Reunião (07/11/2026, pedido dele) ----------------
@@ -3251,6 +3259,8 @@ function abrirTarefa(chave) {
             <div class="cr-tk-av" id="tkAvisos"></div>
           </div>` : ''}
 
+        ${it.sit !== 'feito' ? `<div class="cr-tk-rot">Prioridade${rep ? ' (todas as vezes)' : ''}</div>
+        <div class="cr-tk-seg prio" role="group" aria-label="Prioridade">${PRIO.map(p => `<button type="button" data-tkprio="${p.id}" class="${it.prio === p.id ? 'on' : ''}" style="--pc:${p.fundo || p.cor};--pt:${p.tx}" aria-pressed="${it.prio === p.id}">${p.curto}</button>`).join('')}</div>` : ''}
         <div class="cr-tk-rot">Situação${rep ? ' (desta vez)' : ''}</div>
         <div class="cr-tk-seg" role="group" aria-label="Situação">${Object.entries(SIT).map(([k, n]) =>
           `<button type="button" data-tksit="${k}" class="${it.sit === k ? 'on' : ''}" aria-pressed="${it.sit === k}">${it.sit === k ? '● ' : ''}${n}</button>`).join('')}</div>
@@ -3393,6 +3403,16 @@ function abrirTarefa(chave) {
     await salvarT({ privada: on, dono_email: on ? (meuEmail() || t.dono_email) : (t.dono_email || meuEmail() || null) });
     reabrir();
   };
+  // prioridade (02/12/2026): avulsa grava na tarefa; rotina grava na tarefa
+  // (padrão de todas as vezes) e na vez atual
+  d.querySelectorAll('[data-tkprio]').forEach(b => b.onclick = async () => {
+    const p = b.dataset.tkprio;
+    if (p === it.prio) return;
+    if (p === 'agora' && it.focoEm && agoraCheio(it)) { alert('As 2 vagas de "Fazer agora" já estão ocupadas. Conclua uma ou troque a prioridade dela antes.'); return; }
+    if (rep && !it.auto) await salvarT({ prioridade: p });
+    await mudar(it, { prio: p });
+    reabrir();
+  });
   // situação
   d.querySelectorAll('[data-tksit]').forEach(b => b.onclick = async () => {
     const s = b.dataset.tksit;
@@ -3473,8 +3493,9 @@ function abrirItem(chave) {
     </div>${nova ? '' : '</details>'}` : ''}
     <div class="grade">
       <label class="campo">Responsável${rep && it ? ' (só desta vez)' : ''}<select id="crRespSel">${opcoesPessoas(it ? (it.explicito || '') : '', nomesDe(respsDaArea(it ? it.area : (t?.area || areaIni), it?.unid)))}</select></label>
-      ${nova ? `<div class="campo plena" id="crFocoCampo">🎯 Foco do dia <small class="dica">(opcional)</small>
-        <span class="cr-prio-bts">${PRIO.map(p => `<span class="cr-prio-bt" role="button" tabindex="0" data-prio="${p.id}" style="--pc:${p.fundo || p.cor};--pt:${p.tx}">${p.curto}</span>`).join('')}</span></div>` : ''}
+      ${nova ? `<div class="campo plena" id="crPrioCampo">Prioridade
+        <span class="cr-prio-bts">${PRIO.map(p => `<span class="cr-prio-bt" role="button" tabindex="0" data-prio="${p.id}" style="--pc:${p.fundo || p.cor};--pt:${p.tx}">${p.curto}</span>`).join('')}</span>
+        <label id="crFocoCampo" class="cr-foco-chk"><input type="checkbox" id="crFocoJa"> 🎯 Já mandar para o Foco do dia de hoje</label></div>` : ''}
       ${it ? `<div class="campo">Situação${rep ? ' (desta vez)' : ''}<div class="cr-sits">${Object.entries(SIT).map(([k, n]) =>
         `<label><input type="radio" name="crSit" value="${k}" ${it.sit === k ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>` : ''}
     </div>
@@ -3513,17 +3534,17 @@ function abrirItem(chave) {
      em tarefa que não repete e com data de hoje (ou antes): "foco de hoje" não
      vale para rotina nem para data lá na frente — tanto que adiar a data já
      tira do foco, logo abaixo no crSalvar. */
-  const focoCampo = $('crFocoCampo');
+  const focoCampo = $('crFocoCampo'), prioCampo = $('crPrioCampo');
   const verFoco = () => {
     if (!focoCampo) return;
     focoCampo.hidden = $('crRep').value !== 'nenhuma' || $('crData').value > hoje();
-    if (focoCampo.hidden) focoCampo.querySelectorAll('.cr-prio-bt.atual').forEach(x => x.classList.remove('atual'));
+    if (focoCampo.hidden) $('crFocoJa').checked = false;
   };
-  if (focoCampo) {
-    focoCampo.querySelectorAll('.cr-prio-bt').forEach(bt => {
+  if (prioCampo) {
+    prioCampo.querySelectorAll('.cr-prio-bt').forEach(bt => {
       bt.onclick = () => {
         const marcado = bt.classList.contains('atual');
-        focoCampo.querySelectorAll('.cr-prio-bt').forEach(x => x.classList.remove('atual'));
+        prioCampo.querySelectorAll('.cr-prio-bt').forEach(x => x.classList.remove('atual'));
         if (!marcado) bt.classList.add('atual');   // tocar de novo na mesma cor desmarca
       };
       bt.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bt.onclick(); } };
@@ -3572,7 +3593,9 @@ function abrirItem(chave) {
       if ($('crRespPadrao')) base.responsavel_id = $('crRespPadrao').value || null;
       // cor escolhida no campo do foco: grava foco_em + prioridade na própria
       // linha da tarefa, que é de onde o painel lê (bloqDe) quando não repete
-      const prioNova = focoCampo && !focoCampo.hidden ? (focoCampo.querySelector('.cr-prio-bt.atual')?.dataset.prio || null) : null;
+      const prioEsc = prioCampo ? (prioCampo.querySelector('.cr-prio-bt.atual')?.dataset.prio || null) : null;
+      if (prioEsc) base.prioridade = prioEsc;
+      const prioNova = focoCampo && !focoCampo.hidden && $('crFocoJa')?.checked ? (prioEsc || 'seguida') : null;
       if (prioNova) {
         // as 2 vagas de "Fazer agora" também valem no lançamento, senão o limite vaza por aqui
         if (prioNova === 'agora' && agoraCheio({ chave: '', resps: base.responsavel_id ? [base.responsavel_id] : respsDaArea(base.area, null), prio: null }))
