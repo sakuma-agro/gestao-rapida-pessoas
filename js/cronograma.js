@@ -2027,8 +2027,22 @@ function telaHoje() {
     <summary><b>${nome}</b><span class="cr-h-q">${l.length}</span>${dica ? `<small>${dica}</small>` : ''}</summary>
     ${l.length ? l.slice(0, H_LIM).map(i => linhaHoje(i, { lista: true })).join('') + (l.length > H_LIM ? `<p class="cr-sub">+ ${l.length - H_LIM} — escolha uma pessoa ou veja no Calendário.</p>` : '') : '<p class="cr-vazio">Nada aqui.</p>'}
   </details>`;
+  const caixa = `<input type="search" id="crHBusca" class="cr-busca cr-h-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca || '')}" aria-label="Pesquisar tarefa" autocomplete="off">`;
+  // Pesquisa no Hoje (02/12/2026): procura em todas as tarefas da pessoa escolhida
+  if (est.busca) {
+    // rotina aparece uma vez só: a próxima vez em aberto (ou a última feita)
+    const uma = new Map();
+    [...base].sort((a, b) => (a.sit === 'feito') - (b.sit === 'feito') || a.data.localeCompare(b.data)).forEach(i => {
+      const k = !i.auto && i.tarefa?.id ? 't:' + i.tarefa.id : i.chave;
+      if (!uma.has(k)) uma.set(k, i);
+    });
+    const achou = [...uma.values()].sort((a, b) => (a.sit === 'feito') - (b.sit === 'feito') || (atrasado(b) - atrasado(a)) || a.data.localeCompare(b.data));
+    return `<div class="cr-hoje">${escolhaPessoa()}${caixa}
+      ${achou.length ? `<p class="cr-sub">${achou.length} ${achou.length === 1 ? 'tarefa encontrada' : 'tarefas encontradas'}</p>${achou.slice(0, 60).map(i => linhaHoje(i, { lista: true })).join('')}${achou.length > 60 ? '<p class="cr-sub">Mostrando as 60 primeiras — escreva mais uma palavra.</p>' : ''}`
+        : `<div class="cr-foco-vazio"><b>Nenhuma tarefa encontrada para "${esc(est.busca)}".</b><p>Confira o número ou tente outra palavra. Se escolheu uma pessoa, toque em Todos para pesquisar em todas.</p></div>`}</div>`;
+  }
   return `<div class="cr-hoje">
-    ${escolhaPessoa()}
+    ${escolhaPessoa()}${caixa}
     ${!est.pessoa && est.filtro !== 'minhas' && acesso.admin ? painelEquipe() : ''}
     <section class="cr-h-bloco">
       <header><b>${nomeP === 'Eu' || est.pessoa ? 'Hoje eu tenho que fazer' : 'Hoje a equipe tem que fazer'}</b><span>${SEMANA[dataDe(hoje()).getDay()].slice(0, 3).toLowerCase()} ${brCurto(hoje())}${tot ? ` · <b>${ok} de ${tot}</b>` : ''}</span></header>
@@ -2757,6 +2771,17 @@ function ligarTela() {
     if (id !== 'foco' && est.colMobSit !== id) { est.colMobSit = id; desenhar(); }
     $('crSit-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
   });
+  if ($('crHBusca')) {
+    let tm = null;
+    $('crHBusca').oninput = e => {
+      clearTimeout(tm);
+      tm = setTimeout(() => {
+        const pos = e.target.selectionStart;
+        est.busca = e.target.value.trim() ? e.target.value : ''; desenhar();
+        const b = $('crHBusca'); if (b) { b.value = e.target.value; b.focus(); try { b.setSelectionRange(pos, pos); } catch {} }
+      }, 250);
+    };
+  }
   if ($('crBusca')) {
     let tm = null;
     $('crBusca').oninput = e => {
