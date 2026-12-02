@@ -1207,7 +1207,9 @@ const diasParado = it => it.bloq?.desde ? Math.max(0, -diasAte(it.bloq.desde)) :
 /* ---------------- tela ---------------- */
 const vis = ler('gr.cronograma.vis', null) || {};
 const est = {
-  visao: vis.visao === 'kanban' || vis.visao === 'reuniao' ? 'foco' : (vis.visao || 'foco'),  // Reunião saiu das abas (01/12/2026)
+  // 02/12/2026: o Rastro abre no "Hoje" (o quadro do foco ficou em Organizar)
+  visao: ['kanban', 'reuniao', 'foco', 'anomalias'].includes(vis.visao) || !vis.visao ? 'hoje' : vis.visao,
+  hAbre: { atr: true, sem: true },
   anomSit: 'abertas',
   colMob: 'afazer',                     // aba do quadro no celular
   colMobSit: 'atraso',                  // o mesmo, na aba Situação
@@ -1555,6 +1557,7 @@ function desenhar() {
       </div>
       <div class="cr-acoes">
         ${acesso.admin ? '<button type="button" class="btn" id="crResp">Responsáveis</button>' : ''}
+        <button type="button" class="btn cr-topo-bt${nAnomAbertas() ? ' alerta' : ''}" data-visao="anomalias">⚠ Anomalias${nAnomAbertas() ? ` <span class="cr-seg-n">${nAnomAbertas()}</span>` : ''}</button>
         <button type="button" class="btn" data-visao="compras">🛒 Compras</button>
         <button type="button" class="btn" id="crAtualizar" ${dados.carregando ? 'disabled' : ''}>Atualizar</button>
         <button type="button" class="btn principal" id="crNova">+ Tarefa</button>
@@ -1562,18 +1565,18 @@ function desenhar() {
     </div>
     ${dados.semTabelas ? '<div class="aviso erro">O banco ainda não tem as tabelas do Cronograma. As tarefas lançadas à mão e a mudança de situação só funcionam depois disso — os vencimentos das áreas já aparecem.</div>' : ''}
     <div class="cr-seg" role="tablist">
-      <button type="button" role="tab" data-visao="foco" aria-selected="${est.visao === 'foco'}">Foco do dia</button>
+      <button type="button" role="tab" data-visao="hoje" aria-selected="${est.visao === 'hoje'}">Hoje</button>
       <button type="button" role="tab" data-visao="semana" aria-selected="${est.visao === 'semana'}">Semana</button>
       <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
-      <button type="button" role="tab" data-visao="todas" aria-selected="${VIS_TODAS.includes(est.visao)}">Todas</button>
-      <button type="button" role="tab" data-visao="anomalias" aria-selected="${est.visao === 'anomalias'}">Anomalias${nAnomAbertas() ? ` <span class="cr-seg-n">${nAnomAbertas()}</span>` : ''}</button>
+      ${acesso.admin ? `<button type="button" role="tab" data-visao="todas" aria-selected="${VIS_TODAS.includes(est.visao) || est.visao === 'foco'}">Organizar</button>` : ''}
     </div>
-    ${VIS_TODAS.includes(est.visao) ? `<div class="cr-sub-seg">Agrupar:
+    ${VIS_TODAS.includes(est.visao) || est.visao === 'foco' ? `<div class="cr-sub-seg">Ver:
+      <button type="button" class="cr-chip" data-visao="foco" aria-pressed="${est.visao === 'foco'}">Quadro do dia</button>
       <button type="button" class="cr-chip" data-visao="situacao" aria-pressed="${est.visao === 'situacao'}">Por situação</button>
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
-    ${est.visao === 'compras' ? '<div class="cr-volta"><button type="button" class="btn mini" data-visao="foco">‹ Voltar ao Rastro</button> <b>Compras</b></div>' : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : `
+    ${est.visao === 'compras' || est.visao === 'anomalias' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>${est.visao === 'compras' ? 'Compras' : 'Anomalias'}</b></div>` : ''}
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1897,6 +1900,72 @@ async function mostrarQrAnomalia() {
     if (error) { alert('Não deu para trocar: ' + error.message); return; }
     d.close(); mostrarQrAnomalia();
   };
+}
+
+
+/* ---------------- Hoje (02/12/2026, pedido dele) ----------------
+   "Tem que ser fácil. Eles precisam ver o que tem que ser feito no dia, sem
+   dúvida." Não é um app de reunião: a conversa é "isso está atrasado, vamos
+   fazer hoje", e um toque em "→ Hoje" põe a tarefa no bloco verde. O bloco
+   "Hoje eu tenho que fazer" é o Foco do dia: na ordem da prioridade, com o
+   quadradinho para marcar feito. Embaixo, fechadas ou abertas: Atrasadas,
+   Próximos 7 dias, Próximos 30 dias e Bloqueadas. */
+const H_LIM = 40;
+function linhaHoje(it, { lista = false, n = null } = {}) {
+  const feito = it.sit === 'feito', p = prioDe(it);
+  const meta = [];
+  if (!feito && naoFeito(it)) meta.push(`<span class="ruim">de ${brCurto(it.focoEm)}</span>`);
+  if (!feito && atrasado(it)) meta.push(`<span class="ruim">venceu ${brCurto(it.data)}</span>`);
+  else if (lista && !feito) meta.push(diasAte(it.data) === 1 ? 'amanhã' : `${SEMANA[dataDe(it.data).getDay()].slice(0, 3).toLowerCase()} ${brCurto(it.data)}`);
+  if (it.sit === 'fazendo') meta.push('em andamento');
+  if (it.sit === 'bloqueado') meta.push(`<span class="bloq">depende de: ${esc(it.bloq?.motivo || 'a definir')}</span>`);
+  if (it.checklist) meta.push(seloCk(it));
+  if (it.acumuladas?.length && !feito) meta.push(`<span class="ruim">${it.acumuladas.length + 1} acumuladas</span>`);
+  const quem = !est.pessoa || est.filtro === 'minhas' ? avatares(it) : '';
+  return `<div class="cr-h-lin${feito ? ' feito' : ''}" style="--pc:${it.prio || it.focoEm ? p.cor : 'transparent'}" data-item="${esc(it.chave)}" role="button" tabindex="0">
+    <span class="cr-h-ck" role="button" tabindex="0" aria-label="${feito ? 'Desmarcar' : 'Marcar como feito'}" data-acao="${feito ? 'afazer' : 'feito'}" data-alvo="${esc(it.chave)}">${feito ? '✓' : ''}</span>
+    <span class="cr-h-tit">${n ? `<i class="cr-h-n">${n}º</i>` : ''}${esc(it.titulo)}${meta.length ? `<small>${meta.join(' · ')}</small>` : ''}</span>
+    ${botaoIr(it)}${quem}
+    ${lista && !feito ? `<span class="cr-h-ir" role="button" tabindex="0" data-acao="hoje" data-alvo="${esc(it.chave)}">→ Hoje</span>` : ''}
+    ${!lista && !feito ? `<span class="cr-h-tira" role="button" tabindex="0" title="Tirar de hoje" data-acao="tirar" data-alvo="${esc(it.chave)}">↩</span>` : ''}
+  </div>`;
+}
+function telaHoje() {
+  // quem não é gerente abre já no próprio nome (uma vez; depois vale o que escolher)
+  if (!est.pessoa && est.filtro !== 'minhas' && !acesso.admin && eu() && !est.hAuto) { est.hAuto = true; est.pessoa = eu().id; }
+  const pos = posFoco(), base = filtrados(), d7 = addDias(hoje(), 7), d30 = addDias(hoje(), 30);
+  const doDia = base.filter(it => it.focoEm && it.sit !== 'bloqueado' && (it.sit !== 'feito' || (it.feitaEm || hoje()) >= hoje()));
+  const abertos = doDia.filter(i => i.sit !== 'feito').sort((a, b) => rankPrio(a) - rankPrio(b) || ordemFoco(a, b, pos));
+  const feitos = doDia.filter(i => i.sit === 'feito');
+  const fora = base.filter(i => !i.focoEm && i.sit !== 'feito');
+  const porPrio = (a, b) => (a.prio ? rankPrio(a) : 9) - (b.prio ? rankPrio(b) : 9) || a.data.localeCompare(b.data);
+  const atr = fora.filter(i => i.sit !== 'bloqueado' && atrasado(i)).sort(porPrio);
+  const sem = fora.filter(i => i.sit !== 'bloqueado' && !atrasado(i) && i.data <= d7).sort((a, b) => a.data.localeCompare(b.data) || porPrio(a, b));
+  const mes = fora.filter(i => i.sit !== 'bloqueado' && i.data > d7 && i.data <= d30).sort((a, b) => a.data.localeCompare(b.data));
+  const bq = base.filter(i => i.sit === 'bloqueado').sort((a, b) => (a.bloq?.desde || '9').localeCompare(b.bloq?.desde || '9'));
+  const tot = doDia.length, ok = feitos.length, pct = tot ? Math.round(ok * 100 / tot) : 0;
+  const nomeP = est.filtro === 'minhas' ? 'Eu' : est.pessoa && est.pessoa !== '-' ? (pessoa(est.pessoa)?.nome || '').split(' ')[0] : 'Todos';
+  const secao = (id, nome, cls, l, dica) => `<details class="cr-h-sec ${cls}" data-hsec="${id}" ${est.hAbre[id] ? 'open' : ''}>
+    <summary><b>${nome}</b><span class="cr-h-q">${l.length}</span>${dica ? `<small>${dica}</small>` : ''}</summary>
+    ${l.length ? l.slice(0, H_LIM).map(i => linhaHoje(i, { lista: true })).join('') + (l.length > H_LIM ? `<p class="cr-sub">+ ${l.length - H_LIM} — escolha uma pessoa ou veja no Calendário.</p>` : '') : '<p class="cr-vazio">Nada aqui.</p>'}
+  </details>`;
+  return `<div class="cr-hoje">
+    ${escolhaPessoa()}
+    ${!est.pessoa && est.filtro !== 'minhas' && acesso.admin ? painelEquipe() : ''}
+    <section class="cr-h-bloco">
+      <header><b>${nomeP === 'Eu' || est.pessoa ? 'Hoje eu tenho que fazer' : 'Hoje a equipe tem que fazer'}</b><span>${SEMANA[dataDe(hoje()).getDay()].slice(0, 3).toLowerCase()} ${brCurto(hoje())}${tot ? ` · <b>${ok} de ${tot}</b>` : ''}</span></header>
+      ${tot ? `<div class="cr-h-barra"><i style="width:${pct}%"></i></div>` : ''}
+      <div class="cr-h-corpo">
+        ${abertos.map((it, i) => linhaHoje(it, { n: est.pessoa && est.pessoa !== '-' ? i + 1 : null })).join('')}
+        ${!tot ? `<p class="cr-h-vazio">Nada combinado para hoje ainda. Toque em <b>→ Hoje</b> nas atrasadas ou nos próximos dias.</p>` : !abertos.length ? '<p class="cr-h-vazio ok">Tudo feito hoje ✓</p>' : ''}
+        ${feitos.map(it => linhaHoje(it)).join('')}
+      </div>
+    </section>
+    ${secao('atr', 'Atrasadas', 'ruim', atr, 'por prioridade')}
+    ${secao('sem', 'Próximos 7 dias', '', sem, `até ${brCurto(d7)}`)}
+    ${secao('mes', 'Próximos 30 dias', '', mes, `até ${brCurto(d30)}`)}
+    ${secao('bq', 'Bloqueadas', 'bloq', bq, 'dependem de alguém')}
+  </div>`;
 }
 
 /* ---------------- Semana e Ano (01/12/2026, pedido dele) ----------------
@@ -2627,7 +2696,8 @@ function ligarTela() {
   $('crAtualizar').onclick = () => carregarCronograma();
   $('crNova').onclick = () => abrirItem(null);
   if ($('crResp')) $('crResp').onclick = abrirResponsaveis;
-  r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; est.visao = 'semana'; est.dia = hoje(); guardarVis(); desenhar(); });
+  r.querySelectorAll('[data-hsec]').forEach(x => x.ontoggle = () => { est.hAbre[x.dataset.hsec] = x.open; });
+  r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; if (est.visao !== 'hoje') { est.visao = 'semana'; est.dia = hoje(); } guardarVis(); desenhar(); });
   if ($('crEquipe')) $('crEquipe').ontoggle = () => { est.eqFechado = !$('crEquipe').open; };
   r.querySelectorAll('[data-sempessoa]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.sempessoa; est.filtro = 'todos'; guardarVis(); desenhar(); });
   r.querySelectorAll('[data-semdia]').forEach(b => b.onclick = () => { est.dia = b.dataset.semdia; desenhar(); });
@@ -2765,6 +2835,9 @@ function acaoRapida(chave, acao) {
   if (acao === 'prioMenu') { est.prioAberta = chave; desenhar(); return; }
   if (acao.startsWith('prio:')) { est.prioAberta = null; return mudar(it, { prio: acao.slice(5) }); }
   if (acao === 'tirar') return mudar(it, { foco: false });
+  // "→ Hoje" (02/12/2026): entra no foco de hoje com a prioridade que já tem
+  if (acao === 'hoje') return mudar(it, { sit: it.sit === 'feito' || it.sit === 'bloqueado' ? 'afazer' : it.sit, foco: true,
+    prio: it.prio && !(it.prio === 'agora' && agoraCheio(it)) ? it.prio : 'seguida' });
   // concluída fora do foco entra no foco de hoje como "Concluído hoje" (02/12/2026)
   if (acao === 'feito') return mudar(it, { sit: 'feito', foco: true });
   if (acao === 'subir') return moverNoFoco(chave, -1);
