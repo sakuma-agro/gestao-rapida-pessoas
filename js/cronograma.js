@@ -1922,7 +1922,9 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
   if (it.sit === 'bloqueado') meta.push(`<span class="bloq">depende de: ${esc(it.bloq?.motivo || 'a definir')}</span>`);
   if (it.checklist) meta.push(seloCk(it));
   if (it.acumuladas?.length && !feito) meta.push(`<span class="ruim">${it.acumuladas.length + 1} acumuladas</span>`);
-  const quem = !est.pessoa || est.filtro === 'minhas' ? avatares(it) : '';
+  // nome escrito em vez das iniciais (02/12/2026, pedido dele)
+  const nomes = it.resps.map(id => (pessoa(id)?.nome || '').split(' ')[0]).filter(Boolean);
+  const quem = !est.pessoa || est.filtro === 'minhas' ? `<span class="cr-h-quem${nomes.length ? '' : ' sem'}">${esc(nomes.join(', ') || 'Sem responsável')}</span>` : '';
   return `<div class="cr-h-lin${feito ? ' feito' : ''}" style="--pc:${it.prio || it.focoEm ? p.cor : 'transparent'}" data-item="${esc(it.chave)}" role="button" tabindex="0">
     <span class="cr-h-ck" role="button" tabindex="0" aria-label="${feito ? 'Desmarcar' : 'Marcar como feito'}" data-acao="${feito ? 'afazer' : 'feito'}" data-alvo="${esc(it.chave)}">${feito ? '✓' : ''}</span>
     <span class="cr-h-tit">${n ? `<i class="cr-h-n">${n}º</i>` : ''}${esc(it.titulo)}${meta.length ? `<small>${meta.join(' · ')}</small>` : ''}</span>
