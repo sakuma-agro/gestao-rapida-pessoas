@@ -1914,6 +1914,7 @@ const H_LIM = 40;
 function linhaHoje(it, { lista = false, n = null } = {}) {
   const feito = it.sit === 'feito', p = prioDe(it);
   const meta = [];
+  if (!it.auto && it.tarefa?.lembrete_hora) meta.push(`<span class="hora">⏰ ${esc(horaCurta(it.tarefa.lembrete_hora))}</span>`);
   if (!feito && naoFeito(it)) meta.push(`<span class="ruim">de ${brCurto(it.focoEm)}</span>`);
   if (!feito && atrasado(it)) meta.push(`<span class="ruim">venceu ${brCurto(it.data)}</span>`);
   else if (lista && !feito) meta.push(diasAte(it.data) === 1 ? 'amanhã' : `${SEMANA[dataDe(it.data).getDay()].slice(0, 3).toLowerCase()} ${brCurto(it.data)}`);
@@ -1930,12 +1931,37 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
     ${!lista && !feito ? `<span class="cr-h-tira" role="button" tabindex="0" title="Tirar de hoje" data-acao="tirar" data-alvo="${esc(it.chave)}">↩</span>` : ''}
   </div>`;
 }
+/* "Minha rotina de seg a sex" (02/12/2026, pedido dele: "o Vinícius senta,
+   abre o computador e vê: de segunda a sexta é isso que eu tenho que fazer,
+   esses são os horários"). Rotinas diárias e semanais da pessoa, por dia,
+   com o horário; as mensais vêm embaixo com o período. */
+function rotinaSemana(pid) {
+  const minhas = dados.tarefas.filter(t => t.ativo !== false && t.recorrencia && t.recorrencia !== 'nenhuma' && (!t.ate || t.ate >= hoje())
+    && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail())
+    && (t.responsavel_id ? t.responsavel_id === pid : respsDaArea(t.area || 'esc', null).includes(pid)));
+  if (!minhas.length) return '';
+  const diasT = t => t.recorrencia === 'diaria' ? (diasDe(t).length ? diasDe(t) : [1, 2, 3, 4, 5]) : t.recorrencia === 'semanal' ? (diasDe(t).length ? diasDe(t) : [dataDe(t.data).getDay()]) : [];
+  const hora = t => t.lembrete_hora ? horaCurta(t.lembrete_hora) : '';
+  const ord = (a, b) => (hora(a) || '99').localeCompare(hora(b) || '99') || a.titulo.localeCompare(b.titulo, 'pt-BR');
+  const hojeW = dataDe(hoje()).getDay();
+  const cols = [1, 2, 3, 4, 5].map(w => {
+    const l = minhas.filter(t => diasT(t).includes(w)).sort(ord);
+    return `<div class="cr-rs-dia${w === hojeW ? ' hoje' : ''}"><b>${SEMANA[w]}</b>${l.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0">${hora(t) ? `<i>${hora(t)}</i>` : ''}${esc(t.titulo)}</span>`).join('') || '<small>—</small>'}</div>`;
+  }).join('');
+  const mens = minhas.filter(t => !['diaria', 'semanal'].includes(t.recorrencia)).sort((a, b) => (a.data.slice(8) + (a.prazo_dia || '')).localeCompare(b.data.slice(8) + (b.prazo_dia || '')));
+  return `<details class="cr-h-sec rot" data-hsec="rot" ${est.hAbre.rot ? 'open' : ''}>
+    <summary><b>Minha rotina de segunda a sexta</b><small>o que repete toda semana, com o horário</small></summary>
+    <div class="cr-rs-grade">${cols}</div>
+    ${mens.length ? `<div class="cr-rs-mes"><b>Todo mês</b>${mens.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0"><i>dia ${Number(t.data.slice(8))}${t.prazo_dia ? ' a ' + t.prazo_dia : ''}</i>${esc(t.titulo)}</span>`).join('')}</div>` : ''}
+  </details>`;
+}
 function telaHoje() {
   // quem não é gerente abre já no próprio nome (uma vez; depois vale o que escolher)
   if (!est.pessoa && est.filtro !== 'minhas' && !acesso.admin && eu() && !est.hAuto) { est.hAuto = true; est.pessoa = eu().id; }
   const pos = posFoco(), base = filtrados(), d7 = addDias(hoje(), 7), d30 = addDias(hoje(), 30);
   const doDia = base.filter(it => it.focoEm && it.sit !== 'bloqueado' && (it.sit !== 'feito' || (it.feitaEm || hoje()) >= hoje()));
-  const abertos = doDia.filter(i => i.sit !== 'feito').sort((a, b) => rankPrio(a) - rankPrio(b) || ordemFoco(a, b, pos));
+  const hr = i => (!i.auto && i.tarefa?.lembrete_hora) || '99';
+  const abertos = doDia.filter(i => i.sit !== 'feito').sort((a, b) => rankPrio(a) - rankPrio(b) || hr(a).localeCompare(hr(b)) || ordemFoco(a, b, pos));
   const feitos = doDia.filter(i => i.sit === 'feito');
   const fora = base.filter(i => !i.focoEm && i.sit !== 'feito');
   const porPrio = (a, b) => (a.prio ? rankPrio(a) : 9) - (b.prio ? rankPrio(b) : 9) || a.data.localeCompare(b.data);
@@ -1965,6 +1991,7 @@ function telaHoje() {
     ${secao('sem', 'Próximos 7 dias', '', sem, `até ${brCurto(d7)}`)}
     ${secao('mes', 'Próximos 30 dias', '', mes, `até ${brCurto(d30)}`)}
     ${secao('bq', 'Bloqueadas', 'bloq', bq, 'dependem de alguém')}
+    ${est.pessoa && est.pessoa !== '-' ? rotinaSemana(est.pessoa) : ''}
   </div>`;
 }
 
