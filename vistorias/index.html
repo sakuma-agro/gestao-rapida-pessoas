@@ -8820,9 +8820,9 @@ async function anPreviaAbertas(voltar){
   C.innerHTML=`<div class="secao-topo ad-previa-topo">
       <button class="bt bt-fantasma" type="button" data-an-previa-voltar>← Voltar</button>
       <h2>Anomalias em aberto · ${n}</h2>
-      <div class="ad-previa-bts"><button class="btn" type="button" data-an-imprimir>Imprimir / PDF</button></div>
+      <div class="ad-previa-bts"><button class="btn" type="button" data-an-imprimir>Imprimir / PDF</button><button class="btn secundario" type="button" data-an-zap>Enviar PDF no WhatsApp</button></div>
     </div>
-    <p class="dica ad-previa-dica">Todas as anomalias ainda não concluídas${anFiltro.local||anFiltro.resp?", com o filtro de local/responsável do painel":""}. Folha A4 em pé. Para mandar em PDF: Imprimir → Salvar como PDF.</p>
+    <p class="dica ad-previa-dica">Todas as anomalias ainda não concluídas${anFiltro.local||anFiltro.resp?", com o filtro de local/responsável do painel":""}. Folha A4 em pé. No celular, use "Enviar PDF no WhatsApp": o PDF sai pronto e abre a escolha da conversa.</p>
     <div class="an-previa-palco" id="an-palco"><div class="vazio"><p>Montando o relatório…</p></div></div>`;
   const doc=await anMontarAbertas();
   const p=$("#an-palco"); if(p&&anVista==="previa"&&anPreviaRel&&anPreviaRel._abertas){ p.innerHTML=doc; anZoom(); }
@@ -8842,9 +8842,9 @@ async function anPrevia(r,voltar){
   C.innerHTML=`<div class="secao-topo ad-previa-topo">
       <button class="bt bt-fantasma" type="button" data-an-previa-voltar>← Voltar</button>
       <h2>${esc(r.codigo||"Relatório de anomalias")}</h2>
-      <div class="ad-previa-bts"><button class="btn" type="button" data-an-imprimir>Imprimir / PDF</button></div>
+      <div class="ad-previa-bts"><button class="btn" type="button" data-an-imprimir>Imprimir / PDF</button><button class="btn secundario" type="button" data-an-zap>Enviar PDF no WhatsApp</button></div>
     </div>
-    <p class="dica ad-previa-dica">Folha A4 em pé. Para mandar em PDF: Imprimir → Salvar como PDF.</p>
+    <p class="dica ad-previa-dica">Folha A4 em pé. No celular, use "Enviar PDF no WhatsApp": o PDF sai pronto e abre a escolha da conversa.</p>
     <div class="an-previa-palco" id="an-palco"><div class="vazio"><p>Montando o relatório…</p></div></div>`;
   const doc=await anMontarDoc(r);
   const p=$("#an-palco"); if(p&&anVista==="previa"){ p.innerHTML=doc; anZoom(); }
@@ -8875,6 +8875,76 @@ async function anImprimir(html){
   const limpar=()=>{ document.body.classList.remove("an-imprimindo"); st.remove(); alvo.innerHTML=""; docs.forEach((d,i)=>{ d.title=titulosAntes[i]; }); window.removeEventListener("afterprint",limpar); };
   window.addEventListener("afterprint",limpar);
   setTimeout(()=>{ try{ window.print(); }catch(e){ toast("A impressão foi bloqueada aqui."); limpar(); } },150);
+}
+
+/* ── PDF pronto para o WhatsApp (02/12/2026) ──
+   No celular o "Imprimir" do navegador não funciona de dentro do LOP (o
+   Vinícius não conseguia mandar o ANOM-008). Aqui a folha vira PDF no próprio
+   aparelho (html2canvas + jsPDF, os mesmos de Manutenções), cortando as
+   páginas entre uma anomalia e outra, e vai pelo compartilhar do sistema. */
+function anCarregarScript(src){
+  return new Promise((ok,erro)=>{
+    if(document.querySelector(`script[src="${src}"]`))return ok();
+    const s=document.createElement("script"); s.src=src; s.onload=ok;
+    s.onerror=()=>erro(new Error("não consegui carregar "+src)); document.head.appendChild(s);
+  });
+}
+async function anPdfBlob(html){
+  if(!window.html2canvas)await anCarregarScript("../vendor/html2canvas.min.js");
+  if(!window.jspdf)await anCarregarScript("../vendor/jspdf.umd.min.js");
+  const caixa=document.createElement("div");
+  caixa.style.cssText="position:fixed;left:-12000px;top:0;width:794px;background:#fff";
+  caixa.innerHTML=html;
+  document.body.appendChild(caixa);
+  try{
+    const doc=caixa.querySelector(".anr-doc")||caixa.firstElementChild;
+    doc.style.cssText="zoom:1;width:794px;box-sizing:border-box;padding:0 45px;margin:0;border:0;box-shadow:none;background:#fff";
+    await Promise.all([...caixa.querySelectorAll("img")].map(i=>i.complete&&i.naturalWidth?0
+      :new Promise(r=>{ i.onload=i.onerror=r; setTimeout(r,5000); })));
+    /* onde dá para virar a página sem cortar nada no meio */
+    const topo=doc.getBoundingClientRect().top, cortes=new Set();
+    doc.querySelectorAll(":scope>*, .anr-item, tr, .anr-graf, .anr-ass, h2, h3").forEach(e=>{
+      const dentro=e.parentElement&&e.parentElement.closest(".anr-item, .anr-ass, .anr-graf, .anr-cab, .anr-kpis");
+      if(dentro)return;                              /* nada de cortar no meio de uma anomalia */
+      const r=e.getBoundingClientRect(); cortes.add(Math.round(r.top-topo)); cortes.add(Math.round(r.bottom-topo)+2);
+    });
+    const cv=await html2canvas(doc,{scale:2,backgroundColor:"#ffffff",useCORS:true,logging:false,windowWidth:900});
+    const esc_=cv.width/doc.offsetWidth;            /* px do canvas por px da folha */
+    const pxMm=794/210, M=12, alturaUtil=Math.floor((297-2*M)*pxMm);
+    const lista=[...cortes].filter(y=>y>0).sort((a,b)=>a-b);
+    const total=Math.round(cv.height/esc_);
+    const pdf=new jspdf.jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
+    let y=0, pg=0;
+    while(y<total-4){
+      let fim=Math.min(total,y+alturaUtil);
+      if(fim<total){ const ok=lista.filter(c=>c>y+alturaUtil*0.4&&c<=y+alturaUtil); if(ok.length)fim=ok[ok.length-1]; }
+      const c=document.createElement("canvas"); c.width=cv.width; c.height=Math.round((fim-y)*esc_);
+      const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height);
+      g.drawImage(cv,0,Math.round(y*esc_),cv.width,c.height,0,0,cv.width,c.height);
+      if(pg++)pdf.addPage();
+      pdf.addImage(c.toDataURL("image/jpeg",0.88),"JPEG",0,M,210,(fim-y)/pxMm);
+      y=fim;
+    }
+    return pdf.output("blob");
+  }finally{ caixa.remove(); }
+}
+async function anEnviarPdf(bt){
+  const p=$("#an-palco"), d=p&&p.querySelector(".anr-doc");
+  if(!d){ toast("O relatório ainda está sendo montado."); return; }
+  const nome=(anNomeArquivo(anPreviaRel)+".pdf").replace(/[\\/:*?"<>|]+/g,"-");
+  const rot=bt.innerHTML; bt.disabled=true; bt.textContent="Preparando o PDF…";
+  try{
+    const arq=new File([await anPdfBlob(d.outerHTML)],nome,{type:"application/pdf"});
+    if(navigator.canShare&&navigator.canShare({files:[arq]})){
+      try{ await navigator.share({files:[arq],title:nome}); return; }
+      catch(e){ if(e&&e.name==="AbortError")return; }
+    }
+    const u=URL.createObjectURL(arq), a=document.createElement("a");
+    a.href=u; a.download=nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),5000);
+    toast("PDF baixado ("+nome+"). Anexe na conversa do WhatsApp.");
+  }catch(e){ toast("Não consegui montar o PDF: "+String(e.message||e).slice(0,90)); }
+  finally{ bt.disabled=false; bt.innerHTML=rot; }
 }
 
 /* ─────────── eventos ─────────── */
@@ -8937,6 +9007,7 @@ $("#painel-an").addEventListener("click",ev=>{
   if(el=q("[data-an-apagar]")){ anApagarRel(el.dataset.anApagar); return; }
   if(q("[data-an-previa-voltar]")){ anVista=anVoltar; anRender(); return; }
   if(q("[data-an-imprimir]")){ anImprimir(); return; }
+  if(el=q("[data-an-zap]")){ anEnviarPdf(el); return; }
 });
 $("#painel-an").addEventListener("input",ev=>{
   const t=ev.target;
