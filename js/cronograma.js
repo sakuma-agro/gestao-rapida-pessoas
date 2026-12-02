@@ -50,6 +50,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
   .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const limpo = s => String(s || '').trim();
+const lerTar = l => (l || []).map(t => t.recorrencia === 'mensal' && Number(t.a_cada_meses) === 3 ? { ...t, recorrencia: 'trimestral' } : t);
 const norm = s => limpo(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ler = (k, p) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : p; } catch { return p; } };
 
@@ -202,7 +203,7 @@ const dados = {
   adm: { itens: [], lanc: [] }, hor: [], out: { itens: [], rec: [] },
   em: null, carregando: false, falhas: [],
 };
-(() => { const c = ler(CACHE, null); if (c) Object.assign(dados, c, { carregando: false }); })();
+(() => { const c = ler(CACHE, null); if (c) Object.assign(dados, c, { carregando: false, tarefas: lerTar(c.tarefas) }); })();
 const salvarCache = () => gravarLocal(CACHE, {
   pessoas: dados.pessoas, tarefas: dados.tarefas, estados: dados.estados,
   config: dados.config, auto: dados.auto, numeros: dados.numeros, adm: dados.adm, hor: dados.hor, out: dados.out, em: dados.em, anom: dados.anom,
@@ -852,7 +853,7 @@ export async function carregarCronograma() {
     ]);
     if (anm && !anm.error) dados.anom = anm.data || [];
     if (!pes.error) dados.pessoas = pes.data || [];
-    if (!tar.error) dados.tarefas = tar.data || [];
+    if (!tar.error) dados.tarefas = lerTar(tar.data);
     if (!est.error) dados.estados = est.data || [];
     if (!cfg.error) dados.config = cfg.data || [];
     await lerAdm(c);
@@ -901,7 +902,7 @@ async function releituraLeve() {
     if (anm && !anm.error && JSON.stringify(anm.data) !== JSON.stringify(dados.anom)) { dados.anom = anm.data || []; if (est.visao === 'anomalias' && !document.querySelector('dialog[open]')) avisar(); }
     await lerAdm(c);
     const antes = JSON.stringify([dados.tarefas, dados.estados, dados.numeros]);
-    if (!tar.error) dados.tarefas = tar.data || [];
+    if (!tar.error) dados.tarefas = lerTar(tar.data);
     if (!est2.error) dados.estados = est2.data || [];
     if (nums && !nums.error) { const n = {}; for (const r of nums.data || []) n[r.chave] = Number(r.numero); dados.numeros = n; }
     // não redesenha no meio de um arrasto nem com uma tarefa aberta (fica para a próxima volta)
@@ -970,12 +971,13 @@ async function gravar(tabela, chaveCol, item) {
   salvarCache(); avisar();
   if (tabela === 'cron_tarefas') setTimeout(() => garantirNumeros(), 0);
   if (tabela === 'cron_tarefas' || tabela === 'cron_estado') agendarSincLembretes();
+  const envio = tabela === 'cron_tarefas' ? paraBanco(item) : item;
   const enfileirar = () => {
     const f = ler(FILA, []).filter(x => !(x.tabela === tabela && x.item[chaveCol] === item[chaveCol]));
-    f.push({ tabela, chave: chaveCol, item }); gravarLocal(FILA, f);
+    f.push({ tabela, chave: chaveCol, item: envio }); gravarLocal(FILA, f);
   };
   if (!estado.cliente || !estado.sessao || !navigator.onLine) { enfileirar(); return 'fila'; }
-  const { error } = await estado.cliente.from(tabela).upsert(item, { onConflict: chaveCol }).then(x => x, e => ({ error: e }));
+  const { error } = await estado.cliente.from(tabela).upsert(envio, { onConflict: chaveCol }).then(x => x, e => ({ error: e }));
   if (error) {
     if (/permission|policy|violates/i.test(error.message || '')) return 'negado';
     enfileirar(); return 'fila';
@@ -999,11 +1001,17 @@ const lerDias = id => [...document.querySelectorAll(`#${id} input:checked`)].map
    Semanal verde, Mensal laranja, Semestral vermelho, Anual roxo. "Todo dia"
    = dias úteis (seg a sex) se nenhum dia for marcado. */
 const DIAS_UTEIS = [1, 2, 3, 4, 5];
-const MESES_REC = { mensal: 1, semestral: 6, anual: 12 };
+const MESES_REC = { mensal: 1, trimestral: 3, semestral: 6, anual: 12 };
+/* Trimestral (02/12/2026, pedido dele): no banco fica recorrencia 'mensal' +
+   a_cada_meses = 3 (a regra do banco só aceita as repetições antigas); no app
+   vira 'trimestral' ao ler e volta ao gravar. */
+const paraBanco = t => t.recorrencia === 'trimestral' ? { ...t, recorrencia: 'mensal', a_cada_meses: 3 }
+  : t.recorrencia ? { ...t, a_cada_meses: null } : t;
 const FREQ = [
   { id: 'diaria', nome: 'Diárias', rot: 'Diário', txt: 'Todo dia', cor: '#5B93EE' },
   { id: 'semanal', nome: 'Semanais', rot: 'Semanal', txt: 'Toda semana', cor: '#4CC994' },
   { id: 'mensal', nome: 'Mensais', rot: 'Mensal', txt: 'Todo mês', cor: '#F9A602' },
+  { id: 'trimestral', nome: 'Trimestrais', rot: 'Trimestral', txt: 'A cada 3 meses', cor: '#E66BA8' },
   { id: 'semestral', nome: 'Semestrais', rot: 'Semestral', txt: 'Todo semestre', cor: '#F2706A' },
   { id: 'anual', nome: 'Anuais', rot: 'Anual', txt: 'Todo ano', cor: '#C278F2' },
 ];
@@ -1014,8 +1022,10 @@ const repTexto = t => { const f = freqDe(t?.recorrencia); if (!f) return 'Não r
   return f.txt + (comDias(t.recorrencia) && textoDias(t) ? ' · ' + textoDias(t) : ''); };
 const opcoesRep = t => `<option value="nenhuma" ${!t || !freqDe(t.recorrencia) ? 'selected' : ''}>Não repete</option>` +
   FREQ.map(f => `<option value="${f.id}" ${t?.recorrencia === f.id ? 'selected' : ''}>${f.txt}${f.id === 'diaria' ? ' (dias úteis)' : ''}</option>`).join('');
-function ocorrencias(t, ini = addDias(hoje(), -JANELA_ATRAS), fim = addDias(hoje(), JANELA_FRENTE)) {
+function ocorrencias(t, ini = addDias(hoje(), -JANELA_ATRAS), fim = null) {
   if (t.recorrencia === 'nenhuma' || !t.recorrencia) return [t.data];
+  // trimestral, semestral e anual: olha 1 ano à frente (faixa "No ano" do Hoje)
+  if (!fim) fim = addDias(hoje(), (MESES_REC[t.recorrencia] || 0) >= 3 ? 370 : JANELA_FRENTE);
   const out = [];
   const ds = t.recorrencia === 'semanal' ? diasDe(t) : t.recorrencia === 'diaria' ? (diasDe(t).length ? diasDe(t) : DIAS_UTEIS) : [];
   if (ds.length) {
@@ -1070,7 +1080,7 @@ const SE_ATRASAR = {
   acumula: { nome: 'Acumula', exp: 'se não fizer, soma no mesmo cartão até pôr em dia' },
   vez: { nome: 'Só a da vez', exp: 'se passar, some e vem a nova' },
 };
-const UNID_ACUM = { diaria: ['dia', 'dias'], semanal: ['semana', 'semanas'], mensal: ['mês', 'meses'], semestral: ['semestre', 'semestres'], anual: ['ano', 'anos'] };
+const UNID_ACUM = { diaria: ['dia', 'dias'], semanal: ['semana', 'semanas'], mensal: ['mês', 'meses'], trimestral: ['trimestre', 'trimestres'], semestral: ['semestre', 'semestres'], anual: ['ano', 'anos'] };
 function acumuladasDe(t) {
   if (t.se_atrasar !== 'acumula' || !t.recorrencia || t.recorrencia === 'nenhuma') return null;
   const passadas = ocorrencias(t).filter(d => (prazoDe(t, d) || d) <= hoje());
@@ -1417,6 +1427,7 @@ function quandoRotina(t, f) {
     return (sem ? `semana ${sem[1]}` : `dia ${dia}`) + (t.prazo_dia ? ` · até dia ${t.prazo_dia}` : '');
   }
   if (f === 'semestral') return `${dm} e ${br(addMeses(t.data, 6)).slice(0, 5)}`;
+  if (f === 'trimestral') return [0, 3, 6, 9].map(k => br(addMeses(t.data, k)).slice(0, 5)).join(', ');
   return dm;
 }
 /* A vez que vale agora: a aberta atrasada mais antiga, senão a próxima. */
@@ -2032,6 +2043,8 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
   if (it.sit === 'bloqueado') meta.push(`<span class="bloq">depende de: ${esc(it.bloq?.motivo || 'a definir')}</span>`);
   const pac = !it.auto && it.tarefa?.pacote;
   if (pac) meta.unshift(`<span class="cr-pac">${numDe(it) ? '#' + numDe(it) + ' · ' : ''}${pac.etapa === 'conferir' && !feito ? 'conferir → Lincoln' : (pac.n || 0) + (pac.i || 0) + ' boletins'}</span>`);
+  const fq = !it.auto && ['trimestral', 'semestral', 'anual'].includes(it.tarefa?.recorrencia) ? freqDe(it.tarefa.recorrencia) : null;
+  if (fq) meta.unshift(`<span class="cr-freq" style="--fc:${fq.cor}">${fq.rot}</span>`);
   if (it.checklist) meta.push(seloCk(it));
   if (it.acumuladas?.length && !feito) meta.push(`<span class="ruim">${it.acumuladas.length + 1} acumuladas</span>`);
   // nome escrito em vez das iniciais (02/12/2026, pedido dele)
@@ -2068,7 +2081,7 @@ function rotinaSemana(pid) {
      dia 1 ao 31 — toda atividade que é do dia 20 aparece no dia 20". O dia é
      o da data de início da rotina mensal; com prazo, mostra "até dia X". */
   const mens = minhas.filter(t => t.recorrencia === 'mensal');
-  const outras = minhas.filter(t => ['semestral', 'anual'].includes(t.recorrencia));
+  const outras = minhas.filter(t => ['trimestral', 'semestral', 'anual'].includes(t.recorrencia));
   const celMes = Array.from({ length: 31 }, (_, i) => i + 1).map(n => {
     const l = mens.filter(t => Number(t.data.slice(8)) === n).sort(ord);
     return `<div class="cr-rs-dia m${n === Number(hoje().slice(8)) ? ' hoje' : ''}${l.length ? '' : ' vazio'}"><b>${n}<button type="button" class="cr-rs-mais" data-rsmes="${n}" data-rspid="${esc(pid)}" title="Acrescentar uma atividade todo dia ${n}" aria-label="Acrescentar atividade no dia ${n}">+</button></b>${l.map(t => `<span class="cr-rs-t" data-rot="${esc(t.id)}" role="button" tabindex="0">${hora(t) ? `<i>${hora(t)}</i>` : ''}${esc(t.titulo)}${t.prazo_dia ? `<small> · até dia ${t.prazo_dia}</small>` : ''}</span>`).join('')}</div>`;
@@ -2122,6 +2135,10 @@ function telaHoje() {
   const atr = fora.filter(i => i.sit !== 'bloqueado' && atrasado(i)).sort(porPrio);
   const sem = fora.filter(i => i.sit !== 'bloqueado' && !atrasado(i) && i.data <= d7).sort((a, b) => a.data.localeCompare(b.data) || porPrio(a, b));
   const mes = fora.filter(i => i.sit !== 'bloqueado' && i.data > d7 && i.data <= d30).sort((a, b) => a.data.localeCompare(b.data));
+  // "No ano" (02/12/2026, pedido dele): a próxima vez de cada tarefa trimestral, semestral e anual depois dos 30 dias
+  const LONGAS = ['trimestral', 'semestral', 'anual'], jaNoAno = new Set();
+  const anoL = fora.filter(i => i.sit !== 'bloqueado' && i.data > d30 && i.data <= addDias(hoje(), 370) && LONGAS.includes(i.tarefa?.recorrencia))
+    .sort((a, b) => a.data.localeCompare(b.data)).filter(i => !jaNoAno.has(i.tarefa.id) && jaNoAno.add(i.tarefa.id));
   const bq = base.filter(i => i.sit === 'bloqueado').sort((a, b) => (a.bloq?.desde || '9').localeCompare(b.bloq?.desde || '9'));
   const tot = doDia.length, ok = feitos.length, pct = tot ? Math.round(ok * 100 / tot) : 0;
   const nomeP = est.filtro === 'minhas' ? 'Eu' : est.pessoa && est.pessoa !== '-' ? (pessoa(est.pessoa)?.nome || '').split(' ')[0] : 'Todos';
@@ -2158,6 +2175,7 @@ function telaHoje() {
     ${secao('atr', 'Atrasadas', 'ruim', atr, 'por prioridade')}
     ${secao('sem', 'Próximos 7 dias', '', sem, `até ${brCurto(d7)}`)}
     ${secao('mes', 'Próximos 30 dias', '', mes, `até ${brCurto(d30)}`)}
+    ${secao('ano', 'No ano', 'ano', anoL, 'trimestral, semestral e anual · próximos 12 meses')}
     ${secao('bq', 'Bloqueadas', 'bloq', bq, 'dependem de alguém')}
     ${est.pessoa && est.pessoa !== '-' ? rotinaSemana(est.pessoa) : ''}
   </div>`;

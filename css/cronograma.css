@@ -774,3 +774,6 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-h-bq{flex:none;font-size:12px;font-weight:600;color:#51534A;border:1px solid var(--linha);background:var(--fundo-card,#fff);border-radius:16px;padding:4px 10px;cursor:pointer;white-space:nowrap}
 .cr-h-bq:hover{border-color:#744F28;color:#744F28}
 @media (max-width:520px){.cr-h-bq{padding:4px 7px;font-size:11px}}
+/* No ano + Trimestral (02/12/2026) */
+.cr-h-sec.ano{border-left-color:#C278F2}
+.cr-freq{display:inline-block;padding:0 6px;border-radius:4px;font-weight:600;color:#fff;background:var(--fc,#888)}
