@@ -433,8 +433,8 @@ const FONTES = [
     const unidEq = await unidadeEquip(eq);
     const nomeEq = id => { const e = eq.find(x => x.id === id); return e ? [e.codigo, e.apelido || e.descricao].filter(Boolean).join(' · ') : ''; };
     return os.filter(o => ['ABERTA', 'EM_EXECUCAO'].includes(o.status) && naJanela(o.prazo))
-      .map(o => ({ chave: `maq-os:${o.id}:${o.prazo}`, origem: 'maq-os', data: o.prazo,
-        titulo: `OS ${o.numero || ''} — ${nomeEq(o.equipamento_id) || 'equipamento'}`, unid: unidEq(o.equipamento_id),
+      .map(o => ({ chave: `maq-os:${o.id}:${o.prazo}`, origem: 'maq-os', data: o.prazo, semResp: o.tipo !== 'PREVENTIVA',
+        titulo: `OS ${o.numero || ''}${o.tipo === 'PREVENTIVA' ? ' preventiva' : o.tipo === 'CORRETIVA' ? ' corretiva' : ''} — ${nomeEq(o.equipamento_id) || 'equipamento'}`, unid: unidEq(o.equipamento_id),
         texto: [o.status === 'EM_EXECUCAO' ? 'Em execução' : 'Aberta', o.descricao].filter(Boolean).join(' · ') }));
   }],
   ['maq-ck', async () => {
@@ -452,7 +452,7 @@ const FONTES = [
     return [...ult.values()].filter(c => naJanela(c.proximo_vencimento)).map(c => {
       const e = eq.find(x => x.id === c.equipamento_id);
       if (e && e.ativo === false) return null;
-      return { chave: `maq-ck:${c.equipamento_id}:${c.proximo_vencimento}`, origem: 'maq-ck', data: c.proximo_vencimento, unid: unidEq(c.equipamento_id),
+      return { chave: `maq-ck:${c.equipamento_id}:${c.proximo_vencimento}`, origem: 'maq-ck', data: c.proximo_vencimento, unid: unidEq(c.equipamento_id), semResp: true,
         titulo: `Check list — ${e ? [e.codigo, e.apelido || e.descricao].filter(Boolean).join(' · ') : 'equipamento'}` };
     }).filter(Boolean);
   }],
@@ -603,7 +603,7 @@ const FONTES = [
   }],
   ['maq-gar', async () => (await pegar(cli().schema('manutencao').from('equipamentos').select('id,codigo,descricao,apelido,ativo,garantia_fim,local_id')))
     .filter(e => e.ativo !== false && naJanela(e.garantia_fim))
-    .map(e => ({ chave: `maq-gar:${e.id}:${e.garantia_fim}`, origem: 'maq-gar', data: e.garantia_fim,
+    .map(e => ({ chave: `maq-gar:${e.id}:${e.garantia_fim}`, origem: 'maq-gar', data: e.garantia_fim, semResp: true,
       titulo: `Garantia termina — ${[e.codigo, e.apelido || e.descricao].filter(Boolean).join(' · ')}` }))],
   ['cert-ev', async () => {
     const PASSO = { 'Mensal': 1, 'Trimestral': 3, 'Semestral': 6, 'Anual': 12 };
@@ -1090,7 +1090,10 @@ function todosItens() {
     const o = ORIGENS[a.origem] || { nome: a.origem, area: 'esc' };
     const e = estadoDe(a.chave);
     const explicito = e?.responsavel_id || VINC_ORIGEM[a.origem] || vincRegra(a) || a.respId || pessoaPorTexto(a.respTexto)?.id || null;
-    const resps = explicito ? [explicito] : padrao[a.origem] ? [padrao[a.origem]] : respsDaArea(o.area, a.unid);
+    // semResp (02/12/2026, pedido dele): sem padrão da origem, fica sem
+    // responsável em vez de cair no responsável da área (Manutenções: só as
+    // preventivas ficam com o Vinícius/Laís; check list, corretiva e garantia não)
+    const resps = explicito ? [explicito] : padrao[a.origem] ? [padrao[a.origem]] : a.semResp ? [] : respsDaArea(o.area, a.unid);
     let sit = e?.situacao || (a.feitoNaOrigem ? 'feito' : 'afazer');
     itens.push({ ...a, ir: a.ir || o.ir || null, area: o.area, origemNome: o.nome + (a.unid ? ' · ' + a.unid : ''), auto: true,
       resp: resps[0] || null, resps, explicito, sit, feitaEm: e?.feita_em || null, ...bloqDe(e) });
