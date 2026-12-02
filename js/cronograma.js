@@ -76,6 +76,9 @@ const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 /* Janela que se lê das fontes: atrasados de até 6 meses, futuro até 4 meses. */
 const JANELA_ATRAS = 180, JANELA_FRENTE = 120;
+/* Aba Semana (01/12/2026): com ela aberta, as vezes já passadas da semana
+   mostrada continuam na lista (seg a sex inteira), não só a mais recente. */
+let verSemana = null;
 const naJanela = s => !!s && s >= addDias(hoje(), -JANELA_ATRAS) && s <= addDias(hoje(), JANELA_FRENTE);
 
 /* ---------------- áreas (cor e nome) ---------------- */
@@ -1003,8 +1006,7 @@ const repTexto = t => { const f = freqDe(t?.recorrencia); if (!f) return 'Não r
   return f.txt + (comDias(t.recorrencia) && textoDias(t) ? ' · ' + textoDias(t) : ''); };
 const opcoesRep = t => `<option value="nenhuma" ${!t || !freqDe(t.recorrencia) ? 'selected' : ''}>Não repete</option>` +
   FREQ.map(f => `<option value="${f.id}" ${t?.recorrencia === f.id ? 'selected' : ''}>${f.txt}${f.id === 'diaria' ? ' (dias úteis)' : ''}</option>`).join('');
-function ocorrencias(t) {
-  const ini = addDias(hoje(), -JANELA_ATRAS), fim = addDias(hoje(), JANELA_FRENTE);
+function ocorrencias(t, ini = addDias(hoje(), -JANELA_ATRAS), fim = addDias(hoje(), JANELA_FRENTE)) {
   if (t.recorrencia === 'nenhuma' || !t.recorrencia) return [t.data];
   const out = [];
   const ds = t.recorrencia === 'semanal' ? diasDe(t) : t.recorrencia === 'diaria' ? (diasDe(t).length ? diasDe(t) : DIAS_UTEIS) : [];
@@ -1042,6 +1044,7 @@ function vezesVisiveis(t) {
   const ultima = passadas[passadas.length - 1];
   return ds.filter(d => {
     if (d > hoje() || d === ultima) return true;
+    if (verSemana && d >= verSemana[0] && d <= verSemana[1]) return true;
     const e = estadoDe(`t:${t.id}:${d}`);
     return !!e && (e.situacao === 'feito' || e.situacao === 'bloqueado' || !!e.foco_em);
   });
@@ -1173,6 +1176,7 @@ const est = {
   pessoa: '', area: '', origem: '', busca: '', mostrar: 'abertas', prazo: vis.prazo || 'semana', abertos: new Set(ler('gr.cronograma.modAbertos', [])),
   periodo: vis.periodo || 30,
   mes: hoje().slice(0, 7), dia: hoje(),
+  ano: Number(hoje().slice(0, 4)),
 };
 const guardarVis = () => gravarLocal('gr.cronograma.vis', { visao: est.visao, colunas: est.colunas, filtro: est.filtro, periodo: est.periodo, prazo: est.prazo });
 
@@ -1492,6 +1496,7 @@ function rotuloData(it) {
 function desenhar() {
   if (!alvo) return;
   cacheAgora = null;
+  if (est.visao === 'semana') { diaUtilSemana(); const sg = segDe(est.dia); verSemana = [sg, addDias(sg, 4)]; } else verSemana = null;
   const meu = eu();
   const pessoas = pessoasAtivas();
   const ultima = dados.em ? new Date(dados.em) : null;
@@ -1514,7 +1519,8 @@ function desenhar() {
     </div>
     ${dados.semTabelas ? '<div class="aviso erro">O banco ainda não tem as tabelas do Cronograma. As tarefas lançadas à mão e a mudança de situação só funcionam depois disso — os vencimentos das áreas já aparecem.</div>' : ''}
     <div class="cr-seg" role="tablist">
-      <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario'}">Calendário</button>
+      <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
+      <button type="button" role="tab" data-visao="semana" aria-selected="${est.visao === 'semana'}">Semana</button>
       <button type="button" role="tab" data-visao="situacao" aria-selected="${est.visao === 'situacao'}">Situação</button>
       <button type="button" role="tab" data-visao="modulos" aria-selected="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" role="tab" data-visao="rotinas" aria-selected="${est.visao === 'rotinas'}">Rotinas</button>
@@ -1554,8 +1560,8 @@ function desenhar() {
         <button type="button" class="cr-chip" data-colunas="situacao" aria-pressed="${est.colunas === 'situacao'}">Situação</button>
         <button type="button" class="cr-chip" data-colunas="pessoa" aria-pressed="${est.colunas === 'pessoa'}">Pessoa</button>` : ''}
     </div>
-    <div id="crCorpo">${est.visao === 'rotinas' ? rotinas() : est.busca ? resultados() : est.visao === 'situacao' ? situacao() : est.visao === 'foco' ? foco() : est.visao === 'modulos' ? modulos() : calendario()}</div>
-    <div class="cr-legenda">${est.visao === 'rotinas' ? legendaFreq() : (est.visao === 'calendario' || est.visao === 'situacao') ? legendaSit() : Object.values(AREAS_C).map(a => `<span><i style="background:${a.cor}"></i>${esc(a.nome)}</span>`).join('')}
+    <div id="crCorpo">${est.visao === 'semana' && !est.busca ? semana() : est.visao === 'ano' && !est.busca ? ano() : est.visao === 'rotinas' ? rotinas() : est.busca ? resultados() : est.visao === 'situacao' ? situacao() : est.visao === 'foco' ? foco() : est.visao === 'modulos' ? modulos() : calendario()}</div>
+    <div class="cr-legenda">${est.visao === 'rotinas' ? legendaFreq() : est.visao === 'ano' ? legendaAno() : est.visao === 'semana' ? legendaFreq() + legendaSit() : (est.visao === 'calendario' || est.visao === 'situacao') ? legendaSit() : Object.values(AREAS_C).map(a => `<span><i style="background:${a.cor}"></i>${esc(a.nome)}</span>`).join('')}
       <span class="cr-auto-leg"><span class="cr-tag" style="background:#51534A">Do app</span> vem sozinha de outra área · <span class="cr-tag avulsa">Avulsa</span> lançada à mão</span></div>`}
   </div>`;
   ligarTela();
@@ -1635,6 +1641,116 @@ function abrirAtalhoDia(dia) {
   if (!d.open) d.showModal();
 }
 
+/* ---------------- Semana e Ano (01/12/2026, pedido dele) ----------------
+   "Gestão de tarefa para o Vinícius dividida de segunda a sexta" e "um
+   calendário com todos os meses no Rastro". Semana: abas seg a sex com a
+   lista do dia da pessoa escolhida (as mesmas linhas do Calendário, com o
+   envio ao Foco do dia e o "Ir para"). Ano: os 12 meses, cada dia com as
+   bolinhas nas cores da legenda dele (Diário azul, Semanal verde, Mensal
+   laranja, Semestral vermelho, Anual roxo) + Única e Do app; tocar no dia
+   abre o Calendário naquele dia. */
+const segDe = s => addDias(s, -((dataDe(s).getDay() + 6) % 7));
+function diaUtilSemana() {
+  const w = dataDe(est.dia).getDay();
+  if (w === 6) est.dia = addDias(est.dia, 2); else if (w === 0) est.dia = addDias(est.dia, 1);
+  est.mes = est.dia.slice(0, 7);
+}
+const unicos = l => { const v = new Set(); return l.filter(it => !v.has(it.chave) && v.add(it.chave)); };
+function escolhaPessoa() {
+  const ps = pessoasAtivas();
+  const chip = (id, nome, ini) => `<button type="button" class="cr-sp${est.pessoa === id && est.filtro !== 'minhas' ? ' on' : ''}" data-sempessoa="${esc(id)}">${ini != null ? `<span class="cr-av">${esc(ini)}</span>` : ''}${esc(nome)}</button>`;
+  return `<div class="cr-sp-lin">${chip('', 'Todos', null)}${ps.map(p => chip(p.id, p.nome.split(' ')[0], iniciais(p))).join('')}</div>`;
+}
+function semana() {
+  const seg = segDe(est.dia), sex = addDias(seg, 4);
+  const doDia = d => unicos(itensDoDia(d));
+  const abas = [0, 1, 2, 3, 4].map(i => {
+    const d = addDias(seg, i), l = doDia(d), ab = l.filter(x => x.sit !== 'feito').length;
+    const cls = ['cr-sd', d === est.dia ? 'sel' : '', d === hoje() ? 'hoje' : '', l.some(atrasado) ? 'atraso' : ''].filter(Boolean).join(' ');
+    return `<button type="button" class="${cls}" data-semdia="${d}" role="tab" aria-selected="${d === est.dia}">
+      <b>${SEMANA[i + 1]}</b><small>${brCurto(d)}</small><span class="cr-sd-q">${l.length ? (ab ? `${ab} ${ab === 1 ? 'aberta' : 'abertas'}` : '✓ tudo feito') : '—'}</span></button>`;
+  }).join('');
+  const l = doDia(est.dia).sort(ordemItens);
+  const feitas = l.filter(x => x.sit === 'feito').length, pct = l.length ? Math.round(feitas * 100 / l.length) : 0;
+  const fds = unicos([...itensDoDia(addDias(seg, 5)), ...itensDoDia(addDias(seg, 6))]).length;
+  const nomeP = est.filtro === 'minhas' ? 'Só as minhas' : est.pessoa === '-' ? 'Sem responsável' : est.pessoa ? (pessoa(est.pessoa)?.nome || '') : 'Todos';
+  return `<div class="cr-semana">
+    ${escolhaPessoa()}
+    <div class="cr-mes-nav">
+      <button type="button" class="btn mini" data-semnav="-7" aria-label="Semana anterior">‹</button>
+      <b>${brCurto(seg)} a ${brCurto(sex)}</b>
+      <button type="button" class="btn mini" data-semnav="7" aria-label="Próxima semana">›</button>
+      <button type="button" class="btn mini" data-semnav="0">Esta semana</button>
+    </div>
+    <div class="cr-sd-abas" role="tablist">${abas}</div>
+    <div class="cr-lista">
+      <div class="cr-lista-cab"><b>${SEMANA[dataDe(est.dia).getDay()]}, ${brCurto(est.dia)}${est.dia === hoje() ? ' · hoje' : ''} · ${esc(nomeP)}</b><span>${l.length ? `${feitas} de ${l.length} ${l.length === 1 ? 'feita' : 'feitas'}` : ''}</span></div>
+      ${l.length ? `<div class="cr-sd-barra" title="${pct}% feito"><i style="width:${pct}%"></i></div>` : ''}
+      ${l.length ? l.map(linha).join('') : '<p class="cr-vazio">Nada neste dia.</p>'}
+      <button type="button" class="cr-sd-nova" id="crSemNova">+ Tarefa ${SEMANA[dataDe(est.dia).getDay()].toLowerCase()} ${brCurto(est.dia)}</button>
+      ${fds ? `<p class="cr-sub">Fim de semana: ${fds} ${fds === 1 ? 'tarefa' : 'tarefas'} no sábado ou domingo — veja no Calendário.</p>` : ''}
+    </div>
+  </div>`;
+}
+const COR_UNICA = '#51534A', COR_APP = '#A9ACA3';
+const legendaAno = () => legendaFreq() + `<span><i style="background:${COR_UNICA}"></i>Única</span><span><i style="background:${COR_APP}"></i>Do app</span>`;
+function passaTarefa(t, resps) {
+  const meu = eu();
+  if (est.filtro === 'minhas' && (!meu || !resps.includes(meu.id))) return false;
+  if (est.pessoa === '-' && resps.length) return false;
+  if (est.pessoa && est.pessoa !== '-' && !resps.includes(est.pessoa)) return false;
+  if (est.area && (t.area || 'esc') !== est.area) return false;
+  if (est.origem === 'app') return false;
+  return true;
+}
+function ano() {
+  const a = est.ano, ini = `${a}-01-01`, fim = `${a}-12-31`;
+  const marcas = new Map();
+  const marca = (d, c) => { if (!d || d < ini || d > fim) return; if (!marcas.has(d)) marcas.set(d, new Set()); marcas.get(d).add(c); };
+  for (const t of dados.tarefas) {
+    if (t.ativo === false || !t.data) continue;
+    if (t.privada && String(t.dono_email || '').toLowerCase() !== meuEmail()) continue;
+    const resps = t.responsavel_id ? [t.responsavel_id] : respsDaArea(t.area || 'esc', null);
+    if (!passaTarefa(t, resps)) continue;
+    const rep = t.recorrencia && t.recorrencia !== 'nenhuma';
+    if (!rep) { marca(t.data, 'unica'); continue; }
+    const f = freqDaTarefa(t) || 'mensal';
+    for (const d of ocorrencias(t, ini, fim)) marca(prazoDe(t, d) || d, f);
+  }
+  if (est.origem !== 'avulsa') for (const it of filtrados()) if (it.auto) marca(it.data, 'app');
+  const ordem = [...FREQ.map(f => f.id), 'unica', 'app'];
+  const cor = c => c === 'unica' ? COR_UNICA : c === 'app' ? COR_APP : freqDe(c).cor;
+  const atr = new Map();
+  for (const it of filtrados()) if (atrasado(it) && it.data.startsWith(a + '-')) atr.set(it.data.slice(0, 7), (atr.get(it.data.slice(0, 7)) || 0) + 1);
+  const meses = MESES.map((nome, m) => {
+    const mm = `${a}-${String(m + 1).padStart(2, '0')}`;
+    const pri = new Date(a, m, 1).getDay(), n = new Date(a, m + 1, 0).getDate();
+    let cel = SEMANA.map(x => `<span class="cr-an-sem">${x[0]}</span>`).join('') + '<span></span>'.repeat(pri);
+    let tot = 0;
+    for (let d = 1; d <= n; d++) {
+      const s = `${mm}-${String(d).padStart(2, '0')}`, w = (pri + d - 1) % 7, cs = marcas.get(s);
+      const pts = cs ? ordem.filter(c => cs.has(c)) : [];
+      if (pts.length) tot++;
+      cel += `<button type="button" class="cr-an-dia${w === 0 || w === 6 ? ' fds' : ''}${s === hoje() ? ' hoje' : ''}" data-anodia="${s}" aria-label="${br(s)}">${d}<span class="cr-an-pts">${pts.slice(0, 4).map(c => `<i style="background:${cor(c)}"></i>`).join('')}</span></button>`;
+    }
+    return `<div class="cr-an-mes${mm === hoje().slice(0, 7) ? ' atual' : ''}">
+      <button type="button" class="cr-an-tit" data-anomes="${mm}"><b>${nome}</b>${atr.get(mm) ? `<span class="cr-an-atr">${atr.get(mm)} ${atr.get(mm) === 1 ? 'atrasada' : 'atrasadas'}</span>` : `<small>${tot} ${tot === 1 ? 'dia' : 'dias'}</small>`}</button>
+      <div class="cr-an-grade">${cel}</div></div>`;
+  }).join('');
+  return `<div class="cr-ano">
+    ${escolhaPessoa()}
+    <div class="cr-mes-nav">
+      <button type="button" class="btn mini" data-anonav="-1" aria-label="Ano anterior">‹</button>
+      <b>${a}</b>
+      <button type="button" class="btn mini" data-anonav="1" aria-label="Próximo ano">›</button>
+      <button type="button" class="btn mini" data-anonav="0">Este ano</button>
+      <button type="button" class="btn mini" data-visao="calendario">Ver o mês</button>
+    </div>
+    <div class="cr-an-meses">${meses}</div>
+    <p class="cr-sub">Toque num dia para ver as tarefas no Calendário, ou no nome do mês para abrir o mês.</p>
+  </div>`;
+}
+
 function calendario() {
   const itens = filtrados();
   const [a, m] = est.mes.split('-').map(Number);
@@ -1677,6 +1793,7 @@ function calendario() {
         <b>${MESES[m - 1]} ${a}</b>
         <button type="button" class="btn mini" data-mes="1" aria-label="Próximo mês">›</button>
         <button type="button" class="btn mini" data-mes="0">Hoje</button>
+        <button type="button" class="btn mini" data-visao="ano" title="Ver os 12 meses">Ano inteiro</button>
       </div>
       <div class="cr-sem">${SEMANA.map(x => `<span>${x[0]}</span>`).join('')}</div>
       <div class="cr-grade">${cel}</div>
@@ -2191,6 +2308,13 @@ function ligarTela() {
   $('crAtualizar').onclick = () => carregarCronograma();
   $('crNova').onclick = () => abrirItem(null);
   if ($('crResp')) $('crResp').onclick = abrirResponsaveis;
+  r.querySelectorAll('[data-sempessoa]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.sempessoa; est.filtro = 'todos'; guardarVis(); desenhar(); });
+  r.querySelectorAll('[data-semdia]').forEach(b => b.onclick = () => { est.dia = b.dataset.semdia; desenhar(); });
+  r.querySelectorAll('[data-semnav]').forEach(b => b.onclick = () => { const n = +b.dataset.semnav; est.dia = n ? addDias(segDe(est.dia), n) : hoje(); desenhar(); });
+  if ($('crSemNova')) $('crSemNova').onclick = () => abrirItem(null);
+  r.querySelectorAll('[data-anonav]').forEach(b => b.onclick = () => { const n = +b.dataset.anonav; est.ano = n ? est.ano + n : Number(hoje().slice(0, 4)); desenhar(); });
+  r.querySelectorAll('[data-anodia]').forEach(b => b.onclick = () => { est.dia = b.dataset.anodia; est.mes = est.dia.slice(0, 7); est.visao = 'calendario'; guardarVis(); desenhar(); });
+  r.querySelectorAll('[data-anomes]').forEach(b => b.onclick = () => { est.mes = b.dataset.anomes; est.dia = est.mes === hoje().slice(0, 7) ? hoje() : est.mes + '-01'; est.visao = 'calendario'; guardarVis(); desenhar(); });
   r.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => {
     const n = +b.dataset.mes;
     if (!n) { est.mes = hoje().slice(0, 7); est.dia = hoje(); }
