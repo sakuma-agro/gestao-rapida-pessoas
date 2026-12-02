@@ -2110,6 +2110,7 @@ function linha(it) {
     <span class="cr-barra" style="background:${areaDe(it.area).cor}"></span>
     <span class="cr-item-txt"><b>${numDe(it) ? `<span class="cr-num">#${numDe(it)}</span> ` : ''}${it.cobrar ? 'Cobrar: ' : ''}${it.inicio ? 'Começa: ' : ''}${it.sit === 'bloqueado' ? '🔒 ' : ''}${seloPriv(it)}${esc(it.titulo)}</b><small>${tagOrigem(it)}${seloAcum(it)}${it.checklist ? ' ' + seloCk(it) : ''}${it.sit !== 'afazer' && it.sit !== 'feito' ? ' · ' + SIT[it.sit].toLowerCase() : ''}</small>${it.bloq ? `<small class="cr-bloq-txt">Depende de: ${esc(it.bloq.motivo || 'a definir')}${diasParado(it) != null ? ` · parado há ${diasParado(it)} ${diasParado(it) === 1 ? 'dia' : 'dias'}` : ''}</small>` : ''}</span>
     <span class="cr-item-dir">${botaoIr(it)}${avatares(it)}<span class="cr-data ${r.cls}">${esc(r.txt)}</span>
+      ${it.sit !== 'feito' ? `<span class="cr-ac ok" role="button" tabindex="0" data-acao="feito" data-alvo="${esc(it.chave)}">✓ Concluir</span>` : ''}
       ${it.sit !== 'feito' && it.sit !== 'bloqueado' ? (it.focoEm ? '<span class="cr-nofoco">🎯 no foco</span>'
         : est.visao === 'semana' && est.prioAberta !== it.chave ? `<span class="cr-ac foco" role="button" tabindex="0" data-acao="prioMenu" data-alvo="${esc(it.chave)}">🎯 Foco do dia</span>`
         : botoesFoco(it)) : ''}</span>
@@ -2157,14 +2158,16 @@ function legendaPrio() {
    cada card leva o próximo passo — Iniciar, Concluir, Bloquear, Liberar. */
 function acoes(it) {
   const b = (a, t, cls = '') => `<span class="cr-ac${cls}" role="button" tabindex="0" data-acao="${a}" data-alvo="${esc(it.chave)}">${t}</span>`;
-  if (it.sit === 'bloqueado') return b('liberar', 'Liberar');
+  /* Concluir em todo lugar (02/12/2026, pedido dele: "às vezes foi concluído
+     e não foi para o Foco do dia") — também fora do foco e na bloqueada. */
+  if (it.sit === 'bloqueado') return b('feito', '✓ Concluir', ' ok') + b('liberar', 'Liberar');
   /* Um botão só para enviar ao foco (24/11/2026, pedido dele): fora do foco o
      cartão mostrava as 4 cores + Bloquear, 5 controles em cada um dos ~400
      cartões. Agora mostra "🎯 Foco do dia"; o toque abre as 4 cores no próprio
      cartão, pelo mesmo est.prioAberta que o "Prioridade ▾" já usa. A escolha da
      prioridade continua obrigatória — só deixou de ficar à mostra o tempo todo. */
   if (!it.focoEm) return it.sit === 'feito' ? b('afazer', 'Reabrir')
-    : (est.prioAberta === it.chave ? botoesFoco(it) : b('prioMenu', '🎯 Foco do dia', ' foco')) + b('bloquear', 'Bloquear');
+    : b('feito', '✓ Concluir', ' ok') + (est.prioAberta === it.chave ? botoesFoco(it) : b('prioMenu', '🎯 Foco do dia', ' foco')) + b('bloquear', 'Bloquear');
   const trocar = est.prioAberta === it.chave ? botoesPrio(it, 'prio') : b('prioMenu', 'Prioridade ▾');
   // Concluir direto do A fazer (09/11/2026): tarefa rápida não precisa passar por Em andamento
   if (it.sit === 'afazer') return b('fazendo', 'Iniciar') + b('feito', '✓ Concluir', ' ok') + b('bloquear', 'Bloquear') + b('tirar', 'Tirar do foco') + trocar;
@@ -2735,6 +2738,8 @@ function acaoRapida(chave, acao) {
   if (acao === 'prioMenu') { est.prioAberta = chave; desenhar(); return; }
   if (acao.startsWith('prio:')) { est.prioAberta = null; return mudar(it, { prio: acao.slice(5) }); }
   if (acao === 'tirar') return mudar(it, { foco: false });
+  // concluída fora do foco entra no foco de hoje como "Concluído hoje" (02/12/2026)
+  if (acao === 'feito') return mudar(it, { sit: 'feito', foco: true });
   if (acao === 'subir') return moverNoFoco(chave, -1);
   if (acao === 'descer') return moverNoFoco(chave, 1);
   return mudar(it, { sit: acao });
