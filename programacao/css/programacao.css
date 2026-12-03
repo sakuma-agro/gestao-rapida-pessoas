@@ -466,3 +466,21 @@ body.modo-quadro .pc-rolagem{max-height:calc(100vh - 180px)}
 .pc-pl-tab tbody tr.st-canc td{color:var(--cinza-claro);text-decoration:line-through}
 .pc-pl-tab small{color:var(--cinza-claro)}
 .pc-nw{white-space:nowrap}
+
+/* ---------- Programação de compra (03/12/2026) ---------- */
+.pcm-lista li{cursor:pointer}
+.pcm-topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.pcm-topo h1{margin:0}
+.pcm-resp{display:flex;gap:6px;align-items:center}
+.pcm-resp select{flex:1}
+.pcm-achados{list-style:none;margin:0;padding:0;border:1px solid var(--linha);border-radius:var(--raio);overflow:hidden;background:#fff}
+.pcm-achados:empty{display:none}
+.pcm-achados li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 12px;border-bottom:1px solid #EEF0EA;cursor:pointer;min-height:var(--toque)}
+.pcm-achados li:last-child{border-bottom:0}
+.pcm-achados li:hover{background:var(--verde-claro)}
+.pcm-achados li small{color:var(--cinza-claro);white-space:nowrap}
+.pcm-achados li.pcm-livre b{color:var(--marrom);font-weight:normal}
+.pcm-tab td{vertical-align:middle}
+.pcm-qtd{width:90px;text-align:center;font-weight:bold;font-size:16px}
+.pcm-un{margin:8px 0 0;font-size:18px;font-weight:bold}
+.pc-cartao h2 small{font-weight:normal;color:var(--cinza-claro)}

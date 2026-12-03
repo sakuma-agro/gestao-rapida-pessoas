@@ -3,7 +3,7 @@
 // Estratégia: rede primeiro, cache como reserva.
 // Com internet, o app sempre carrega a versão publicada — nunca fica preso
 // numa versão antiga. Sem internet, cai no que estiver guardado.
-const VERSAO = 'gr-v774';
+const VERSAO = 'gr-v775';
 const ARQUIVOS = [
   './', './index.html', './css/app.css',
   './js/app.js', './js/store.js', './js/ficha.js', './js/ficha-cadastral.js', './js/lista.js',
@@ -52,7 +52,7 @@ const ARQUIVOS = [
   './programacao/', './programacao/index.html', './programacao/css/app.css', './programacao/css/programacao.css',
   './programacao/js/config.js', './programacao/js/base.js', './programacao/js/comum.js', './programacao/js/acesso.js',
   './programacao/js/painel.js', './programacao/js/plantio.js', './programacao/js/atividades.js', './programacao/js/reuniao.js', './programacao/js/relatorio.js',
-  './programacao/js/cadastros.js', './programacao/js/ficha.js', './programacao/js/diario.js',
+  './programacao/js/cadastros.js', './programacao/js/ficha.js', './programacao/js/diario.js', './programacao/js/compra.js',
   './programacao/img/sakuma-logo.png', './programacao/img/lop-marca.png',
   './programacao/img/whatsapp.png',
   // Estoque (15/10/2026): conta-se no almoxarifado, muitas vezes sem sinal.

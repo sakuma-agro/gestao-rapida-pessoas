@@ -20,6 +20,11 @@ const MODULOS = [
     ['diarios', 'Histórico'],
     ['diario-config', 'Configurações'],
   ] },
+  /* Programação de compra (03/12/2026): cultura + produtos do Estoque + folha
+     para conferir os estoques à mão — js/compra.js. */
+  { id: 'compra', nome: 'Programação de compra', telas: [
+    ['compras', 'Programação de compra'],
+  ] },
   { id: 'relatorio', nome: 'Relatórios', telas: [
     ['relatorio', 'Relatório em PDF'],
   ] },
@@ -124,8 +129,8 @@ function marcarMenu(tela) {
 /* Ícone de cada tela na segunda faixa (15/10/2026, pedido dele: "que todas
    tenham um ícone"). */
 const ICONE_TELA_P = { painel: 'painel', plantio: 'plantio', lancar: 'lancar', atividades: 'lista', reuniao: 'reuniao',
-  diario: 'lancar', diarios: 'historico', 'diario-config': 'config', relatorio: 'relatorio', cadastros: 'cadastros' };
-const ICONE_MODULO = { programacao: 'painel', diario: 'diario', relatorio: 'relatorio', cadastros: 'cadastros', config: 'config' };
+  diario: 'lancar', diarios: 'historico', 'diario-config': 'config', relatorio: 'relatorio', cadastros: 'cadastros', compras: 'compra' };
+const ICONE_MODULO = { programacao: 'painel', diario: 'diario', compra: 'compra', relatorio: 'relatorio', cadastros: 'cadastros', config: 'config' };
 const ICONE_ATALHO = {
   lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   historico: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
@@ -137,7 +142,8 @@ const ICONE_ATALHO = {
   painel: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   reuniao: '<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 20c0-2 1.5-3.5 4-3.5"/>',
   relatorio: '<path d="M5 20V10M11 20V4M17 20v-7"/>',
-  atraso: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+  atraso: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  compra: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21.5 8H6.2"/>'
 };
 
 TELAS.marca = el => {
@@ -154,6 +160,7 @@ TELAS.marca = el => {
     { tela: 'plantio', icone: 'plantio', nome: 'Por plantio' },
     { tela: 'reuniao', icone: 'reuniao', nome: 'Reunião semanal', num: daSemana.length, dica: 'nesta semana' },
     { tela: 'relatorio', icone: 'relatorio', nome: 'Relatórios em PDF' },
+    { tela: 'compras', icone: 'compra', nome: 'Programação de compra' },
     { tela: 'atividades', icone: 'atraso', nome: 'Atrasadas', num: atrasadas.length, alerta: true, filtro: 'Atrasado' },
   ].filter(a => podeTela(a.tela));
   el.innerHTML = `

@@ -16,14 +16,17 @@ const TABELAS_BASE = [
   'culturas', 'locais', 'tipos_atividade', 'maquinas_genericas', 'implementos_genericos',
   'usuario_fazendas',
   // o que muda toda semana: vem sempre de novo quando há internet
-  'atividades', 'reunioes', 'diarios', 'parametros'
+  'atividades', 'reunioes', 'diarios', 'parametros',
+  // Programação de compra (03/12/2026): produtos = visão do cadastro do Estoque
+  'compras', 'compra_responsaveis', 'produtos'
 ];
 
 /* Colunas que o BANCO gera (identity ALWAYS). Nunca vão no envio: o Postgres
    recusa INSERT/UPSERT com valor nelas. Depois do OK o app lê o número de volta. */
 const GERADAS_NO_BANCO = {
   atividades: ['ano', 'mes', 'semana'],
-  diarios: ['codigo']      // RD-AAAA-0001, dado pelo banco
+  diarios: ['codigo'],     // RD-AAAA-0001, dado pelo banco
+  compras: ['codigo']      // PC-AAAA-0001, dado pelo banco
 };
 
 /* A tabela parametros tem "chave" como identificador, não "id". */
