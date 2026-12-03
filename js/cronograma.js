@@ -1995,6 +1995,7 @@ function abrirPacote() {
     <div class="grade">
       <label class="campo">Recolhido em<input type="date" id="pcRec" value="${hoje()}"></label>
       <label class="campo">Fazenda<select id="pcFaz"><option value="matriz" ${ehLais ? '' : 'selected'}>Matriz</option><option value="qc" ${ehLais ? 'selected' : ''}>Quebra Cocão</option></select></label>
+      <label class="campo" style="grid-column:1/-1">Nome / observação (opcional)<input type="text" id="pcNome" maxlength="60" placeholder="Ex.: Gilsônio, kit 2, só pivô…"></label>
       <label class="campo">Normais (N)<input type="number" id="pcN" min="0" step="1" inputmode="numeric" placeholder="0"></label>
       <label class="campo">Com insumos (I)<input type="number" id="pcI" min="0" step="1" inputmode="numeric" placeholder="0"></label>
     </div>
@@ -2036,7 +2037,7 @@ function abrirPacote() {
   atual(); lista(); $('pcN').focus();
   $('pcOk').onclick = async () => {
     if (limpo($('pcOque').value)) add();
-    const n = num('pcN'), i = num('pcI'), faz = $('pcFaz').value, rec = $('pcRec').value || hoje();
+    const n = num('pcN'), i = num('pcI'), faz = $('pcFaz').value, rec = $('pcRec').value || hoje(), nome = limpo($('pcNome').value);
     if (!n && !i) { $('pcErro').hidden = false; return; }
     const grupos = [];
     for (const a of anoms) {
@@ -2047,13 +2048,13 @@ function abrirPacote() {
     grupos.push({ g: 'Lincoln', i: [`Lançar os ${n + i} boletins (N ${n} · I ${i})`] });
     const qc = faz === 'qc';
     const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
-    const base = { id, titulo: `Pacote boletim ${brCurto(rec)} · ${qc ? 'Quebra Cocão' : 'Matriz'} (I${i}, N${n})`,
+    const base = { id, titulo: `Pacote boletim ${brCurto(rec)} · ${qc ? 'Quebra Cocão' : 'Matriz'}${nome ? ' · ' + nome : ''} (I${i}, N${n})`,
       descricao: `Recolhido em ${br(rec)} · ${n + i} boletins (N ${n} normais · I ${i} com insumos)${anoms.length ? ` · ${anoms.length} anomalia${anoms.length > 1 ? 's' : ''}` : ''}`,
       data: hoje(), area: 'esc', recorrencia: 'nenhuma', ate: null, ativo: true, dias_semana: null,
       responsavel_id: qc ? PAC_QC : PAC_LANCA, situacao: 'afazer', feita_em: null, foco_em: hoje(), prioridade: 'seguida',
       criado_por: acesso.nome || acesso.email || null, privada: false, dono_email: meuEmail() || null, ir: null,
       checklist: grupos, checks: [],
-      pacote: { faz, rec, n, i, etapa: qc ? 'conferir' : 'lancar', montou: qc ? PAC_QC : (eu()?.id || PAC_LANCA), conferido_em: qc ? null : hoje() } };
+      pacote: { faz, rec, n, i, nome: nome || null, etapa: qc ? 'conferir' : 'lancar', montou: qc ? PAC_QC : (eu()?.id || PAC_LANCA), conferido_em: qc ? null : hoje() } };
     d.close();
     const r = await gravar('cron_tarefas', 'id', base);
     recado(r);
@@ -2071,7 +2072,7 @@ function abrirPacote() {
 const RX_PAC = /pacotes?\s+(semanal\s+)?boletin|pacotes?\s+boletim|#\d+\s+boletim\s*\(/i;
 function infoPacote(it) {
   const t = it.tarefa, p = t?.pacote;
-  if (p) return { faz: p.faz, rec: p.rec || t.data, n: Number(p.n) || 0, i: Number(p.i) || 0, etapa: p.etapa, novo: true, conferido: p.conferido_em };
+  if (p) return { faz: p.faz, rec: p.rec || t.data, n: Number(p.n) || 0, i: Number(p.i) || 0, nome: p.nome || '', etapa: p.etapa, novo: true, conferido: p.conferido_em };
   const tit = t?.titulo || '';
   const dms = [...tit.matchAll(/(\d{2})\/(\d{2})\/(\d{4})/g)], dm = dms[dms.length - 1], ii = tit.match(/\bI\s*(\d+)/), nn = tit.match(/\bN\s*(\d+)/);
   return { faz: /\bQC\b|quebra/i.test(tit) ? 'qc' : 'matriz', rec: dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : t?.data, n: nn ? +nn[1] : 0, i: ii ? +ii[1] : 0, etapa: 'lancar', novo: false };
@@ -2106,7 +2107,7 @@ function painelPacotes() {
   const cartao = ([it, f], fim) => {
     const ab = fim ? [] : anomAbertas(it), nro = numDe(it);
     return `<div class="cr-pc-c" data-item="${esc(it.chave)}" role="button" tabindex="0">
-      <div class="cr-pc-t">${nro ? `<span class="cr-pac">#${nro}</span> ` : ''}${f.rec ? esc(brCurto(f.rec)) : '—'} · ${f.faz === 'qc' ? 'Quebra Cocão' : 'Matriz'}</div>
+      <div class="cr-pc-t">${nro ? `<span class="cr-pac">#${nro}</span> ` : ''}${f.rec ? esc(brCurto(f.rec)) : '—'} · ${f.faz === 'qc' ? 'Quebra Cocão' : 'Matriz'}${f.nome ? ` · <span class="cr-pc-nome">${esc(f.nome)}</span>` : ''}</div>
       <div class="cr-pc-m">${f.n + f.i ? `N ${f.n} · I ${f.i} · ${f.n + f.i} boletins` : 'quantidade não informada'}${fim ? ` · ✓ ${esc(brCurto(it.feitaEm || ''))}` : ` · ${dias(f.rec || hoje())}`}${!fim && it.checklist ? ' · ' + seloCk(it) : ''}</div>
       ${it.bloq?.motivo ? `<div class="cr-pc-a">🔒 ${esc(it.bloq.motivo)}${it.bloq.quem ? ` <small>(${esc((pessoa(it.bloq.quem)?.nome || it.bloq.quem).split(" ")[0])})</small>` : ''}</div>` : ''}
       ${ab.slice(0, 3).map(a => `<div class="cr-pc-a"><span class="cr-pac-q">${esc(a.quem || '—')}</span> ${esc(a.x)}</div>`).join('')}
@@ -3681,7 +3682,7 @@ function abrirTarefa(chave) {
 
         ${it.sit !== 'feito' ? `<div class="cr-tk-rot">Prioridade${rep ? ' (todas as vezes)' : ''}</div>
         <div class="cr-tk-seg prio" role="group" aria-label="Prioridade">${PRIO.map(p => `<button type="button" data-tkprio="${p.id}" class="${it.prio === p.id ? 'on' : ''}" style="--pc:${p.fundo || p.cor};--pt:${p.tx}" aria-pressed="${it.prio === p.id}">${p.curto}</button>`).join('')}</div>` : ''}
-        ${t?.pacote ? `<div class="cr-tk-pac">📦 ${t.pacote.faz === 'qc' ? 'Quebra Cocão' : 'Matriz'} · recolhido ${esc(brCurto(t.pacote.rec || it.data))} · <b>N ${t.pacote.n || 0} · I ${t.pacote.i || 0}</b> · ${(t.pacote.n || 0) + (t.pacote.i || 0)} boletins
+        ${t?.pacote ? `<div class="cr-tk-pac">📦 ${t.pacote.faz === 'qc' ? 'Quebra Cocão' : 'Matriz'}${t.pacote.nome ? ' · <b>' + esc(t.pacote.nome) + '</b>' : ''} · recolhido ${esc(brCurto(t.pacote.rec || it.data))} · <b>N ${t.pacote.n || 0} · I ${t.pacote.i || 0}</b> · ${(t.pacote.n || 0) + (t.pacote.i || 0)} boletins
           ${t.pacote.etapa === 'conferir' && it.sit !== 'feito' ? '<br><button type="button" class="btn principal mini" id="tkPacPronto">✓ Conferido → Lincoln lançar</button>' : t.pacote.conferido_em ? `<br><small>Conferido por ${esc((pessoa(t.pacote.montou)?.nome || '').split(' ')[0] || '—')} em ${esc(brCurto(t.pacote.conferido_em))}</small>` : ''}</div>` : ''}
         <div class="cr-tk-rot">Situação${rep ? ' (desta vez)' : ''}</div>
         <div class="cr-tk-seg" role="group" aria-label="Situação">${Object.entries(SIT).map(([k, n]) =>

@@ -790,3 +790,4 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-pc-c:hover{border-color:#84BD00}
 .cr-pc-t{font-weight:600;font-size:13px}.cr-pc-m{color:var(--suave)}.cr-pc-a{color:#A32D2D}
 .cr-pc-old{display:inline-block;margin-top:2px;padding:0 5px;border-radius:4px;background:#F1EFE8;color:#5F5E5A;font-size:11px}
+.cr-pc-nome{color:#744F28}
