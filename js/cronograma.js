@@ -1232,7 +1232,7 @@ const IR_CK = {
   fichas: { a: 'pessoas', t: 'fichas' }, folhaPonto: { a: 'pessoas', t: 'folhaPonto' },
   bdDia: { a: 'pessoas', t: 'bdDia' }, jorLancar: { a: 'pessoas', t: 'jorLancar' }, dmMes: { a: 'pessoas', t: 'dmMes' },
   ordens: { a: 'manutencoes', x: 'acao=ordens' }, checklist: { a: 'manutencoes', x: 'acao=checklist' },
-  horimetros: { a: 'manutencoes', x: 'acao=horimetros' }, patrimonio: { a: 'manutencoes', x: 'acao=patrimonio' },
+  horimetros: { a: 'manutencoes', x: 'acao=horimetros' }, atuHorimetros: { a: 'manutencoes', x: 'acao=atualizar_horimetros' }, patrimonio: { a: 'manutencoes', x: 'acao=patrimonio' },
   vistorias: { a: 'vistorias', m: 'vsAnom', t: 'vsAnAberto' },
   qcSaida: { a: 'estoque', t: 'qcSaida' }, qcEntrada: { a: 'estoque', t: 'qcEntrada' }, ctNova: { a: 'estoque', t: 'ctNova' },
   acPainel: { a: 'estoque', t: 'acPainel' }, acSaldo: { a: 'estoque', t: 'acSaldo' },
