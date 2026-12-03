@@ -263,24 +263,27 @@ async function montarFolhaCompra(c) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const L = doc.internal.pageSize.getWidth(), A = doc.internal.pageSize.getHeight();
-  const M = 10;
+  /* Preto e branco (03/12/2026, pedido dele: a impressora é P&B) e margens
+     mínimas: só a logo e o topo (título e faixa verde) ficam coloridos. */
+  const PB = { txt: '#000000', sec: '#4D4D4D', linha: '#000000', fina: '#7F7F7F', cab: '#D9D9D9', imp: '#EFEFEF' };
+  const M = 5;
   const sakuma = await imagemPdf('img/sakuma-logo.png');
   const lop = await imagemPdf('img/lop-marca.png');
   const emitido = new Date().toLocaleDateString('pt-BR');
   const cultura = q.nome('culturas', c.cultura_id) || '';
 
   /* ---- cabeçalho */
-  const hLogo = 16, wLogo = hLogo * sakuma.w / sakuma.h;
-  doc.addImage(sakuma.url, sakuma.tipo, M, 8, wLogo, hLogo);
+  const hLogo = 13, wLogo = hLogo * sakuma.w / sakuma.h;
+  doc.addImage(sakuma.url, sakuma.tipo, M, 4, wLogo, hLogo);
   const xT = M + wLogo + 7;
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(COR.marrom);
-  doc.text('Programação de Compra — Conferência de Estoque', xT, 15);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(COR.cinza);
-  doc.text(`Programação Campo · ${c.codigo || 'sem número'} · emitido em ${emitido}`, xT, 21);
-  doc.setDrawColor(COR.verde); doc.setLineWidth(1.1); doc.line(M, 27, L - M, 27);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(COR.marrom);
+  doc.text('Programação de Compra — Conferência de Estoque', xT, 10.5);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(COR.cinza);
+  doc.text(`Programação Campo · ${c.codigo || 'sem número'} · emitido em ${emitido}`, xT, 15.5);
+  doc.setDrawColor(COR.verde); doc.setLineWidth(1); doc.line(M, 19, L - M, 19);
 
   /* ---- ficha: cultura, quem pediu, responsável */
-  const yF = 31, hF = 13;
+  const yF = 21, hF = 12;
   const cel = [
     ['Cultura', cultura, true],
     ['Solicitado por', c.solicitante || ''],
@@ -289,40 +292,41 @@ async function montarFolhaCompra(c) {
     ['Data da conferência', null]
   ];
   const wC = (L - 2 * M) / cel.length;
-  doc.setDrawColor('#CFD3C6'); doc.setLineWidth(0.25);
+  doc.setDrawColor(PB.linha); doc.setLineWidth(0.3);
   doc.rect(M, yF, L - 2 * M, hF);
   cel.forEach(([rot, val, forte], i) => {
     const x = M + i * wC;
     if (i) doc.line(x, yF, x, yF + hF);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(COR.marrom);
-    doc.text(rot.toUpperCase(), x + 2.5, yF + 4.6);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(PB.sec);
+    doc.text(rot.toUpperCase(), x + 2.5, yF + 4.3);
     if (val === null) {
-      doc.setDrawColor(COR.cinza); doc.setLineDashPattern([0.4, 0.6], 0);
-      doc.line(x + 2.5, yF + hF - 2.5, x + wC - 2.5, yF + hF - 2.5);
-      doc.setLineDashPattern([], 0); doc.setDrawColor('#CFD3C6');
+      doc.setDrawColor(PB.fina); doc.setLineDashPattern([0.4, 0.6], 0);
+      doc.line(x + 2.5, yF + hF - 2.2, x + wC - 2.5, yF + hF - 2.2);
+      doc.setLineDashPattern([], 0); doc.setDrawColor(PB.linha);
     } else {
-      doc.setFont('helvetica', forte ? 'bold' : 'normal'); doc.setFontSize(forte ? 11.5 : 10); doc.setTextColor(COR.cinza);
-      doc.text(doc.splitTextToSize(String(val), wC - 5)[0] || '', x + 2.5, yF + 10);
+      doc.setFont('helvetica', forte ? 'bold' : 'normal'); doc.setFontSize(forte ? 12 : 10.5); doc.setTextColor(PB.txt);
+      doc.text(doc.splitTextToSize(String(val), wC - 5)[0] || '', x + 2.5, yF + 9.6);
     }
   });
 
-  let y = yF + hF + 3;
+  let y = yF + hF + 2;
   if (c.obs) {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(COR.cinza);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(PB.txt);
     const linhas = doc.splitTextToSize('Observação: ' + c.obs, L - 2 * M);
     doc.text(linhas, M, y + 3);
     y += linhas.length * 4 + 1.5;
   }
 
   /* ---- tabela */
-  const verde = { fillColor: COR.verde, textColor: '#FFFFFF', lineColor: '#6D9C00' };
-  const branco = { fillColor: '#FFFFFF', textColor: COR.cinza, lineColor: COR.cinza };
-  const marrom = { fillColor: COR.marrom, textColor: '#FFFFFF', lineColor: COR.marrom };
+  // cabeçalho em cinza-claro; colunas à mão em branco
+  const verde = { fillColor: PB.cab, textColor: PB.txt, lineColor: PB.linha };
+  const branco = { fillColor: '#FFFFFF', textColor: PB.txt, lineColor: PB.linha };
+  const marrom = { fillColor: PB.cab, textColor: PB.txt, lineColor: PB.linha };
   const corDaColuna = i => (i <= 3 ? verde : i <= 8 ? branco : marrom);
   const sub = ['Nº', 'Produto', 'Un.', 'Qtd.\nnecessária', ...ESTOQUES_COMPRA, 'Total', 'Qtd. a comprar\n(à mão)'];
   doc.autoTable({
     startY: y,
-    margin: { left: M, right: M, top: 14, bottom: 16 },
+    margin: { left: M, right: M, top: 6, bottom: 11 },
     theme: 'grid',
     showHead: 'everyPage',
     head: [
@@ -332,52 +336,52 @@ async function montarFolhaCompra(c) {
       sub.map((t, i) => ({ content: t, styles: Object.assign({ halign: i === 1 ? 'left' : 'center' }, corDaColuna(i)) }))
     ],
     body: (c.itens || []).map((it, i) => [String(i + 1), it.nome, it.unidade || '', fmtNum(it.qtd), '', '', '', '', '', '']),
-    styles: { font: 'helvetica', fontSize: 9.5, textColor: COR.cinza, lineColor: '#8A8C82', lineWidth: 0.25,
-      cellPadding: { top: 1.5, bottom: 1.5, left: 2, right: 2 }, minCellHeight: 9, valign: 'middle' },
-    headStyles: { fontStyle: 'bold', fontSize: 8, halign: 'center', valign: 'middle', lineWidth: 0.3 },
+    styles: { font: 'helvetica', fontSize: 10.5, textColor: PB.txt, lineColor: PB.linha, lineWidth: 0.25,
+      cellPadding: { top: 1.5, bottom: 1.5, left: 2, right: 2 }, minCellHeight: 9.5, valign: 'middle' },
+    headStyles: { fontStyle: 'bold', fontSize: 8.5, halign: 'center', valign: 'middle', lineWidth: 0.3 },
     columnStyles: {
       0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 'auto' }, 2: { cellWidth: 14, halign: 'center' },
-      3: { cellWidth: 26, halign: 'center', fontStyle: 'bold', fontSize: 11 },
-      4: { cellWidth: 26 }, 5: { cellWidth: 26 }, 6: { cellWidth: 26 }, 7: { cellWidth: 26 },
-      8: { cellWidth: 24 }, 9: { cellWidth: 32 }
+      3: { cellWidth: 27, halign: 'center', fontStyle: 'bold', fontSize: 12 },
+      4: { cellWidth: 28 }, 5: { cellWidth: 28 }, 6: { cellWidth: 28 }, 7: { cellWidth: 28 },
+      8: { cellWidth: 26 }, 9: { cellWidth: 34 }
     },
     didParseCell: d => {
-      if (d.section === 'body' && d.column.index <= 3) d.cell.styles.fillColor = COR.verdeClaro;
+      if (d.section === 'body' && d.column.index <= 3) d.cell.styles.fillColor = PB.imp;
       if (d.section === 'body' && d.column.index > 3) d.cell.styles.fillColor = '#FFFFFF';
     },
     didDrawCell: d => {
       // traço mais grosso separando o Total e a Compra
       if (d.section === 'body' && (d.column.index === 8 || d.column.index === 9)) {
-        doc.setDrawColor(d.column.index === 8 ? COR.cinza : COR.marrom); doc.setLineWidth(0.7);
+        doc.setDrawColor(PB.linha); doc.setLineWidth(0.8);
         doc.line(d.cell.x, d.cell.y, d.cell.x, d.cell.y + d.cell.height);
       }
     }
   });
 
   /* ---- observações à mão e legenda */
-  y = doc.lastAutoTable.finalY + 5;
-  if (y + 24 > A - 16) { doc.addPage(); y = 14; }
-  const wB = (L - 2 * M - 6) / 2, hB = 15;
-  doc.setDrawColor('#CFD3C6'); doc.setLineWidth(0.25);
-  [['Observação da conferência', M], ['Observação da compra', M + wB + 6]].forEach(([t, x]) => {
+  y = doc.lastAutoTable.finalY + 3;
+  if (y + 22 > A - 10) { doc.addPage(); y = 6; }
+  const wB = (L - 2 * M - 4) / 2, hB = 15;
+  doc.setDrawColor(PB.linha); doc.setLineWidth(0.3);
+  [['Observação da conferência', M], ['Observação da compra', M + wB + 4]].forEach(([t, x]) => {
     doc.rect(x, y, wB, hB);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(COR.marrom);
-    doc.text(t.toUpperCase(), x + 2.5, y + 4.6);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(PB.sec);
+    doc.text(t.toUpperCase(), x + 2.5, y + 4.3);
   });
-  y += hB + 5;
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8); doc.setTextColor(COR.cinza);
-  doc.text('Fundo verde-claro = impresso pelo app.   Fundo branco = preencher à mão.   Total = soma dos 4 estoques.   Compra = quantidade que vai comprar.', M, y);
+  y += hB + 4;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8); doc.setTextColor(PB.sec);
+  doc.text('Fundo cinza = impresso pelo app.   Fundo branco = preencher à mão.   Total = soma dos 4 estoques.   Compra = quantidade que vai comprar.', M, y);
 
   /* ---- pé: folha e marca da LOP */
   const total = doc.getNumberOfPages();
-  const hLop = 7, wLop = hLop * lop.w / lop.h;
+  const hLop = 6, wLop = hLop * lop.w / lop.h;
   for (let p = 1; p <= total; p++) {
     doc.setPage(p);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(COR.cinzaClaro);
-    doc.text([c.codigo, cultura, `Folha ${p} de ${total}`].filter(Boolean).join(' · '), M, A - 5);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(PB.sec);
+    doc.text([c.codigo, cultura, `Folha ${p} de ${total}`].filter(Boolean).join(' · '), M, A - 3.5);
     doc.setFontSize(7);
     const wFrase = doc.getTextWidth(FRASE_LOP);
-    const xFrase = L - M - wFrase, xLop = xFrase - 1.6 - wLop, yImg = A - 9.6;
+    const xFrase = L - M - wFrase, xLop = xFrase - 1.6 - wLop, yImg = A - 7.4;
     doc.addImage(lop.url, lop.tipo, xLop, yImg, wLop, hLop);
     doc.text(FRASE_LOP, xFrase, yImg + hLop * 0.725 + 0.85);
   }
