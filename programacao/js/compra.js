@@ -85,8 +85,12 @@ TELAS.compras = el => {
 /* ---------------------------------------------------------------- uma programação */
 
 function telaCompra(el, id) {
-  const c = q.por_id('compras', id);
-  const itens = c.itens || (c.itens = []);
+  /* Sempre o registro ATUAL: quando a gravação sobe, o servidor devolve o
+     registro (com o número PC-…) e a lista de itens vira outra; guardar a
+     lista antiga aqui fazia o produto novo sumir (bug de 03/12/2026). */
+  const c0 = q.por_id('compras', id);
+  const atual = () => { const r = q.por_id('compras', id) || c0; if (!Array.isArray(r.itens)) r.itens = []; return r; };
+  const c = atual(), itens = c.itens;
   const travada = c.status === 'conferida';
   const culturas = q.ordenado('culturas');
   const resp = q.ordenado('compra_responsaveis');
@@ -143,6 +147,7 @@ function telaCompra(el, id) {
   el.querySelectorAll('#f-data, #f-cultura_id, #f-responsavel_id, #f-obs').forEach(campo => campo.onchange = async () => {
     const v = campo.value.trim() || null;
     if (campo.name === 'data' && !v) return;
+    const c = atual();
     c[campo.name] = v;
     await salvarCompra(c);
   });
@@ -159,6 +164,7 @@ function telaCompra(el, id) {
         if (!nome) return aviso('Escreva o nome.', true);
         const ja = q.ativos('compra_responsaveis').find(r => semAcento(r.nome) === semAcento(nome));
         const r = ja || await gravar('compra_responsaveis', { id: crypto.randomUUID(), nome, ativo: true });
+        const c = atual();
         c.responsavel_id = r.id;
         await salvarCompra(c);
         fecharModal(); repinta();
@@ -203,6 +209,7 @@ function telaCompra(el, id) {
         const qtd = numBR(campo.value);
         if (!qtd || qtd <= 0) return aviso('Digite a quantidade.', true);
         if (!prod.item_id) prod.unidade = (corpo.querySelector('#f-un_nova').value || '').trim();
+        const c = atual(), itens = c.itens;
         const igual = itens.find(x => (prod.item_id ? x.item_id === prod.item_id : !x.item_id && semAcento(x.nome) === semAcento(prod.nome)));
         if (igual) { igual.qtd = (Number(igual.qtd) || 0) + qtd; aviso('Já estava na lista: a quantidade foi somada.'); }
         else itens.push({ item_id: prod.item_id, nome: prod.nome, unidade: prod.unidade, qtd });
@@ -219,27 +226,31 @@ function telaCompra(el, id) {
 
   el.querySelectorAll('.pcm-qtd').forEach(inp => inp.onchange = async () => {
     const v = numBR(inp.value);
+    const c = atual(), itens = c.itens;
     if (!v || v <= 0) { inp.value = fmtNum(itens[inp.dataset.i].qtd); return aviso('Quantidade inválida.', true); }
     itens[inp.dataset.i].qtd = v;
     await salvarCompra(c);
   });
   el.querySelectorAll('.pcm-tirar').forEach(b => b.onclick = async () => {
-    itens.splice(Number(b.dataset.i), 1);
+    const c = atual();
+    c.itens.splice(Number(b.dataset.i), 1);
     await salvarCompra(c); repinta();
   });
 
   el.querySelector('#pcm-pdf').onclick = async () => {
+    const c = atual(), itens = c.itens;
     if (!c.cultura_id) return aviso('Escolha a cultura antes de imprimir.', true);
     if (!itens.length) return aviso('Adicione pelo menos um produto.', true);
     await entregarFolhaCompra(c, async () => {
-      if (c.status === 'aberta') { c.status = 'impressa'; await salvarCompra(c); }
+      const r = atual(); if (r.status === 'aberta') { r.status = 'impressa'; await salvarCompra(r); }
     });
   };
   const bConf = el.querySelector('#pcm-conferida');
-  if (bConf) bConf.onclick = async () => { c.status = 'conferida'; await salvarCompra(c); aviso('Marcada como conferida.'); repinta(); };
+  if (bConf) bConf.onclick = async () => { const c = atual(); c.status = 'conferida'; await salvarCompra(c); aviso('Marcada como conferida.'); repinta(); };
   const bReab = el.querySelector('#pcm-reabrir');
-  if (bReab) bReab.onclick = async () => { c.status = 'impressa'; await salvarCompra(c); repinta(); };
+  if (bReab) bReab.onclick = async () => { const c = atual(); c.status = 'impressa'; await salvarCompra(c); repinta(); };
   el.querySelector('#pcm-excluir').onclick = async () => {
+    const c = atual();
     if (!confirm(`Excluir a programação ${nomeCompra(c)}?`)) return;
     c.ativo = false; await salvarCompra(c);
     estadoCompra.id = null; aviso('Programação excluída.'); TELAS.compras(el);
