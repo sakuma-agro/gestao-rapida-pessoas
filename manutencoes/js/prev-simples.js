@@ -346,8 +346,11 @@ function psPadrao(planos) {
   const [h, d] = k.split('|');
   const mats = new Map(); planos.forEach(p => { const m = (p.materiais || '').trim(); if (m) mats.set(m, (mats.get(m) || 0) + 1); });
   const [m] = [...mats.entries()].sort((a, b) => b[1] - a[1])[0] || [''];
-  return { periodicidade_horas: h === '' ? null : Number(h), periodicidade_dias: d === '' ? null : Number(d), materiais: m || '', chave: k };
+  const mg = new Map(); planos.forEach(p => { const v = p.margem_horas == null ? null : Number(p.margem_horas); mg.set(v, (mg.get(v) || 0) + 1); });
+  const [mgem] = [...mg.entries()].sort((a, b) => b[1] - a[1])[0] || [null];
+  return { periodicidade_horas: h === '' ? null : Number(h), periodicidade_dias: d === '' ? null : Number(d), materiais: m || '', margem_horas: mgem, chave: k };
 }
+const psAvisa = p => p.margem_horas != null ? `<small class="ps-avisa">avisa faltando ${nHoras(p.margem_horas).replace(',0', '')} h</small>` : '';
 const psTxtCfg = (p, e) => {
   const u = e ? unidadeDe(e) : 'h', partes = [];
   if (p.periodicidade_horas != null) partes.push(nHoras(p.periodicidade_horas).replace(',0', '') + ' ' + u);
@@ -363,15 +366,15 @@ function psConfig(lista) {
   const planoDe = (eid, tid) => lista.find(x => x.c.equipamento.id === eid && x.p.tipo_manutencao_id === tid);
   const padroes = Object.fromEntries(trocas.map(t => [t, psPadrao(lista.filter(x => x.p.tipo_manutencao_id === t).map(x => x.p))]));
   const nomeTipo = (q.por_id('tipos_equipamento', PS.tipo) || {}).nome || '';
-  return `<div class="ps-barra"><span class="ps-cont"><b>${esc(nomeTipo)}</b> · ${maqs.length} máquinas · linha verde = padrão; <span class="ps-dif">laranja</span> = máquina diferente do padrão. Toque numa célula para mudar só aquela máquina.</span>
+  return `<div class="ps-barra"><span class="ps-cont"><b>${esc(nomeTipo)}</b> · ${maqs.length} máquinas · linha verde = padrão; <span class="ps-dif">laranja</span> = máquina diferente do padrão. Toque numa célula para mudar só aquela máquina. Sem "avisa faltando" = avisa com ${margemPadrao()} h.</span>
       ${ehAdmin() ? '<button type="button" class="btn neutro" id="ps-nova-troca">+ Troca para os ' + esc(nomeTipo.toLowerCase()) + 's</button>' : ''}</div>
     <div class="ps-tab-wrap"><table class="ps-tab ps-cfg"><thead><tr><th>Máquina</th>${trocas.map(t => `<th>${esc(psNomeTroca(t))}</th>`).join('')}</tr></thead><tbody>
-      <tr class="ps-pad"><td>PADRÃO</td>${trocas.map(t => `<td><button type="button" data-pspad="${esc(t)}"${ehAdmin() ? '' : ' disabled'}>${esc(psTxtCfg(padroes[t]))}${padroes[t].materiais ? `<small>${esc(padroes[t].materiais)}</small>` : ''}</button></td>`).join('')}</tr>
+      <tr class="ps-pad"><td>PADRÃO</td>${trocas.map(t => `<td><button type="button" data-pspad="${esc(t)}"${ehAdmin() ? '' : ' disabled'}>${esc(psTxtCfg(padroes[t]))}${padroes[t].materiais ? `<small>${esc(padroes[t].materiais)}</small>` : ''}${psAvisa(padroes[t])}</button></td>`).join('')}</tr>
       ${maqs.map(e => `<tr><td><b>${esc(e.codigo)}</b> ${esc(e.descricao)}<small>${leituraDe(e) != null ? nHoras(leituraDe(e)).replace(',0', '') + ' ' + unidadeDe(e) : ''}</small></td>${trocas.map(t => {
         const x = planoDe(e.id, t);
         if (!x) return `<td><button type="button" class="ps-vaz" data-pscel="${esc(e.id)}|${esc(t)}"${ehAdmin() ? '' : ' disabled'}>—</button></td>`;
         const dif = psChave(x.p) !== padroes[t].chave;
-        return `<td><button type="button" class="${dif ? 'ps-dif' : ''}" data-pscel="${esc(e.id)}|${esc(t)}"${ehAdmin() ? '' : ' disabled'}>${esc(psTxtCfg(x.p, e))}${x.p.materiais ? `<small>${esc(x.p.materiais)}</small>` : ''}<small class="ps-u">${esc(psUltima(x.p, e))}</small></button></td>`;
+        return `<td><button type="button" class="${dif ? 'ps-dif' : ''}" data-pscel="${esc(e.id)}|${esc(t)}"${ehAdmin() ? '' : ' disabled'}>${esc(psTxtCfg(x.p, e))}${x.p.materiais ? `<small>${esc(x.p.materiais)}</small>` : ''}${psAvisa(x.p)}<small class="ps-u">${esc(psUltima(x.p, e))}</small></button></td>`;
       }).join('')}</tr>`).join('')}
     </tbody></table></div>`;
 }
@@ -381,6 +384,7 @@ function psCamposCfg(p, comUltima, e) {
       ${campoTexto('A cada (' + u + ')', 'horas', p.periodicidade_horas ?? '', 'number', 'Deixe vazio se for só por dias')}
       ${campoTexto('Ou a cada (dias)', 'dias', p.periodicidade_dias ?? '', 'number', '365 = 1 ano')}
     </div>
+    ${!e || e.unidade_controle !== 'CALENDARIO' ? campoTexto('Avisar faltando (' + u + ')', 'margem', p.margem_horas ?? '', 'number', 'Fica laranja quando faltar isso. Vazio = ' + margemPadrao() + ' ' + u + ' (padrão geral).') : ''}
     ${campoTexto('Material (qual óleo / filtro / quantidade)', 'materiais', p.materiais || '', 'text', 'Ex.: Óleo 15W40 · 12 L · filtro PSL-456')}
     ${comUltima ? `<div class="colunas">${campoTexto('Última troca — data', 'udata', p.ultima_troca_data || '', 'date')}${e && e.unidade_controle !== 'CALENDARIO' ? campoTexto('Última troca — ' + (u === 'km' ? 'km' : 'horímetro'), 'uleit', p.ultima_troca_leitura ?? '', 'number') : ''}</div>` : ''}`;
 }
@@ -399,7 +403,7 @@ function psEditar(eId, tId, depois) {
       const d = lerForm(corpo), h = num(d.horas), dd = num(d.dias);
       if (h == null && dd == null) { const er = corpo.querySelector('#ps-erro'); er.textContent = 'Informe as horas ou os dias.'; er.classList.remove('oculto'); return; }
       const novo = Object.assign(p || { id: crypto.randomUUID(), equipamento_id: eId, tipo_manutencao_id: tId, ativo: true, criado_em: new Date().toISOString() },
-        { periodicidade_horas: h, periodicidade_dias: dd == null ? null : Math.round(dd), materiais: String(d.materiais || '').trim() || null,
+        { periodicidade_horas: h, periodicidade_dias: dd == null ? null : Math.round(dd), materiais: String(d.materiais || '').trim() || null, margem_horas: num(d.margem),
           ultima_troca_data: d.udata || null, ultima_troca_leitura: num(d.uleit) ?? (d.uleit === undefined && p ? p.ultima_troca_leitura : null) });
       await gravar('planos_manutencao', novo);
       fecharModal(); aviso('Configuração salva.'); depois();
@@ -421,7 +425,7 @@ function psEditarPadrao(tId, lista, depois) {
       if (h == null && dd == null) return aviso('Informe as horas ou os dias.', true);
       if (!confirm(`Mudar ${psNomeTroca(tId)} em ${alvo.length} máquinas?`)) return;
       const mat = String(d.materiais || '').trim();
-      for (const p of alvo) await gravar('planos_manutencao', Object.assign(p, { periodicidade_horas: h, periodicidade_dias: dd == null ? null : Math.round(dd) }, mat ? { materiais: mat } : {}));
+      for (const p of alvo) await gravar('planos_manutencao', Object.assign(p, { periodicidade_horas: h, periodicidade_dias: dd == null ? null : Math.round(dd), margem_horas: num(d.margem) }, mat ? { materiais: mat } : {}));
       fecharModal(); aviso(alvo.length + ' máquinas atualizadas.'); depois();
     };
     corpo.querySelector('#ps-todas').onclick = () => aplicar(planos);
@@ -443,7 +447,7 @@ function psNovaTroca(lista, depois) {
       for (const e of maqs) {
         if (q.ativos('planos_manutencao').some(p => p.equipamento_id === e.id && p.tipo_manutencao_id === d.tipo)) continue;
         await gravar('planos_manutencao', { id: crypto.randomUUID(), equipamento_id: e.id, tipo_manutencao_id: d.tipo, periodicidade_horas: h,
-          periodicidade_dias: dd == null ? null : Math.round(dd), materiais: String(d.materiais || '').trim() || null, ativo: true, criado_em: new Date().toISOString() });
+          periodicidade_dias: dd == null ? null : Math.round(dd), materiais: String(d.materiais || '').trim() || null, margem_horas: num(d.margem), ativo: true, criado_em: new Date().toISOString() });
         n++;
       }
       fecharModal(); aviso(n + ' máquinas receberam a troca.'); depois();
