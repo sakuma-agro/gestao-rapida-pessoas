@@ -1974,7 +1974,7 @@ const ordemHoje = pos => (a, b) => ((a.prio === 'agora' ? 0 : 1) - (b.prio === '
    cartão passa para o Lincoln, que lança e conclui (indicador dele).
    Substitui o cartão do Trello "#nº PACOTE BOLETIM (data) (I, N)". */
 const PAC_LANCA = 'reu-lincoln', PAC_QC = 'reu-lais';
-const PAC_QUEM = ['Sebastião', 'Matheus', 'Lincoln', 'Laís', 'Outro'];
+const PAC_QUEM = ['Sebastião', 'Matheus', 'Daniel', 'Lincoln', 'Laís', 'Outro'];
 const pacotes = () => dados.tarefas.filter(t => t.ativo !== false && t.pacote && t.situacao !== 'feito');
 async function pacotePronto(it) {
   const t = it.tarefa; if (!t?.pacote) return;
@@ -1988,7 +1988,6 @@ function abrirPacote() {
   const ehLais = eu()?.id === PAC_QC;
   const ab = pacotes(), conf = ab.filter(t => t.pacote.etapa === 'conferir'), lan = ab.filter(t => t.pacote.etapa !== 'conferir');
   const somaB = l => l.reduce((n, t) => n + (Number(t.pacote.n) || 0) + (Number(t.pacote.i) || 0), 0);
-  const anoms = [];
   d.innerHTML = `<form method="dialog" id="crPacForm" class="cr-pac-form">
     <h3>📦 Novo pacote de boletins</h3>
     <p class="cr-dlg-orig">Em aberto: <b>${lan.length}</b> para o Lincoln lançar (${somaB(lan)} boletins)${conf.length ? ` · <b>${conf.length}</b> esperando conferência da Laís` : ''}</p>
@@ -2001,14 +2000,7 @@ function abrirPacote() {
     </div>
     <p class="cr-sub" id="pcTot">Total: 0 boletins</p>
     <p class="cr-sub" id="pcFluxo"></p>
-    <div class="cr-tk-rot">Anomalias do pacote</div>
-    <div id="pcLista" class="cr-pac-lista"></div>
-    <div class="cr-pac-add">
-      <select id="pcQuem" aria-label="Quem verifica">${PAC_QUEM.map(q => `<option>${q}</option>`).join('')}</select>
-      <input id="pcOp" maxlength="60" placeholder="Operador (quem teve)" aria-label="Operador">
-      <input id="pcOque" maxlength="160" placeholder="O que foi (ex.: marcou 0,5 tanque)" aria-label="O que foi">
-      <button type="button" class="btn" id="pcAdd">+ Anomalia</button>
-    </div>
+    <p class="cr-sub">As anomalias são lançadas depois, dentro do pacote (botão "+ Anomalia").</p>
     <p class="cr-erro" id="pcErro" hidden>Coloque a quantidade de boletins (normais ou com insumos).</p>
     <div class="barra entre"><span class="dc-sem">O número do pacote (#) aparece no cartão — escreva no pacote de papel.</span><span class="barra">
       <button class="btn" value="cancelar" formnovalidate>Cancelar</button>
@@ -2022,34 +2014,16 @@ function abrirPacote() {
       ? 'Quebra Cocão: fica com a Laís para conferir; ao tocar em "Conferido" passa para o Lincoln lançar.'
       : 'Matriz: vai direto para o Hoje do Lincoln lançar.';
   };
-  const lista = () => {
-    $('pcLista').innerHTML = anoms.length ? anoms.map((a, k) => `<div class="cr-pac-an"><span class="cr-pac-q">${esc(a.quem)}</span> ${esc(a.op ? a.op + ' · ' : '')}${esc(a.oque)} <button type="button" class="cr-tk-link" data-pcdel="${k}" aria-label="Tirar">×</button></div>`).join('')
-      : '<p class="cr-vazio">Sem anomalias. Se tiver, escolha quem verifica, o operador e o que foi.</p>';
-    $('pcLista').querySelectorAll('[data-pcdel]').forEach(b => b.onclick = () => { anoms.splice(+b.dataset.pcdel, 1); lista(); });
-  };
-  const add = () => {
-    const oque = limpo($('pcOque').value); if (!oque) { $('pcOque').focus(); return; }
-    anoms.push({ quem: $('pcQuem').value, op: limpo($('pcOp').value), oque }); $('pcOp').value = ''; $('pcOque').value = ''; lista(); $('pcOp').focus();
-  };
   ['pcN', 'pcI', 'pcFaz'].forEach(id => $(id).oninput = $(id).onchange = () => { $('pcErro').hidden = true; atual(); });
-  $('pcAdd').onclick = add;
-  $('pcOque').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
-  atual(); lista(); $('pcN').focus();
+  atual(); $('pcN').focus();
   $('pcOk').onclick = async () => {
-    if (limpo($('pcOque').value)) add();
     const n = num('pcN'), i = num('pcI'), faz = $('pcFaz').value, rec = $('pcRec').value || hoje(), nome = limpo($('pcNome').value);
     if (!n && !i) { $('pcErro').hidden = false; return; }
-    const grupos = [];
-    for (const a of anoms) {
-      const g = 'Verificar ' + a.quem; let gr = grupos.find(x => x.g === g);
-      if (!gr) grupos.push(gr = { g, i: [] });
-      gr.i.push(`${a.op ? a.op + ' · ' : ''}${a.oque}`);
-    }
-    grupos.push({ g: 'Lincoln', i: [`Lançar os ${n + i} boletins (N ${n} · I ${i})`] });
+    const grupos = [{ g: 'Lincoln', i: [`Lançar os ${n + i} boletins (N ${n} · I ${i})`] }];
     const qc = faz === 'qc';
     const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
     const base = { id, titulo: `Pacote boletim ${brCurto(rec)} · ${qc ? 'Quebra Cocão' : 'Matriz'}${nome ? ' · ' + nome : ''} (I${i}, N${n})`,
-      descricao: `Recolhido em ${br(rec)} · ${n + i} boletins (N ${n} normais · I ${i} com insumos)${anoms.length ? ` · ${anoms.length} anomalia${anoms.length > 1 ? 's' : ''}` : ''}`,
+      descricao: `Recolhido em ${br(rec)} · ${n + i} boletins (N ${n} normais · I ${i} com insumos)`,
       data: hoje(), area: 'esc', recorrencia: 'nenhuma', ate: null, ativo: true, dias_semana: null,
       responsavel_id: qc ? PAC_QC : PAC_LANCA, situacao: 'afazer', feita_em: null, foco_em: hoje(), prioridade: 'seguida',
       criado_por: acesso.nome || acesso.email || null, privada: false, dono_email: meuEmail() || null, ir: null,
@@ -3683,6 +3657,11 @@ function abrirTarefa(chave) {
         ${it.sit !== 'feito' ? `<div class="cr-tk-rot">Prioridade${rep ? ' (todas as vezes)' : ''}</div>
         <div class="cr-tk-seg prio" role="group" aria-label="Prioridade">${PRIO.map(p => `<button type="button" data-tkprio="${p.id}" class="${it.prio === p.id ? 'on' : ''}" style="--pc:${p.fundo || p.cor};--pt:${p.tx}" aria-pressed="${it.prio === p.id}">${p.curto}</button>`).join('')}</div>` : ''}
         ${t?.pacote ? `<div class="cr-tk-pac">📦 ${t.pacote.faz === 'qc' ? 'Quebra Cocão' : 'Matriz'}${t.pacote.nome ? ' · <b>' + esc(t.pacote.nome) + '</b>' : ''} · recolhido ${esc(brCurto(t.pacote.rec || it.data))} · <b>N ${t.pacote.n || 0} · I ${t.pacote.i || 0}</b> · ${(t.pacote.n || 0) + (t.pacote.i || 0)} boletins
+          ${it.sit !== 'feito' ? `<div class="cr-tk-rot" style="margin-top:8px">Anomalias encontradas ao lançar</div><div class="cr-pac-add" id="tkPacAn">
+            <select id="tkAnQuem" aria-label="Quem verifica">${PAC_QUEM.map(q => `<option>${q}</option>`).join('')}</select>
+            <input type="text" id="tkAnOp" maxlength="60" placeholder="Operador (quem teve)" aria-label="Operador">
+            <input type="text" id="tkAnOque" maxlength="160" placeholder="O que foi (ex.: marcou 0,5 tanque)" aria-label="O que foi">
+            <button type="button" class="btn" id="tkAnAdd">+ Anomalia</button></div>` : ''}
           ${t.pacote.etapa === 'conferir' && it.sit !== 'feito' ? '<br><button type="button" class="btn principal mini" id="tkPacPronto">✓ Conferido → Lincoln lançar</button>' : t.pacote.conferido_em ? `<br><small>Conferido por ${esc((pessoa(t.pacote.montou)?.nome || '').split(' ')[0] || '—')} em ${esc(brCurto(t.pacote.conferido_em))}</small>` : ''}</div>` : ''}
         <div class="cr-tk-rot">Situação${rep ? ' (desta vez)' : ''}</div>
         <div class="cr-tk-seg" role="group" aria-label="Situação">${Object.entries(SIT).map(([k, n]) =>
@@ -3838,6 +3817,20 @@ function abrirTarefa(chave) {
   });
   // situação
   if ($('tkPacPronto')) $('tkPacPronto').onclick = () => { d.close(); pacotePronto(it); };
+  if ($('tkAnAdd')) {
+    const addAn = async () => {
+      const oque = limpo($('tkAnOque').value); if (!oque) { $('tkAnOque').focus(); return; }
+      const g = 'Verificar ' + $('tkAnQuem').value, op = limpo($('tkAnOp').value), txt = `${op ? op + ' · ' : ''}${oque}`;
+      const ck = (t.checklist || []).map(x => ({ ...x, i: [...(x.i || [])] }));
+      let gr = ck.find(x => x.g === g);
+      if (!gr) { gr = { g, i: [] }; const iL = ck.findIndex(x => x.g === 'Lincoln'); ck.splice(iL < 0 ? ck.length : iL, 0, gr); }
+      gr.i.push(txt);
+      const r = await gravar('cron_tarefas', 'id', { ...t, checklist: ck, situacao: t.situacao === 'feito' ? 'afazer' : t.situacao });
+      recado(r); reabrir();
+    };
+    $('tkAnAdd').onclick = addAn;
+    $('tkAnOque').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addAn(); } };
+  }
   d.querySelectorAll('[data-tksit]').forEach(b => b.onclick = async () => {
     const s = b.dataset.tksit;
     if (s === it.sit) return;
