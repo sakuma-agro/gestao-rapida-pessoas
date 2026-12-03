@@ -161,6 +161,7 @@ const ORIGENS = {
   'dp-feriado': { nome: 'DP › Feriados', area: 'dp' },
   'dp-emp':     { nome: 'DP › Empréstimo (liberação acima do teto)', area: 'dp', ir: { a: 'pessoas', t: 'empRecibos' } },
   'maq-os':     { nome: 'Máquinas › Ordens de serviço', area: 'maq', ir: { a: 'manutencoes', x: 'acao=ordens' } },
+  'maq-prev':   { nome: 'Máquinas › Preventivas', area: 'maq', ir: { a: 'manutencoes', x: 'acao=painel' } },
   'maq-ck':     { nome: 'Máquinas › Check list', area: 'maq', ir: { a: 'manutencoes', x: 'acao=checklist' } },
   'maq-gar':    { nome: 'Máquinas › Garantia', area: 'maq', ir: { a: 'manutencoes', x: 'acao=maquinas' } },
   'vist-ext':   { nome: 'Vistorias › Extintores', area: 'vist', ir: { a: 'vistorias', m: 'vsEquip', t: 'vsEx' } },
@@ -437,6 +438,36 @@ const FONTES = [
       .map(o => ({ chave: `maq-os:${o.id}:${o.prazo}`, origem: 'maq-os', data: o.prazo, semResp: o.tipo !== 'PREVENTIVA',
         titulo: `OS ${o.numero || ''}${o.tipo === 'PREVENTIVA' ? ' preventiva' : o.tipo === 'CORRETIVA' ? ' corretiva' : ''} — ${nomeEq(o.equipamento_id) || 'equipamento'}`, unid: unidEq(o.equipamento_id),
         texto: [o.status === 'EM_EXECUCAO' ? 'Em execução' : 'Aberta', o.descricao].filter(Boolean).join(' · ') }));
+  }],
+  /* Preventivas sem OS (02/12/2026): uma tarefa por máquina com troca vencida
+     (ou vencendo pela data nos próximos 7 dias). Some sozinha quando a troca
+     é registrada em Manutenções › Preventivas. */
+  ['maq-prev', async () => {
+    const sc = cli().schema('manutencao');
+    const [pl, eq, tm] = await Promise.all([
+      pegar(sc.from('planos_manutencao').select('equipamento_id,tipo_manutencao_id,periodicidade_horas,periodicidade_dias,ultima_troca_data,ultima_troca_leitura,ativo')),
+      pegar(sc.from('equipamentos').select('id,codigo,descricao,apelido,ativo,status,local_id,leitura_atual')),
+      pegar(sc.from('tipos_manutencao').select('id,nome,acompanha')),
+    ]);
+    const unidEq = await unidadeEquip(eq);
+    const h = hoje(), lim = addDias(h, 7), porMaq = new Map();
+    for (const p of pl) {
+      if (p.ativo === false) continue;
+      const t = tm.find(x => x.id === p.tipo_manutencao_id); if (!t || t.acompanha) continue;
+      const e = eq.find(x => x.id === p.equipamento_id); if (!e || e.ativo === false || ['VENDIDO', 'BAIXADO'].includes(e.status)) continue;
+      const porHora = p.periodicidade_horas != null && p.ultima_troca_leitura != null && e.leitura_atual != null && Number(e.leitura_atual) - Number(p.ultima_troca_leitura) >= Number(p.periodicidade_horas);
+      const prox = p.periodicidade_dias != null && p.ultima_troca_data ? addDias(p.ultima_troca_data, Number(p.periodicidade_dias)) : null;
+      if (!porHora && !(prox && prox <= lim)) continue;
+      if (!porMaq.has(e.id)) porMaq.set(e.id, { e, itens: [], data: null, ref: null });
+      const g = porMaq.get(e.id);
+      g.itens.push(t.nome.charAt(0) + t.nome.slice(1).toLowerCase());
+      const d = porHora ? (prox && prox < h ? prox : h) : prox;
+      if (!g.data || d < g.data) g.data = d;
+      if (!g.ref || (p.ultima_troca_data || '0') < g.ref) g.ref = p.ultima_troca_data || '0';
+    }
+    return [...porMaq.values()].map(g => ({ chave: `maq-prev:${g.e.id}:${g.ref}`, origem: 'maq-prev', data: g.data, unid: unidEq(g.e.id),
+      titulo: `Troca preventiva — ${[g.e.codigo, g.e.apelido || g.e.descricao].filter(Boolean).join(' · ')}`,
+      texto: g.itens.join(' · ') + ' · registrar em Manutenções › Preventivas' }));
   }],
   ['maq-ck', async () => {
     const sc = cli().schema('manutencao');
