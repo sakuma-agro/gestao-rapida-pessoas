@@ -1615,7 +1615,7 @@ function desenhar() {
       <button type="button" role="tab" data-visao="hoje" aria-selected="${est.visao === 'hoje'}">Hoje</button>
       <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Boletins</button>
       <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
-      <button type="button" role="tab" data-visao="semanas" aria-selected="${est.visao === 'semanas'}">🗓 Semanas do mês</button>
+      <button type="button" role="tab" data-visao="semanas" aria-selected="${est.visao === 'semanas'}">🗺 Mapa das tarefas</button>
       <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
       ${acesso.admin ? `<button type="button" role="tab" data-visao="todas" aria-selected="${VIS_TODAS.includes(est.visao) || est.visao === 'foco'}">Organizar</button>` : ''}
     </div>
@@ -2380,21 +2380,31 @@ function semanasMes() {
   if (est.filtro === 'minhas') pes = pes.filter(p => meu && p.id === meu.id);
   else if (est.pessoa && est.pessoa !== '-') pes = pes.filter(p => p.id === est.pessoa);
   const semDono = (!est.pessoa || est.pessoa === '-') && est.filtro !== 'minhas' ? lista.filter(x => !x.resps.length) : [];
-  const cols = [...(est.smDia ? [{ id: 'd', nome: 'Todo dia' }] : []), ...(est.smSem ? [{ id: 's', nome: 'Toda semana' }] : []),
-    ...[1, 2, 3, 4].map(n => ({ id: n, nome: `Semana ${n}` }))];
-  const colDe = x => x.f === 'diaria' ? 'd' : x.f === 'semanal' ? 's' : semanaDoMes(x.t);
+  // Diárias e semanais aparecem DENTRO de cada semana (04/12/2026, pedido dele):
+  // o funcionário vê a carga da semana antes de colocar mais uma mensal nela.
+  const cols = [1, 2, 3, 4].map(n => ({ id: n, nome: `Semana ${n}` }));
+  const ORD_F = { diaria: 0, semanal: 1 };
+  const naSemana = (x, n) => x.f === 'diaria' || x.f === 'semanal' || semanaDoMes(x.t) === n;
   const nota = x => {
-    const c = freqDe(x.f).cor, v = x.vez;
-    const st = !v ? '' : v.sit === 'feito' && v.data <= hoje() && v.data.slice(0, 7) === hoje().slice(0, 7) ? 'ok' : v.sit !== 'feito' && v.data < hoje() ? 'atr' : '';
+    const c = freqDe(x.f).cor;
+    const st = ''; // painel de planejamento: sem feita/atrasada (04/12/2026, pedido dele)
     const q = x.f === 'mensal' ? (x.t.prazo_dia ? `até dia ${x.t.prazo_dia}` : `dia ${Number(String(x.t.data).slice(8, 10))}`) : quandoRotina(x.t, x.f);
-    return `<div class="cr-sm-nota ${st}" role="button" tabindex="0" data-rot="${esc(x.t.id)}" style="--fc:${c}" title="${esc(x.t.titulo)}">
+    return `<div class="cr-sm-nota f-${x.f} ${st}" role="button" tabindex="0" data-rot="${esc(x.t.id)}" style="--fc:${c}" title="${esc(x.t.titulo)}">
       <b>${x.t.privada ? '🔒 ' : ''}${esc(x.t.titulo)}</b>
-      <small>${x.f !== 'mensal' ? `<span class="cr-freq" style="--fc:${c}">${freqDe(x.f).rot}</span> ` : ''}${esc(q)}${x.t.lembrete_hora ? ' · ⏰ ' + esc(horaCurta(x.t.lembrete_hora)) : ''}${st === 'ok' ? ' · ✓ feita' : st === 'atr' ? ' · atrasada' : ''}</small></div>`;
+      <small>${x.f === 'diaria' || x.f === 'semanal' ? diasEtq(x, c) : `${x.f !== 'mensal' ? `<span class="cr-freq" style="--fc:${c}">${freqDe(x.f).rot}</span> ` : ''}${esc(q)}`}${x.t.lembrete_hora ? (x.f === 'diaria' || x.f === 'semanal' ? ' <span class="cr-sm-hora">⏰ ' : ' · ⏰ ') + esc(horaCurta(x.t.lembrete_hora)) + (x.f === 'diaria' || x.f === 'semanal' ? '</span>' : '') : ''}${st === 'ok' ? ' · ✓ feita' : st === 'atr' ? ' · atrasada' : ''}</small></div>`;
+  };
+  // etiqueta por dia (SEG, QUA, SEX) nas diárias e semanais (04/12/2026, pedido dele)
+  const diasEtq = (x, c) => {
+    const ds = x.f === 'diaria' ? diasPadrao('diaria', x.t, x.t.data) : (diasDe(x.t).length ? diasDe(x.t) : [dataDe(x.t.data).getDay()]);
+    return `<span class="cr-sm-dias">${[1, 2, 3, 4, 5, 6, 0].filter(n => ds.includes(n)).map(n => `<i style="--fc:${c}">${DIAS_SEM[n].toUpperCase()}</i>`).join('')}</span>`;
   };
   const ord = (a, b) => Number(String(a.t.data).slice(8, 10)) - Number(String(b.t.data).slice(8, 10)) || (a.t.lembrete_hora || '99').localeCompare(b.t.lembrete_hora || '99') || a.t.titulo.localeCompare(b.t.titulo, 'pt-BR');
   const CORES = ['#FF8A9A', '#5FD3B8', '#FFD54F', '#B39DDB', '#81D4FA', '#FFAB91'];
   const linha = (nome, cor, its) => `<div class="cr-sm-pes"><span class="cr-sm-post" style="background:${cor}">${esc(nome)}</span><small>${its.length}</small></div>
-    ${cols.map(c => { const l = its.filter(x => colDe(x) === c.id).sort(ord); return `<div class="cr-sm-cel${typeof c.id === 'string' ? ' rot' : ''}">${l.map(nota).join('') || '<span class="cr-sm-vazio">—</span>'}</div>`; }).join('')}`;
+    ${cols.map(c => { const l = its.filter(x => naSemana(x, c.id)).sort((a, b) => (ORD_F[a.f] ?? 2) - (ORD_F[b.f] ?? 2) || ord(a, b));
+      const nd = l.filter(x => x.f === 'diaria').length, ns = l.filter(x => x.f === 'semanal').length, nm = l.length - nd - ns;
+      const conta = [nd ? `<i style="--fc:${freqDe('diaria').cor}">${nd} diária${nd > 1 ? 's' : ''}</i>` : '', ns ? `<i style="--fc:${freqDe('semanal').cor}">${ns} semana${ns > 1 ? 'is' : 'l'}</i>` : '', nm ? `<i style="--fc:${freqDe('mensal').cor}">${nm} mensa${nm > 1 ? 'is' : 'l'}</i>` : ''].filter(Boolean).join('');
+      return `<div class="cr-sm-cel">${l.length && (nd || ns) ? `<div class="cr-sm-conta">${conta}</div>` : ''}${l.map(nota).join('') || '<span class="cr-sm-vazio">—</span>'}</div>`; }).join('')}`;
   const linhas = pes.map((p, k) => linha((p.nome || '').split(' ')[0], CORES[k % CORES.length], lista.filter(x => x.resps.includes(p.id)))).join('')
     + (semDono.length ? linha('Sem responsável', '#CFD2C9', semDono) : '');
   const sw = (k, txt, cor) => `<button type="button" class="cr-chip cr-sm-sw" data-smt="${k}" aria-pressed="${!!est[k]}" style="--fc:${cor}">${est[k] ? '☑' : '☐'} ${txt}</button>`;
@@ -2402,9 +2412,9 @@ function semanasMes() {
     ${escolhaPessoa()}
     <div class="cr-tp-fil"><input type="search" id="crHBusca" class="cr-busca cr-h-busca" placeholder="Pesquisar tarefa" value="${esc(est.busca || '')}" aria-label="Pesquisar tarefa" autocomplete="off">
       <span class="cr-sm-mostra">Mostrar também:</span>${sw('smDia', 'Diárias', freqDe('diaria').cor)}${sw('smSem', 'Semanais', freqDe('semanal').cor)}</div>
-    <p class="cr-sm-dica">Mensais pela semana do mês (1–7, 8–14, 15–21, 22 em diante, ou a semana escrita na descrição). Trimestrais, semestrais e anuais entram na semana delas. Toque no papelzinho para abrir a tarefa.</p>
+    <p class="cr-sm-dica">Mensais pela semana do mês (1–7, 8–14, 15–21, 22 em diante, ou a semana escrita na descrição). Ligue Diárias e Semanais para ver a carga de cada semana antes de colocar mais uma mensal nela. Toque no papelzinho para abrir a tarefa.</p>
     ${linhas ? `<div class="cr-sm-grade" style="--nc:${cols.length}">
-      <div></div>${cols.map(c => `<div class="cr-sm-col${typeof c.id === 'string' ? ' rot' : ''}">${c.nome.replace(/(\d)$/, '<b>$1</b>')}</div>`).join('')}
+      <div></div>${cols.map(c => `<div class="cr-sm-col">${c.nome.replace(/(\d)$/, '<b>$1</b>')}</div>`).join('')}
       ${linhas}</div>` : '<div class="cr-foco-vazio"><b>Nenhuma rotina aqui.</b><p>Escolha outra pessoa ou ligue as diárias/semanais.</p></div>'}
   </div>`;
 }
