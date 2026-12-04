@@ -1252,7 +1252,8 @@ const diasParado = it => it.bloq?.desde ? Math.max(0, -diasAte(it.bloq.desde)) :
 const vis = ler('gr.cronograma.vis', null) || {};
 const est = {
   // 02/12/2026: o Rastro abre no "Hoje" (o quadro do foco ficou em Organizar)
-  visao: ['kanban', 'reuniao', 'foco', 'anomalias'].includes(vis.visao) || !vis.visao ? 'hoje' : vis.visao,
+  visao: ['kanban', 'reuniao', 'foco', 'anomalias'].includes(vis.visao) || !vis.visao ? 'hoje' : vis.visao === 'semana' ? 'pessoa' : vis.visao,
+  tpMostra: 'ativas',
   hAbre: { atr: true, sem: true },
   anomSit: 'abertas',
   colMob: 'afazer',                     // aba do quadro no celular
@@ -1613,7 +1614,7 @@ function desenhar() {
     <div class="cr-seg" role="tablist">
       <button type="button" role="tab" data-visao="hoje" aria-selected="${est.visao === 'hoje'}">Hoje</button>
       <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Boletins</button>
-      <button type="button" role="tab" data-visao="semana" aria-selected="${est.visao === 'semana'}">Semana</button>
+      <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
       <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
       ${acesso.admin ? `<button type="button" role="tab" data-visao="todas" aria-selected="${VIS_TODAS.includes(est.visao) || est.visao === 'foco'}">Organizar</button>` : ''}
     </div>
@@ -1623,7 +1624,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' || est.visao === 'anomalias' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>${est.visao === 'compras' ? 'Compras' : 'Anomalias'}</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -2276,6 +2277,77 @@ function diaUtilSemana() {
   est.mes = est.dia.slice(0, 7);
 }
 const unicos = l => { const v = new Set(); return l.filter(it => !v.has(it.chave) && v.add(it.chave)); };
+/* Tarefas da pessoa (04/12/2026, pedido dele: "minha dor hoje é ver todas as
+   tarefas que um funcionário tem, geral"). Substitui a aba Semana. Uma linha
+   por tarefa cadastrada (não por dia): rotinas por frequência e as avulsas,
+   com a vez que vale agora (atrasada, hoje, próxima ou ✓ feita).
+   Ativas = rotinas em vigor + avulsas não concluídas; Encerradas = rotinas
+   com "até" passado ou desativadas + avulsas concluídas. */
+function tarefasPessoa() {
+  if (!est.pessoa && est.filtro !== 'minhas' && !acesso.admin && eu() && !est.hAuto) { est.hAuto = true; est.pessoa = eu().id; }
+  const meu = eu(), mostra = est.tpMostra || 'ativas';
+  const porT = new Map();
+  for (const it of todosItens()) if (it.tarefa) { if (!porT.has(it.tarefa.id)) porT.set(it.tarefa.id, []); porT.get(it.tarefa.id).push(it); }
+  const lista = dados.tarefas.filter(t => !t.privada || String(t.dono_email || '').toLowerCase() === meuEmail())
+    .map(t => {
+      const resps = t.responsavel_id ? [t.responsavel_id] : respsDaArea(t.area || 'esc', null);
+      const f = freqDaTarefa(t), its = porT.get(t.id) || [], vez = vezDe(its);
+      const encerrada = t.ativo === false || (t.ate && t.ate < hoje()) || (!f && (!its.length || its.every(x => x.sit === 'feito')));
+      return { t, f, resps, vez, encerrada };
+    })
+    .filter(({ t, resps, encerrada }) => {
+      if (mostra === 'ativas' && encerrada) return false;
+      if (mostra === 'encerradas' && !encerrada) return false;
+      if (est.filtro === 'minhas' && (!meu || !resps.includes(meu.id))) return false;
+      if (est.pessoa === '-' && resps.length) return false;
+      if (est.pessoa && est.pessoa !== '-' && !resps.includes(est.pessoa)) return false;
+      if (est.busca) { const txt = norm([t.titulo, t.descricao].join(' '));
+        if (!norm(est.busca).split(/\s+/).filter(Boolean).every(p => txt.includes(p))) return false; }
+      return true;
+    });
+  const nomeP = id => pessoa(id)?.nome || 'ZZZ';
+  const ordemDia = t => { const ds = diasDe(t); return ds.length ? Math.min(...ds.map(n => (n + 6) % 7)) : (dataDe(t.data).getDay() + 6) % 7; };
+  const umaPessoa = est.pessoa && est.pessoa !== '-' || est.filtro === 'minhas';
+  const hora = t => t.lembrete_hora ? `<span class="cr-tp-hora">⏰ ${esc(horaCurta(t.lembrete_hora))}</span>` : '<span class="cr-tp-hora sem">—</span>';
+  const linha = ({ t, f, resps, vez, encerrada }, cor, rot, quando) => `<div class="cr-rot-lin cr-tp-lin${encerrada ? ' enc' : ''}" role="button" tabindex="0" data-rot="${esc(t.id)}" style="--fc:${cor}">
+      <span class="cr-tp-q"><span class="cr-freq" style="--fc:${cor}">${rot}</span> <span class="cr-rot-quando">${esc(quando)}</span></span>
+      ${encerrada && f ? `<span class="cr-rot-data">encerrada${t.ate ? ' ' + esc(brCurto(t.ate)) : ''}</span>` : dataRotina(vez)}
+      <span class="cr-rot-tit">${t.privada ? '🔒 ' : ''}${esc(t.titulo)}${encerrada ? '' : botaoFocoRot(vez)}</span>
+      ${hora(t)}${tagArea(t.area || 'esc')}
+      ${umaPessoa ? '' : `<span class="cr-rot-resp">${resps.length ? resps.map(id => avatar(id)).join('') : avatar(null)} <small>${esc(resps.map(id => (pessoa(id)?.nome || '').split(' ')[0]).filter(Boolean).join(', ') || 'Sem responsável')}</small></span>`}
+    </div>`;
+  const ordRot = fid => (a, b) => (umaPessoa ? 0 : nomeP(a.resps[0]).localeCompare(nomeP(b.resps[0]), 'pt-BR'))
+    || (fid === 'semanal' || fid === 'diaria' ? ordemDia(a.t) - ordemDia(b.t) : Number(String(a.t.data).slice(8, 10)) - Number(String(b.t.data).slice(8, 10)))
+    || (a.t.lembrete_hora || '99').localeCompare(b.t.lembrete_hora || '99') || a.t.titulo.localeCompare(b.t.titulo, 'pt-BR');
+  const cont = {};
+  const secoes = FREQ.map(f => {
+    const l = lista.filter(x => x.f === f.id).sort(ordRot(f.id)); cont[f.id] = l.length;
+    if (!l.length) return '';
+    return `<section class="cr-rot-sec" style="--fc:${f.cor}"><header class="cr-rot-cab"><i></i><b>${f.nome}</b><span>${l.length}</span></header>
+      ${l.map(x => linha(x, f.cor, f.rot, quandoRotina(x.t, f.id))).join('')}</section>`;
+  }).join('');
+  const AV = '#8A8D85';
+  const peso = x => !x.vez ? 3 : x.vez.sit === 'feito' ? 2 : x.vez.data < hoje() ? 0 : 1;
+  const av = lista.filter(x => !x.f).sort((a, b) => peso(a) - peso(b) || (peso(a) === 2 ? String(b.vez?.data || '').localeCompare(String(a.vez?.data || '')) : String(a.vez?.data || a.t.data).localeCompare(String(b.vez?.data || b.t.data))));
+  cont.avulsa = av.length;
+  const secAv = av.length ? `<section class="cr-rot-sec" style="--fc:${AV}"><header class="cr-rot-cab"><i></i><b>Avulsas (não repetem)</b><span>${av.length}</span></header>
+      ${av.map(x => linha(x, AV, 'Avulsa', x.vez?.sit === 'bloqueado' ? 'bloqueada' : '')).join('')}</section>` : '';
+  const atr = lista.filter(x => !x.encerrada && x.vez && x.vez.sit !== 'feito' && x.vez.data < hoje()).length;
+  const nome = est.filtro === 'minhas' ? (meu?.nome || 'Eu') : est.pessoa === '-' ? 'Sem responsável' : est.pessoa ? (pessoa(est.pessoa)?.nome || '') : 'Toda a equipe';
+  const k = (n, rot, cor) => `<div class="cr-tp-k"><b${cor ? ` style="color:${cor}"` : ''}>${n}</b><span>${rot}</span></div>`;
+  const chip = (id, txt) => `<button type="button" class="cr-chip" data-tpm="${id}" aria-pressed="${mostra === id}">${txt}</button>`;
+  const fc = id => freqDe(id).cor;
+  return `<div class="cr-hoje cr-tp">
+    ${escolhaPessoa()}
+    <div class="cr-tp-res"><div class="cr-tp-nome"><b>${esc(nome)}</b><small>${mostra === 'ativas' ? 'tudo o que está no nome, em vigor' : mostra === 'encerradas' ? 'rotinas encerradas e avulsas já feitas' : 'tudo, inclusive encerradas'}</small></div>
+      ${k(lista.length, 'tarefas')}${['diaria', 'semanal', 'mensal'].map(id => k(cont[id] || 0, FREQ.find(f => f.id === id).nome.toLowerCase(), fc(id))).join('')}
+      ${(cont.trimestral || 0) + (cont.semestral || 0) + (cont.anual || 0) ? k((cont.trimestral || 0) + (cont.semestral || 0) + (cont.anual || 0), 'trim./sem./anuais', fc('semestral')) : ''}
+      ${k(cont.avulsa, 'avulsas', AV)}${atr ? k(atr, 'atrasadas', '#C0392B') : ''}</div>
+    <div class="cr-tp-fil"><input type="search" id="crHBusca" class="cr-busca cr-h-busca" placeholder="Pesquisar tarefa" value="${esc(est.busca || '')}" aria-label="Pesquisar tarefa" autocomplete="off">
+      ${chip('ativas', 'Ativas')}${chip('encerradas', 'Encerradas')}${chip('todas', 'Todas')}</div>
+    ${secoes + secAv || `<div class="cr-foco-vazio"><b>Nenhuma tarefa aqui.</b><p>${est.busca ? 'Tente outra palavra.' : 'Escolha outra pessoa ou troque o filtro.'}</p></div>`}
+  </div>`;
+}
 function escolhaPessoa() {
   const ps = pessoasAtivas();
   const chip = (id, nome, ini) => `<button type="button" class="cr-sp${est.pessoa === id && est.filtro !== 'minhas' ? ' on' : ''}" data-sempessoa="${esc(id)}">${ini != null ? `<span class="cr-av">${esc(ini)}</span>` : ''}${esc(nome)}</button>`;
@@ -3004,8 +3076,9 @@ function ligarTela() {
   r.querySelectorAll('[data-rsmes]').forEach(b => b.onclick = ev => { ev.stopPropagation(); novaNoMes(Number(b.dataset.rsmes), b.dataset.rspid); });
   r.querySelectorAll('[data-rsaba]').forEach(b => b.onclick = () => { est.rsAba = b.dataset.rsaba; desenhar(); });
   r.querySelectorAll('[data-rsnova]').forEach(b => b.onclick = ev => { ev.stopPropagation(); novaNaRotina(Number(b.dataset.rsnova), b.dataset.rspid); });
+  r.querySelectorAll('[data-tpm]').forEach(b => b.onclick = () => { est.tpMostra = b.dataset.tpm; desenhar(); });
   r.querySelectorAll('[data-hsec]').forEach(x => x.ontoggle = () => { est.hAbre[x.dataset.hsec] = x.open; });
-  r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; if (est.visao !== 'hoje') { est.visao = 'semana'; est.dia = hoje(); } guardarVis(); desenhar(); });
+  r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; if (est.visao !== 'hoje') est.visao = 'pessoa'; guardarVis(); desenhar(); });
   if ($('crEquipe')) $('crEquipe').ontoggle = () => { est.eqFechado = !$('crEquipe').open; };
   r.querySelectorAll('[data-sempessoa]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.sempessoa; est.filtro = 'todos'; guardarVis(); desenhar(); });
   r.querySelectorAll('[data-semdia]').forEach(b => b.onclick = () => { est.dia = b.dataset.semdia; desenhar(); });
