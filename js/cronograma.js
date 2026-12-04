@@ -3786,7 +3786,7 @@ function abrirTarefa(chave) {
   // nome
   const tit = $('tkTit');
   if (tit) {
-    const gravarNome = async () => { const v = limpo(tit.value); if (!v) { tit.value = t.titulo; return; } if (v !== t.titulo) await salvarT({ titulo: v }); };
+    const gravarNome = async () => { const v = limpo(tit.value).toLocaleUpperCase('pt-BR'); if (!v) { tit.value = t.titulo; return; } if (v !== String(t.titulo || '').toLocaleUpperCase('pt-BR')) await salvarT({ titulo: v }); };
     tit.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); tit.blur(); } if (ev.key === 'Escape') { tit.value = t.titulo; } };
     tit.onblur = gravarNome;
   }
@@ -4063,7 +4063,7 @@ function abrirItem(chave) {
     const ext = it ? camposSit(it, sit, bloq) : {};
     let r = 'ok';
     if (editavel) {
-      const titulo = limpo($('crTit').value), data = $('crData').value;
+      const titulo = limpo($('crTit').value).toLocaleUpperCase('pt-BR'), data = $('crData').value; // tudo em maiúsculo (04/12/2026, pedido dele)
       if (!titulo || !data) { (titulo ? $('crData') : $('crTit')).focus(); return; }
       const recorrencia = $('crRep').value;
       const base = {

@@ -807,3 +807,9 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
   .cr-tp .cr-rot-lin{grid-template-columns:1fr auto;grid-template-areas:"q h" "d d" "t t" "a r";row-gap:3px}
   .cr-tp-q{grid-area:q}.cr-tp-hora{grid-area:h}.cr-tp .cr-rot-resp{grid-area:r}
 }
+
+/* Nome das tarefas sempre em MAIÚSCULO (04/12/2026, pedido dele). Só a
+   exibição: as já gravadas não mudam no banco; as novas/editadas já gravam
+   em maiúsculo. Etiquetas e detalhes (small) continuam como estão. */
+.cr-h-tit,.cr-rot-tit,.cr-rs-t,.cr-ev,.cr-item-txt>b,.cr-card>b,.cr-at-txt>b,.cr-tk-tit,#crTit,#crForm>h3{text-transform:uppercase}
+.cr-h-tit small,.cr-rot-tit small,.cr-rot-tit .cr-rot-foco,.cr-item-txt>b .cr-num,.cr-card>b small{text-transform:none}
