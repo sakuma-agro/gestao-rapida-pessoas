@@ -2320,30 +2320,35 @@ function tarefasPessoa() {
   const ordRot = fid => (a, b) => (umaPessoa ? 0 : nomeP(a.resps[0]).localeCompare(nomeP(b.resps[0]), 'pt-BR'))
     || (fid === 'semanal' || fid === 'diaria' ? ordemDia(a.t) - ordemDia(b.t) : Number(String(a.t.data).slice(8, 10)) - Number(String(b.t.data).slice(8, 10)))
     || (a.t.lembrete_hora || '99').localeCompare(b.t.lembrete_hora || '99') || a.t.titulo.localeCompare(b.t.titulo, 'pt-BR');
+  // Números do resumo viram filtro (04/12/2026, pedido dele: "selecionar os pacotes… colocar nos números")
+  const ehAtr = x => !x.encerrada && x.vez && x.vez.sit !== 'feito' && x.vez.data < hoje();
+  const LONG = ['trimestral', 'semestral', 'anual'], sel = est.tpSel || '';
+  const passa = x => !sel || (sel === 'atrasadas' ? ehAtr(x) : sel === 'longas' ? LONG.includes(x.f) : sel === 'avulsa' ? !x.f : x.f === sel);
   const cont = {};
+  for (const x of lista) { const kf = x.f || 'avulsa'; cont[kf] = (cont[kf] || 0) + 1; }
   const secoes = FREQ.map(f => {
-    const l = lista.filter(x => x.f === f.id).sort(ordRot(f.id)); cont[f.id] = l.length;
+    const l = lista.filter(x => x.f === f.id && passa(x)).sort(ordRot(f.id));
     if (!l.length) return '';
     return `<section class="cr-rot-sec" style="--fc:${f.cor}"><header class="cr-rot-cab"><i></i><b>${f.nome}</b><span>${l.length}</span></header>
       ${l.map(x => linha(x, f.cor, f.rot, quandoRotina(x.t, f.id))).join('')}</section>`;
   }).join('');
   const AV = '#8A8D85';
   const peso = x => !x.vez ? 3 : x.vez.sit === 'feito' ? 2 : x.vez.data < hoje() ? 0 : 1;
-  const av = lista.filter(x => !x.f).sort((a, b) => peso(a) - peso(b) || (peso(a) === 2 ? String(b.vez?.data || '').localeCompare(String(a.vez?.data || '')) : String(a.vez?.data || a.t.data).localeCompare(String(b.vez?.data || b.t.data))));
-  cont.avulsa = av.length;
+  const av = lista.filter(x => !x.f && passa(x)).sort((a, b) => peso(a) - peso(b) || (peso(a) === 2 ? String(b.vez?.data || '').localeCompare(String(a.vez?.data || '')) : String(a.vez?.data || a.t.data).localeCompare(String(b.vez?.data || b.t.data))));
   const secAv = av.length ? `<section class="cr-rot-sec" style="--fc:${AV}"><header class="cr-rot-cab"><i></i><b>Avulsas (não repetem)</b><span>${av.length}</span></header>
       ${av.map(x => linha(x, AV, 'Avulsa', x.vez?.sit === 'bloqueado' ? 'bloqueada' : '')).join('')}</section>` : '';
-  const atr = lista.filter(x => !x.encerrada && x.vez && x.vez.sit !== 'feito' && x.vez.data < hoje()).length;
+  const atr = lista.filter(ehAtr).length;
   const nome = est.filtro === 'minhas' ? (meu?.nome || 'Eu') : est.pessoa === '-' ? 'Sem responsável' : est.pessoa ? (pessoa(est.pessoa)?.nome || '') : 'Toda a equipe';
-  const k = (n, rot, cor) => `<div class="cr-tp-k"><b${cor ? ` style="color:${cor}"` : ''}>${n}</b><span>${rot}</span></div>`;
+  const k = (n, rot, cor, id) => `<button type="button" class="cr-tp-k${sel === id ? ' on' : ''}" data-tpsel="${id}" style="--kc:${cor || '#1B232B'}" aria-pressed="${sel === id}" title="${id ? 'Mostrar só ' + rot : 'Mostrar todas'}"><b>${n}</b><span>${rot}</span></button>`;
   const chip = (id, txt) => `<button type="button" class="cr-chip" data-tpm="${id}" aria-pressed="${mostra === id}">${txt}</button>`;
   const fc = id => freqDe(id).cor;
   return `<div class="cr-hoje cr-tp">
     ${escolhaPessoa()}
     <div class="cr-tp-res"><div class="cr-tp-nome"><b>${esc(nome)}</b><small>${mostra === 'ativas' ? 'tudo o que está no nome, em vigor' : mostra === 'encerradas' ? 'rotinas encerradas e avulsas já feitas' : 'tudo, inclusive encerradas'}</small></div>
-      ${k(lista.length, 'tarefas')}${['diaria', 'semanal', 'mensal'].map(id => k(cont[id] || 0, FREQ.find(f => f.id === id).nome.toLowerCase(), fc(id))).join('')}
-      ${(cont.trimestral || 0) + (cont.semestral || 0) + (cont.anual || 0) ? k((cont.trimestral || 0) + (cont.semestral || 0) + (cont.anual || 0), 'trim./sem./anuais', fc('semestral')) : ''}
-      ${k(cont.avulsa, 'avulsas', AV)}${atr ? k(atr, 'atrasadas', '#C0392B') : ''}</div>
+      ${k(lista.length, 'tarefas', '', '')}${['diaria', 'semanal', 'mensal'].map(id => k(cont[id] || 0, FREQ.find(f => f.id === id).nome.toLowerCase(), fc(id), id)).join('')}
+      ${(cont.trimestral || 0) + (cont.semestral || 0) + (cont.anual || 0) ? k((cont.trimestral || 0) + (cont.semestral || 0) + (cont.anual || 0), 'trim./sem./anuais', fc('semestral'), 'longas') : ''}
+      ${k(cont.avulsa || 0, 'avulsas', AV, 'avulsa')}${atr ? k(atr, 'atrasadas', '#C0392B', 'atrasadas') : ''}</div>
+    ${sel ? `<p class="cr-tp-sel">Mostrando só: <b>${sel === 'atrasadas' ? 'atrasadas' : sel === 'longas' ? 'trimestrais, semestrais e anuais' : sel === 'avulsa' ? 'avulsas' : freqDe(sel).nome.toLowerCase()}</b> <button type="button" class="btn mini" data-tpsel="">Mostrar todas</button></p>` : ''}
     <div class="cr-tp-fil"><input type="search" id="crHBusca" class="cr-busca cr-h-busca" placeholder="Pesquisar tarefa" value="${esc(est.busca || '')}" aria-label="Pesquisar tarefa" autocomplete="off">
       ${chip('ativas', 'Ativas')}${chip('encerradas', 'Encerradas')}${chip('todas', 'Todas')}</div>
     ${secoes + secAv || `<div class="cr-foco-vazio"><b>Nenhuma tarefa aqui.</b><p>${est.busca ? 'Tente outra palavra.' : 'Escolha outra pessoa ou troque o filtro.'}</p></div>`}
@@ -3077,6 +3082,7 @@ function ligarTela() {
   r.querySelectorAll('[data-rsmes]').forEach(b => b.onclick = ev => { ev.stopPropagation(); novaNoMes(Number(b.dataset.rsmes), b.dataset.rspid); });
   r.querySelectorAll('[data-rsaba]').forEach(b => b.onclick = () => { est.rsAba = b.dataset.rsaba; desenhar(); });
   r.querySelectorAll('[data-rsnova]').forEach(b => b.onclick = ev => { ev.stopPropagation(); novaNaRotina(Number(b.dataset.rsnova), b.dataset.rspid); });
+  r.querySelectorAll('[data-tpsel]').forEach(b => b.onclick = () => { const v = b.dataset.tpsel; est.tpSel = est.tpSel === v ? '' : v; desenhar(); });
   r.querySelectorAll('[data-tpm]').forEach(b => b.onclick = () => { est.tpMostra = b.dataset.tpm; desenhar(); });
   r.querySelectorAll('[data-hsec]').forEach(x => x.ontoggle = () => { est.hAbre[x.dataset.hsec] = x.open; });
   r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; if (est.visao !== 'hoje') est.visao = 'pessoa'; guardarVis(); desenhar(); });

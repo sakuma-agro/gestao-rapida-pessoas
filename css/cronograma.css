@@ -797,7 +797,9 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 /* Tarefas da pessoa (04/12/2026) */
 .cr-tp-res{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;background:var(--papel);border:1px solid var(--linha);border-radius:12px;padding:12px 16px;margin:10px 0}
 .cr-tp-nome{display:flex;flex-direction:column;margin-right:auto}.cr-tp-nome b{font-size:19px}.cr-tp-nome small{color:var(--suave);font-size:12.5px}
-.cr-tp-k{text-align:center}.cr-tp-k b{display:block;font-size:22px;line-height:1.1}.cr-tp-k span{font-size:12px;color:var(--suave)}
+.cr-tp-k{text-align:center;font:inherit;background:none;border:2px solid transparent;border-radius:10px;padding:4px 10px;cursor:pointer;color:inherit}.cr-tp-k b{display:block;font-size:22px;line-height:1.1;color:var(--kc)}.cr-tp-k span{font-size:12px;color:var(--suave)}
+.cr-tp-k:hover{background:color-mix(in srgb,var(--kc) 8%,transparent)}.cr-tp-k.on{border-color:var(--kc);background:color-mix(in srgb,var(--kc) 12%,transparent)}
+.cr-tp-sel{margin:0 0 8px;font-size:13px;color:var(--suave);display:flex;align-items:center;gap:8px}
 .cr-tp-fil{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.cr-tp-fil .cr-busca{flex:1;min-width:200px}
 .cr-tp .cr-rot-lin{grid-template-columns:200px 150px 1fr 70px auto auto}
 .cr-tp-q{display:flex;align-items:center;gap:6px;min-width:0}.cr-tp-q .cr-freq{flex:none;min-width:64px;text-align:center}
