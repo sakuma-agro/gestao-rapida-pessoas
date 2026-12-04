@@ -2020,7 +2020,8 @@ function abrirPacote() {
   $('pcOk').onclick = async () => {
     const n = num('pcN'), i = num('pcI'), faz = $('pcFaz').value, rec = $('pcRec').value || hoje(), nome = limpo($('pcNome').value);
     if (!n && !i) { $('pcErro').hidden = false; return; }
-    const grupos = [{ g: 'Lincoln', i: [`Lançar os ${n + i} boletins (N ${n} · I ${i})`] }];
+    // "Ver painel no Gestão de jornada" virou passo padrão de todo pacote (04/12/2026, pedido dele; substitui a rotina ter/qui/sex do Lincoln)
+    const grupos = [{ g: 'Lincoln', i: [`Lançar os ${n + i} boletins (N ${n} · I ${i})`, 'VER PAINEL NO GESTÃO DE JORNADA'] }];
     const qc = faz === 'qc';
     const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
     const base = { id, titulo: `Pacote boletim ${brCurto(rec)} · ${qc ? 'Quebra Cocão' : 'Matriz'}${nome ? ' · ' + nome : ''} (I${i}, N${n})`,
