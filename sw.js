@@ -3,8 +3,9 @@
 // Estratégia: rede primeiro, cache como reserva.
 // Com internet, o app sempre carrega a versão publicada — nunca fica preso
 // numa versão antiga. Sem internet, cai no que estiver guardado.
-const VERSAO = 'gr-v784';
+const VERSAO = 'gr-v785';
 const ARQUIVOS = [
+  './js/temas.js', './img/natal-gorro.v1.png', './img/lop-marca-natal.v1.png', './img/lop-marca-natal-escuro.v1.png',
   './', './index.html', './css/app.css',
   './js/app.js', './js/store.js', './js/ficha.js', './js/ficha-cadastral.js', './js/lista.js',
   './js/planilha.js', './js/aniversarios.js', './js/seed.js', './js/sst.js', './js/sst-ficha.js', './js/sst-acidentes.js', './js/sst-campanhas.js', './js/sst-brigada.js', './js/sst-nrs.js', './js/sst-epi-crono.js', './js/epi-cronograma-dados.js', './js/sst-epi-mov.js', './js/sst-epi-lavagem.js', './js/ficha-revisoes.js', './js/epi-saldo.js', './js/sst-calendario.js', './js/reuniao.js', './js/ca.js', './js/rh.js', './js/aso.js', './js/sst-exames-rel.js', './js/treino-funcao.js', './js/treino-consolidado.js', './js/atividades-dados.js', './js/sst-atividades.js',
