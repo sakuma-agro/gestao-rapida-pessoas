@@ -490,7 +490,7 @@ function telaSaida(tela) {
     && (!q || semAcento(e.funcionario + ' ' + e.linhas.map(l => itemDe(l.item_id).nome).join(' ')).includes(q)));
   const listaTrocas = F.verTrocas ? atras : [];
 
-  tela.innerHTML = `<div class="cartao naoimprimir epm-lean">
+  tela.innerHTML = `<div class="epm-com-painel"><div class="cartao naoimprimir epm-lean">
     <div class="barra entre" style="margin:0 0 8px">
       <h2 style="margin:0">Entrega de EPI ${!navigator.onLine || D.offline ? '<span class="tag alerta" title="A entrega fica guardada no aparelho e sobe sozinha quando o sinal voltar">sem internet · salva no aparelho</span>' : ''}
         ${nucleo.pendentes(CAMADA_EPI) ? `<span class="tag neutra">${nucleo.pendentes(CAMADA_EPI)} para enviar</span>` : ''}</h2>
@@ -558,8 +558,10 @@ function telaSaida(tela) {
         ${admin() ? `<button class="btn mini epm-x" type="button" data-epm-cancelar="${esc(e.id)}" title="Cancelar a entrega">✕</button>` : ''}
       </div></div>`).join('') : `<p class="dc-sem" style="margin:8px 0">${F.sit === 'pend' ? 'Todas as fichas estão assinadas.' : 'Nenhuma entrega neste mês.'}</p>`}
     </div>
-  </div>`;
+  </div>
+  <aside class="cartao naoimprimir epm-semret" id="epmSemRet"></aside></div>`;
 
+  desenharSemRet();
   ligarForm();
   $('epmAtualizar').onclick = async () => { await carregar(true); desenhar(); };
   $('epmVerPend')?.addEventListener('click', () => { F.sit = F.sit === 'pend' ? '' : 'pend'; desenhar(); });
@@ -607,6 +609,69 @@ function telaSaida(tela) {
     await marcarLinhas(e.linhas, { ativo: false });
     desenhar();
   }));
+}
+
+/* SEM RETIRADA (04/12/2026, pedido dele: "eu tô no mês de dezembro, do dia 1 ao
+   dia 20 — qual funcionário que não pegou nenhum EPI, não teve nenhuma entrega
+   para ele?"). Painel ao lado das Entregas: escolhe o período e lista os
+   funcionários ATIVOS sem nenhuma entrega nele, com a data da última entrega.
+   Quem foi admitido depois do fim do período não entra; quem foi admitido no
+   meio entra com a etiqueta. Tocar no nome põe o funcionário na entrega.
+   Só lê — não mexe na ficha nem nas entregas. */
+const P = { de: '', ate: '', faz: '' };
+function semRetirada() {
+  const ultima = new Map(), noPeriodo = new Set();
+  for (const e of entregas()) {
+    if (e.data >= P.de && e.data <= P.ate) noPeriodo.add(e.funcionario_id);
+    if (e.data <= P.ate && (!ultima.has(e.funcionario_id) || e.data > ultima.get(e.funcionario_id))) ultima.set(e.funcionario_id, e.data);
+  }
+  const ativosF = (estado.funcionarios || []).filter(f => (f.situacao || 'ATIVO') === 'ATIVO'
+    && (!f.admissao || String(f.admissao).slice(0, 10) <= P.ate)
+    && (!P.faz || semAcento(f.fazenda) === P.faz));
+  const lista = ativosF.filter(f => !noPeriodo.has(f.id)).map(f => ({ f, ultima: ultima.get(f.id) || '',
+    admitido: f.admissao && String(f.admissao).slice(0, 10) > P.de ? String(f.admissao).slice(0, 10) : '' }))
+    .sort((a, b) => (a.ultima || '0').localeCompare(b.ultima || '0') || a.f.nome.localeCompare(b.f.nome, 'pt-BR'));
+  return { lista, total: ativosF.length };
+}
+function desenharSemRet() {
+  const box = $('epmSemRet');
+  if (!box) return;
+  if (!P.de) P.de = hoje().slice(0, 8) + '01';
+  if (!P.ate) P.ate = hoje();
+  const fazendas = [...new Set((estado.funcionarios || []).filter(f => (f.situacao || 'ATIVO') === 'ATIVO' && f.fazenda)
+    .map(f => semAcento(f.fazenda)))].sort();
+  const { lista, total } = semRetirada();
+  const dias = d => Math.round((new Date(P.ate + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
+  const atalho = (rot, de, ate) => `<button type="button" class="epm-chip${P.de === de && P.ate === ate ? ' on' : ''}" data-sr-de="${de}" data-sr-ate="${ate}">${rot}</button>`;
+  const h = hoje(), menos = n => { const d = new Date(h + 'T12:00'); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  box.innerHTML = `<h3 style="margin:0 0 4px">Sem retirada de EPI</h3>
+    <p class="dica" style="margin:0 0 8px">Funcionários ativos sem nenhuma entrega no período.</p>
+    <div class="epm-sr-datas">
+      <label class="campo">De <input type="date" id="srDe" value="${esc(P.de)}"></label>
+      <label class="campo">Até <input type="date" id="srAte" value="${esc(P.ate)}"></label>
+    </div>
+    <div class="barra" style="margin:6px 0">
+      ${atalho('Este mês', h.slice(0, 8) + '01', h)}${atalho('Últimos 30 dias', menos(30), h)}${atalho('90 dias', menos(90), h)}
+    </div>
+    ${fazendas.length > 1 ? `<label class="campo" style="margin:0 0 8px">Fazenda do cadastro <select id="srFaz">
+      <option value="">Todas</option>${fazendas.map(z => `<option value="${esc(z)}"${P.faz === z ? ' selected' : ''}>${esc(z)}</option>`).join('')}</select></label>` : ''}
+    <div class="epm-sr-conta"><b>${lista.length}</b> de ${total} funcionário${total === 1 ? '' : 's'} ativo${total === 1 ? '' : 's'} não ${lista.length === 1 ? 'pegou' : 'pegaram'} nenhum EPI de ${br(P.de)} a ${br(P.ate)}</div>
+    ${P.de > P.ate ? '<p class="aviso erro">A data "De" está depois da data "Até".</p>' : ''}
+    <div class="tc-rolo"><table class="dc-planilha epm-sr-tab"><thead><tr><th>Funcionário</th><th>Última entrega</th></tr></thead><tbody>
+    ${lista.map(r => `<tr><td><button type="button" class="epm-sr-nome" data-sr-func="${esc(r.f.id)}" title="Fazer uma entrega para ${esc(r.f.nome)}">${esc(r.f.nome)}</button>
+        ${r.admitido ? `<br><span class="dc-sem">admitido em ${br(r.admitido)}</span>` : ''}</td>
+      <td>${r.ultima ? `${br(r.ultima)}<br><span class="dc-sem">há ${dias(r.ultima)} dia${dias(r.ultima) === 1 ? '' : 's'}</span>` : '<span class="tag alerta">nunca retirou</span>'}</td></tr>`).join('')
+      || '<tr><td colspan="2" class="dc-sem">Todos pegaram EPI neste período.</td></tr>'}</tbody></table></div>
+    <p class="dica" style="margin:6px 0 0">Toque no nome para fazer a entrega. As entregas contam a partir de 13/11/2026 (início no sistema).</p>`;
+  $('srDe').onchange = ev => { P.de = ev.target.value || h.slice(0, 8) + '01'; desenharSemRet(); };
+  $('srAte').onchange = ev => { P.ate = ev.target.value || h; desenharSemRet(); };
+  $('srFaz')?.addEventListener('change', ev => { P.faz = ev.target.value; desenharSemRet(); });
+  box.querySelectorAll('[data-sr-de]').forEach(b => b.onclick = () => { P.de = b.dataset.srDe; P.ate = b.dataset.srAte; desenharSemRet(); });
+  box.querySelectorAll('[data-sr-func]').forEach(b => b.onclick = () => {
+    if (FORM.editando) { alert('Termine ou cancele a edição antes de começar outra entrega.'); return; }
+    FORM.func = b.dataset.srFunc; desenhar();
+    $('epmForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 }
 
 /* Leva a entrega para o formulário de cima. As unidades soltas (o mesmo EPI
