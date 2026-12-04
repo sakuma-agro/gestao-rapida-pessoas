@@ -2121,7 +2121,9 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
   if (it.sit === 'bloqueado') meta.push(`<span class="bloq">depende de: ${esc(it.bloq?.motivo || 'a definir')}</span>`);
   const pac = !it.auto && it.tarefa?.pacote;
   if (pac) meta.unshift(`<span class="cr-pac">${numDe(it) ? '#' + numDe(it) + ' · ' : ''}${pac.etapa === 'conferir' && !feito ? 'conferir → Lincoln' : (pac.n || 0) + (pac.i || 0) + ' boletins'}</span>`);
-  const fq = !it.auto && ['trimestral', 'semestral', 'anual'].includes(it.tarefa?.recorrencia) ? freqDe(it.tarefa.recorrencia) : null;
+  // etiqueta da frequência em toda tarefa que repete (04/12/2026, pedido dele:
+  // "crie uma etiqueta aqui se é semanal ou mensal"), nas cores da legenda
+  const fq = !it.auto && it.tarefa ? freqDe(freqDaTarefa(it.tarefa)) : null;
   if (fq) meta.unshift(`<span class="cr-freq" style="--fc:${fq.cor}">${fq.rot}</span>`);
   if (it.checklist) meta.push(seloCk(it));
   if (it.acumuladas?.length && !feito) meta.push(`<span class="ruim">${it.acumuladas.length + 1} acumuladas</span>`);

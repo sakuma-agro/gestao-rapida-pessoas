@@ -776,7 +776,7 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 @media (max-width:520px){.cr-h-bq{padding:4px 7px;font-size:11px}}
 /* No ano + Trimestral (02/12/2026) */
 .cr-h-sec.ano{border-left-color:#C278F2}
-.cr-freq{display:inline-block;padding:0 6px;border-radius:4px;font-weight:600;color:#fff;background:var(--fc,#888)}
+.cr-freq{display:inline-block;padding:0 7px;border-radius:4px;font-weight:700;font-size:11px;line-height:17px;color:#fff;background:var(--fc,#888)}
 /* Painel Pacotes (02/12/2026) */
 .cr-pc-cab{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .cr-pc-kpis{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
