@@ -815,3 +815,17 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
    em maiúsculo. Etiquetas e detalhes (small) continuam como estão. */
 .cr-h-tit,.cr-rot-tit,.cr-rs-t,.cr-ev,.cr-item-txt>b,.cr-card>b,.cr-at-txt>b,.cr-tk-tit,#crTit,#crForm>h3{text-transform:uppercase}
 .cr-h-tit small,.cr-rot-tit small,.cr-rot-tit .cr-rot-foco,.cr-item-txt>b .cr-num,.cr-card>b small{text-transform:none}
+
+/* Alarme com som no computador (04/12/2026) */
+.cr-alarme-lin{margin-top:6px;font-size:12.5px;color:#51534A}
+.cr-alarme-lin .cr-tk-link{margin-left:6px}
+dialog.cr-alarme{width:min(440px,94vw);border:0;border-radius:14px;padding:0;box-shadow:0 18px 50px rgba(27,35,43,.35)}
+dialog.cr-alarme::backdrop{background:rgba(27,35,43,.45)}
+.cr-alarme-cx{padding:18px 20px;border-top:6px solid #84BD00;border-radius:14px}
+.cr-alarme-cx h3{margin:0 0 10px;font-size:18px;color:#1B232B;animation:crAlPisca 1s steps(2) infinite}
+.cr-alarme-cx ul{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+.cr-alarme-cx li{display:grid;gap:2px;padding:8px 10px;background:#f3f8e6;border-radius:8px}
+.cr-alarme-cx li span{font-size:13px;color:#51534A}
+.cr-alarme-bts{display:flex;flex-wrap:wrap;gap:8px}
+@keyframes crAlPisca{50%{color:#744F28}}
+@media (prefers-reduced-motion:reduce){.cr-alarme-cx h3{animation:none}}

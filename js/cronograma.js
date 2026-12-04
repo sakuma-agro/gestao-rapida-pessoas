@@ -3590,7 +3590,8 @@ async function ativarAvisos() {
   const me = eu();
   if (!me) throw new Error('Seu nome não está entre as pessoas do escritório (Reunião semanal › Responsáveis).');
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') throw new Error(perm === 'denied' ? 'O aviso foi bloqueado. Libere as notificações do app nas configurações do celular.' : 'Permissão não dada.');
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? 'O aviso foi bloqueado. Libere as notificações do app nas configurações do aparelho (no computador: cadeado ao lado do endereço).' : 'Permissão não dada.');
+  destravarSom();
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUB) });
@@ -3615,12 +3616,13 @@ async function desenharAvisos(el) {
   const s = await situacaoAvisos();
   const txt = {
     ok: '📳 Avisos ativados neste aparelho. <button type="button" class="cr-tk-link" data-av="sair">desativar</button>',
-    pode: '<button type="button" class="btn principal cr-av-bt" data-av="ativar">📳 Ativar avisos neste celular</button> <small>para o lembrete vibrar aqui</small>',
-    negado: '⚠ As notificações do app estão bloqueadas neste aparelho. Libere nas configurações do celular (Notificações › LOP) e volte aqui.',
+    pode: '<button type="button" class="btn principal cr-av-bt" data-av="ativar">📳 Ativar avisos neste aparelho</button> <small>no celular vibra; no computador aparece no canto da tela</small>',
+    negado: '⚠ As notificações do app estão bloqueadas neste aparelho. No celular: configurações › Notificações › LOP. No computador: cadeado ao lado do endereço › Notificações › Permitir. Depois volte aqui.',
     'ios-instalar': '📱 No iPhone o aviso só funciona com o app na Tela de Início: toque em Compartilhar › Adicionar à Tela de Início e abra por lá.',
     'sem-suporte': 'Este navegador não recebe avisos. No celular, use o app instalado (Chrome no Android; Tela de Início no iPhone).',
   }[s];
-  el.innerHTML = txt;
+  el.innerHTML = txt + linhaAlarme();
+  ligarLinhaAlarme(el, () => desenharAvisos(el));
   el.querySelectorAll('[data-av]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     try {
@@ -3678,6 +3680,140 @@ export async function abrirTarefaAtalho(chave) {
   const it = its.find(x => x.chave === chave) || its.find(x => x.tarefa && `t:${x.tarefa.id}` === String(chave).split(':').slice(0, 2).join(':'));
   if (it) abrirTarefa(it.chave);
 }
+
+/* ---------------- alarme com som no computador (04/12/2026, pedido dele) ----------------
+   "Quando usar no computador, conseguimos colocar alertas das atividades
+   vinculados ao PC? Tipo alarme?" O aviso do Web Push já chega no canto da
+   tela, mas não toca. Este alarme roda dentro do app aberto (mesmo
+   minimizado ou em outra aba): na hora do lembrete (com o "avisar N min
+   antes") toca um bip repetido e abre uma janela com Concluir / Adiar
+   10 min / Abrir. Só para o responsável da vez (igual ao push). Liga e
+   desliga por aparelho; vem ligado no computador e desligado no celular
+   (lá o push já vibra). Fecha sozinho depois de 3 min tocando. */
+const ALARME_LIG = 'gr.alarme.ligado', ALARME_FEITOS = 'gr.alarme.feitos', ALARME_ADIA = 'gr.alarme.adiar';
+const ehToque = () => matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+const alarmeLigado = () => { const v = ler(ALARME_LIG, null); return v == null ? !ehToque() : !!v; };
+let somCtx = null;
+function destravarSom() {
+  try {
+    if (!somCtx) somCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (somCtx.state === 'suspended') somCtx.resume();
+  } catch {}
+}
+// o navegador só deixa tocar som depois de um toque/clique na página
+['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { if (alarmeLigado()) destravarSom(); }, { passive: true }));
+function bip() {
+  try {
+    destravarSom();
+    if (!somCtx) return;
+    const t0 = somCtx.currentTime;
+    [0, 0.25, 0.5].forEach((d, i) => {
+      const o = somCtx.createOscillator(), g = somCtx.createGain();
+      o.type = 'square'; o.frequency.value = i === 2 ? 1320 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.25, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.18);
+      o.connect(g).connect(somCtx.destination); o.start(t0 + d); o.stop(t0 + d + 0.2);
+    });
+  } catch {}
+}
+function linhaAlarme() {
+  const on = alarmeLigado();
+  return `<div class="cr-alarme-lin">🔔 Alarme com som neste aparelho <small>(toca com o LOP aberto, mesmo minimizado)</small>:
+    <button type="button" class="cr-tk-link" data-alarme="trocar">${on ? 'ligado — desligar' : 'desligado — ligar'}</button>
+    ${on ? '<button type="button" class="cr-tk-link" data-alarme="testar">testar som</button>' : ''}</div>`;
+}
+function ligarLinhaAlarme(el, redesenhar) {
+  el.querySelectorAll('[data-alarme]').forEach(b => b.onclick = () => {
+    if (b.dataset.alarme === 'testar') { destravarSom(); bip(); return; }
+    gravarLocal(ALARME_LIG, !alarmeLigado());
+    if (alarmeLigado()) { destravarSom(); bip(); }
+    redesenhar();
+  });
+}
+/** Lembretes meus que já venceram e ainda não tocaram neste aparelho. */
+function alarmesVencidos() {
+  const me = eu();
+  if (!me) return [];
+  const agora = Date.now(), feitos = ler(ALARME_FEITOS, {}), adia = ler(ALARME_ADIA, {}), out = [];
+  for (const it of todosItens()) {
+    const t = it.tarefa;
+    if (it.auto || !t?.lembrete_hora || it.sit === 'feito' || !(it.resps || []).includes(me.id)) continue;
+    const dia = it.comeca || it.data;
+    if (dia < addDias(hoje(), -1) || dia > addDias(hoje(), 2)) continue;
+    const quando = new Date(`${dia}T${horaCurta(t.lembrete_hora)}:00-03:00`);
+    const avisarEm = quando.getTime() - Number(t.lembrete_antes ?? ANTES_PADRAO) * 60000;
+    const id = `${it.chave}|${new Date(avisarEm).toISOString()}`;
+    const quandoToca = adia[id] || avisarEm;
+    if (feitos[id] || agora < quandoToca || agora - quandoToca > 3 * 3600000) continue;
+    out.push({ it, id, quando });
+  }
+  return out;
+}
+let alarmeAberto = null;
+function marcarAlarme(id, adiarMin) {
+  const feitos = ler(ALARME_FEITOS, {}), adia = ler(ALARME_ADIA, {});
+  if (adiarMin) adia[id] = Date.now() + adiarMin * 60000; else { feitos[id] = Date.now(); delete adia[id]; }
+  // limpa o que tem mais de 3 dias
+  const lim = Date.now() - 3 * 86400000;
+  for (const o of [feitos, adia]) for (const k of Object.keys(o)) if (o[k] < lim) delete o[k];
+  gravarLocal(ALARME_FEITOS, feitos); gravarLocal(ALARME_ADIA, adia);
+}
+function tocarAlarme(lista) {
+  if (alarmeAberto) return;
+  // <dialog> em modo modal: fica por cima até de outra janela aberta do app
+  const caixa = document.createElement('dialog');
+  caixa.className = 'cr-alarme';
+  const linha = ({ it, quando }) => `<li><b>${seloNum(it)} ${esc(it.titulo)}</b><span>⏰ ${esc(quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }))}${it.data !== hoje() ? ' · ' + esc(br(it.comeca || it.data)) : ''}</span></li>`;
+  caixa.innerHTML = `<div class="cr-alarme-cx">
+      <h3>🔔 Lembrete do Rastro</h3>
+      <ul>${lista.map(linha).join('')}</ul>
+      <div class="cr-alarme-bts">
+        <button type="button" class="btn principal" data-al="feito">✓ Concluir${lista.length > 1 ? ' todas' : ''}</button>
+        <button type="button" class="btn" data-al="adiar">⏰ Adiar 10 min</button>
+        ${lista.length === 1 ? '<button type="button" class="btn" data-al="abrir">Abrir a tarefa</button>' : ''}
+        <button type="button" class="btn" data-al="ok">Ok, vi</button>
+      </div></div>`;
+  document.body.appendChild(caixa);
+  try { caixa.showModal(); } catch { caixa.setAttribute('open', ''); }
+  caixa.addEventListener('cancel', ev => { ev.preventDefault(); fechar('ok'); });   // Esc = "Ok, vi"
+  const tituloAntes = document.title;
+  let n = 0;
+  bip();
+  const timer = setInterval(() => {
+    n++;
+    document.title = n % 2 ? '🔔 Lembrete!' : tituloAntes;
+    if (n % 2 === 0) bip();
+    if (n >= 180) fechar(null);          // ~3 min tocando: para o som, a janela fica
+  }, 1000);
+  alarmeAberto = { caixa, timer };
+  try { window.focus(); } catch {}
+  function pararSom() { clearInterval(timer); document.title = tituloAntes; }
+  async function fechar(acao) {
+    pararSom();
+    if (acao === null) return;           // só parou de tocar
+    try { caixa.close(); } catch {}
+    caixa.remove(); alarmeAberto = null;
+    for (const { it, id } of lista) {
+      marcarAlarme(id, acao === 'adiar' ? 10 : 0);
+      if (acao === 'feito') { try { await mudar(it, { sit: 'feito' }); } catch (e) { console.warn('[Rastro] alarme concluir', e); } }
+    }
+    if (acao === 'abrir') abrirTarefa(lista[0].it.chave);   // a janela da tarefa abre por cima de qualquer tela
+  }
+  caixa.querySelectorAll('[data-al]').forEach(b => b.onclick = () => fechar(b.dataset.al));
+}
+let alarmeLendo = false, alarmeLeuEm = 0;
+async function verificarAlarmes() {
+  if (alarmeAberto || !alarmeLigado() || !estado.sessao) return;
+  // fora do Rastro os dados não se renovam sozinhos: relê as tarefas de vez em quando
+  if (!visivel() && Date.now() - alarmeLeuEm > 5 * 60000 && !alarmeLendo && navigator.onLine) {
+    alarmeLendo = true; alarmeLeuEm = Date.now();
+    try { await releituraLeve(); } catch {} finally { alarmeLendo = false; }
+  }
+  const l = alarmesVencidos();
+  if (l.length) tocarAlarme(l);
+}
+setInterval(() => { verificarAlarmes().catch(() => {}); }, 20000);
 
 /* ---------------- janela da tarefa estilo Trello (09/11/2026, pedido dele) ----------------
    Tudo à mostra e editável direto: nome (toca e escreve), chips de
