@@ -1968,22 +1968,35 @@ const doHojeVale = i => i.sit !== 'bloqueado' && (i.sit !== 'feito' || (i.feitaE
 const rotinaDoDia = i => !i.auto && ['diaria', 'semanal'].includes(i.tarefa?.recorrencia) && i.data === hoje() && doHojeVale(i);
 const entraHoje = i => (i.focoEm && doHojeVale(i)) || rotinaDoDia(i);
 const horaDe = i => (!i.auto && i.tarefa?.lembrete_hora) ? horaCurta(i.tarefa.lembrete_hora) : '99';
-/* Ordem manual do bloco "Hoje eu tenho que fazer" (07/12/2026, pedido dele:
-   "quero poder movimentar as tarefas de hoje para cima e para baixo"). Guardada
-   em cron_estado na chave 'ordem:hoje' (lista de chaves em checks), separada da
-   ordem do Foco do dia para uma não mexer na outra. A ordem montada à mão manda:
-   horário do lembrete e prioridade só decidem o que ele ainda não moveu, e esse
-   resto fica embaixo do que já foi posto no lugar. */
+/* Ordem do bloco "Hoje eu tenho que fazer" (07/12/2026, pedido dele: "quero
+   poder movimentar as tarefas de hoje para cima e para baixo" e, depois,
+   "coloque por horário, mas deixe maleável para alterar a ordem").
+   1) O horário do lembrete manda: 07:00, 07:15, 07:30… Sem horário fica no fim,
+      por prioridade e data. "Fazer agora" não pula mais para o topo — é só
+      desempate entre tarefas do mesmo horário.
+   2) O que ele move com as setinhas ▲▼ fica onde ele deixou, mesmo contra o
+      horário. Essa ordem fica em cron_estado na chave 'ordem:hoje' (lista de
+      chaves em checks), separada da ordem do Foco do dia.
+   3) Tarefa que ainda não foi movida entra no lugar do horário dela no meio da
+      lista montada à mão, em vez de cair no fim: a das 07:15 entra entre a das
+      07:00 e a das 07:30. */
 const ORDEM_HOJE = 'ordem:hoje';
 const posHoje = () => { const l = estadoDe(ORDEM_HOJE)?.checks || []; return new Map(l.map((k, i) => [k, i])); };
-const ordemHoje = pos => {
+function ordenarHoje(itens, pos = posHoje()) {
   const pf = posFoco();
-  return (a, b) => {
-    const pa = pos.has(a.chave) ? pos.get(a.chave) : 1e9, pb = pos.has(b.chave) ? pos.get(b.chave) : 1e9;
-    if (pa !== pb) return pa - pb;
-    return ((a.prio === 'agora' ? 0 : 1) - (b.prio === 'agora' ? 0 : 1)) || horaDe(a).localeCompare(horaDe(b)) || rankPrio(a) - rankPrio(b) || ordemFoco(a, b, pf);
+  // quem já foi movido à mão, na ordem em que ficou
+  const fixos = itens.filter(i => pos.has(i.chave)).sort((a, b) => pos.get(a.chave) - pos.get(b.chave));
+  const lugar = i => {
+    const n = fixos.findIndex(x => x.chave === i.chave);
+    if (n >= 0) return n;
+    // ainda não movida: encaixa antes da primeira movida com horário maior
+    const j = fixos.findIndex(x => horaDe(x) > horaDe(i));
+    return j < 0 ? fixos.length : j - 0.5;
   };
-};
+  return itens.map(i => ({ i, k: lugar(i) }))
+    .sort((a, b) => a.k - b.k || horaDe(a.i).localeCompare(horaDe(b.i)) || rankPrio(a.i) - rankPrio(b.i) || ordemFoco(a.i, b.i, pf))
+    .map(x => x.i);
+}
 /* ---------------- Pacote boletim (02/12/2026, pedido dele) ----------------
    Seg/qua/sex recolhem os boletins diários dos operadores. Matriz: o Lincoln
    faz tudo (recolhe, vê anomalias, lança e conclui). Quebra Cocão: a Laís
@@ -2226,7 +2239,7 @@ function telaHoje() {
   if (!est.pessoa && est.filtro !== 'minhas' && !acesso.admin && eu() && !est.hAuto) { est.hAuto = true; est.pessoa = eu().id; }
   const pos = posHoje(), base = filtrados(), d7 = addDias(hoje(), 7), d30 = addDias(hoje(), 30);
   const doDia = base.filter(entraHoje);
-  const abertos = doDia.filter(i => i.sit !== 'feito').sort(ordemHoje(pos));
+  const abertos = ordenarHoje(doDia.filter(i => i.sit !== 'feito'), pos);
   const feitos = doDia.filter(i => i.sit === 'feito');
   const noHoje = new Set(doDia.map(i => i.chave));
   const fora = base.filter(i => !i.focoEm && i.sit !== 'feito' && !noHoje.has(i.chave));
