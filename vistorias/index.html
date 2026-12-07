@@ -1228,6 +1228,30 @@ body[data-aba="ex"] #bt-salvar,body[data-aba="ex"] #bt-pdf,body[data-aba="ex"] .
 .ex-dica-val{margin:0 0 16px}
 @media (max-width:640px){ .ex-prazos{grid-template-columns:1fr} }
 
+/* ═══════════ Kits de primeiros socorros (07/12/2026) ═══════════ */
+.ks-num{font-size:15px}
+.ks-alertas{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
+.ks-alertas .ex-selo{font-weight:normal}
+.ks-alertas .ex-selo b{font-weight:bold}
+.ks-itens{width:100%;border-collapse:collapse;margin-top:6px}
+.ks-itens th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--texto-fraco);text-align:left;padding:4px 6px;font-weight:normal}
+.ks-itens td{padding:4px 6px;vertical-align:middle;border-top:1px solid var(--linha)}
+.ks-itens input{width:100%;border:1px solid var(--linha-forte);background:var(--superficie);border-radius:7px;padding:7px 9px;font:inherit;font-size:14px;color:var(--texto)}
+.ks-itens input:focus{border-color:var(--verde);outline:none;box-shadow:0 0 0 3px var(--verde-claro)}
+.ks-itens .ks-c-qtd{width:110px}.ks-itens .ks-c-val{width:160px}.ks-itens .ks-c-sit{width:190px}.ks-itens .ks-c-x{width:40px;text-align:center}
+.ks-tira{border:0;background:none;color:var(--texto-fraco);font-size:18px;cursor:pointer;padding:4px 8px;border-radius:6px}
+.ks-tira:hover{color:#C0392B;background:#FBEDEB}
+.ks-it-bts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+@media (max-width:700px){
+  .ks-itens thead{display:none}
+  .ks-itens tr{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;padding:8px 0;border-top:1px solid var(--linha)}
+  .ks-itens td{border:0;padding:0}
+  .ks-itens td.ks-c-nome{grid-column:1/-1}
+  .ks-itens .ks-c-qtd,.ks-itens .ks-c-val,.ks-itens .ks-c-sit{width:auto}
+  .ks-itens td.ks-c-sit{grid-column:1/-1}
+}
+.ksr-kit td{background:#F4F5F1!important;font-weight:bold}
+
 /* lista impressa: A4 em pé */
 #ex-imprimir{display:none}
 .exr-doc{font-family:Arial,Helvetica,sans-serif;color:#51534A;display:flex;flex-direction:column;gap:4mm;padding:10mm 0 8mm}
@@ -1735,6 +1759,9 @@ body[data-aba="an"] #bt-salvar,body[data-aba="an"] #bt-pdf,body[data-aba="an"] .
     <div id="ex-form" hidden></div>
     <div id="ex-insp" hidden></div>
     <div id="ex-hist" hidden></div>
+    <div id="ex-kit" hidden></div>
+    <div id="ex-kitform" hidden></div>
+    <span id="cont-kit" hidden style="display:none"></span>
   </section>
 
   <!-- ────────── painel vistoria ────────── -->
@@ -7515,12 +7542,13 @@ function exNovo(base){
 
 /* ─────────── telas ─────────── */
 function exMostrar(qual){
-  ["lista","form","insp","hist"].forEach(v=>{ const el=$("#ex-"+v); if(el)el.hidden=v!==qual; });
+  ["lista","form","insp","hist","kit","kitform"].forEach(v=>{ const el=$("#ex-"+v); if(el)el.hidden=v!==qual; });
   exVista=qual;
   aba("ex");
   if(qual==="lista"){ exRenderLista(); exCarregar().then(()=>{ if(!$("#ex-lista").hidden)exRenderLista(); }); }
   else if(qual==="insp"){ exiRender(); exCarregar().then(()=>{ if(exVista==="insp")exiRender(); }); }
   else if(qual==="hist"){ exhRender(); exCarregar().then(()=>{ if(exVista==="hist")exhRender(); }); }
+  else if(qual==="kit"||qual==="kitform"){ if(typeof ksRender==="function")ksRender(qual); }   /* primeiros socorros (07/12/2026) */
   else exRenderForm();
 }
 function exUnidades(){ return [...new Set(exRegs.map(r=>(r.unidade||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR")); }
@@ -7995,7 +8023,7 @@ $("#painel-ex").addEventListener("change",ev=>{
   if(t.dataset.exhF){ exhFiltro[t.dataset.exhF]=t.value; exhRender(); return; }
   if(exiEst&&exVista==="insp"&&t.dataset.exiCab==="unidade"){ exiEst.unidade=t.value; exiGuardar(); exiRender(); }
 });
-window.exIr=function(v){ if(v==="semanal"||v==="trimestral")exiAbrir(v); else exMostrar(v==="hist"?"hist":"lista"); };
+window.exIr=function(v){ if(v==="semanal"||v==="trimestral")exiAbrir(v); else exMostrar(v==="hist"?"hist":v==="kit"?"kit":"lista"); };
 
 /* ─────────── eventos ─────────── */
 $("#painel-ex").addEventListener("click",ev=>{
@@ -8034,11 +8062,305 @@ $("#painel-ex").addEventListener("change",ev=>{
 if(typeof PAINEIS!=="undefined"&&!PAINEIS.includes("ex"))PAINEIS.push("ex");
 const _abaEX=aba;
 aba=function(qual){ _abaEX(qual); if(qual==="ex"&&!$("#ex-lista").hidden)exRenderLista(); };
-$("#t-ex").onclick=()=>exMostrar(exVista==="form"&&exAtual?"form":exVista==="insp"&&exiEst?"insp":exVista==="hist"?"hist":"lista");
+$("#t-ex").onclick=()=>exMostrar(exVista==="form"&&exAtual?"form":exVista==="insp"&&exiEst?"insp":exVista==="hist"?"hist":
+  exVista==="kitform"&&typeof ksAtual!=="undefined"&&ksAtual?"kitform":exVista==="kit"||exVista==="kitform"?"kit":"lista");
 const _abrirAppEX=abrirApp;
 abrirApp=async function(){ const r=await _abrirAppEX.apply(this,arguments); exCarregar().then(()=>{ if(!$("#painel-ex").hidden&&!$("#ex-lista").hidden)exRenderLista(); }); return r; };
 { const qa=new URLSearchParams(location.search); if(qa.get("aba")==="ex"){ const v=qa.get("ex"); if(v)window.exIr(v); else exMostrar("lista"); } }
 if(conectado())exCarregar();
+
+</script>
+<script>
+/* ══════════════════════════════════════════════════════════════════════════
+   Kits de primeiros socorros (07/12/2026, pedido do Guilherme)
+   Equipamentos › Primeiros socorros. Cada kit é cadastrado uma vez, com a
+   lista de itens (nome, quantidade e validade). A situação do kit é a do pior
+   item; item sem validade (tesoura, pinça) não conta. Tabela kits_socorro.
+   Mora dentro do painel dos extintores (vistas "kit" e "kitform").
+   <script> próprio: um erro aqui não derruba o resto do app. Nomes com "ks".
+   ══════════════════════════════════════════════════════════════════════════ */
+const KS_CACHE="sakuma-kit-lista";
+const KS_SUGESTOES=["Gaze estéril","Compressa de gaze","Atadura de crepe 10 cm","Atadura de crepe 15 cm","Esparadrapo","Fita microporosa",
+  "Curativo adesivo","Soro fisiológico 0,9%","Luvas descartáveis","Álcool 70%","Antisséptico (clorexidina)","Algodão","Tesoura sem ponta",
+  "Pinça","Máscara para respiração (RCP)","Manta térmica","Bolsa de gelo instantâneo","Tala de imobilização","Saco para resíduo","Termômetro"];
+const KS_BASICOS=["Gaze estéril","Atadura de crepe 10 cm","Esparadrapo","Curativo adesivo","Soro fisiológico 0,9%","Luvas descartáveis","Álcool 70%","Tesoura sem ponta"];
+let ksRegs=[], ksCarregou=false, ksOffline=false, ksAtual=null, ksSalvando=false;
+let ksFiltro={sit:"todos",unidade:"",busca:""};
+
+/* ─────────── situação ─────────── */
+const ksItens=r=>(r&&r.itens||[]).filter(i=>String(i.nome||"").trim());
+function ksSituacao(r){
+  const ds=ksItens(r).map(i=>i.validade).filter(Boolean);
+  if(!ds.length)return "sem";
+  return ds.map(exSitData).sort((a,b)=>EX_ORDEM[a]-EX_ORDEM[b])[0];
+}
+/* itens vencidos ou vencendo, do mais urgente para o menos */
+function ksProblemas(r){
+  return ksItens(r).filter(i=>i.validade&&["venc","breve"].includes(exSitData(i.validade)))
+    .sort((a,b)=>String(a.validade).localeCompare(String(b.validade)));
+}
+function ksProxima(r){ return ksItens(r).filter(i=>i.validade).sort((a,b)=>String(a.validade).localeCompare(String(b.validade)))[0]||null; }
+function ksSeloItem(i){ return i.validade?exSelo(i.validade):`<span class="ex-selo sem">sem validade</span>`; }
+
+/* ─────────── base ─────────── */
+function ksGuardarCache(){ try{ localStorage.setItem(KS_CACHE,JSON.stringify(ksRegs)); }catch(e){} }
+async function ksCarregar(){
+  if(!conectado()){
+    ksOffline=true; try{ ksRegs=JSON.parse(localStorage.getItem(KS_CACHE)||"[]"); }catch(e){ ksRegs=[]; }
+    ksCarregou=true; ksContador(); return;
+  }
+  try{
+    ksRegs=(await rest("kits_socorro?select=*&ativo=eq.true&order=codigo.asc"))||[];
+    ksOffline=false; ksCarregou=true; ksGuardarCache();
+  }catch(e){
+    console.warn("kits de primeiros socorros",e);
+    ksOffline=true; ksCarregou=true;
+    try{ ksRegs=JSON.parse(localStorage.getItem(KS_CACHE)||"[]"); }catch(x){ ksRegs=[]; }
+  }
+  ksContador();
+}
+function ksContador(){
+  const n=ksRegs.filter(r=>["venc","breve"].includes(ksSituacao(r))).length;
+  const c=$("#cont-kit"); if(c){ c.textContent=String(n); c.hidden=!n; }
+}
+function ksNovo(base){ return Object.assign({id:uuid(),_novo:true,codigo:"",unidade:"",local:"",itens:[],obs:""},base||{}); }
+function ksUnidades(){ return [...new Set([...ksRegs,...exRegs].map(r=>(r.unidade||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR")); }
+
+async function ksSalvar(outro){
+  if(ksSalvando||!ksAtual)return;
+  const r=ksAtual;
+  r.codigo=String(r.codigo||"").trim();
+  if(!r.codigo){ toast("Preencha a identificação do kit."); const c=$("#ks-codigo"); if(c)c.focus(); return; }
+  const itens=(r.itens||[]).map(i=>({nome:String(i.nome||"").trim(),qtd:String(i.qtd||"").trim(),validade:i.validade||""})).filter(i=>i.nome);
+  const semNome=(r.itens||[]).find(i=>!String(i.nome||"").trim()&&(i.qtd||i.validade));
+  if(semNome){ toast("Tem item com quantidade ou validade mas sem nome. Preencha o nome ou tire a linha."); return; }
+  const rep=ksRegs.find(x=>x.id!==r.id&&String(x.codigo).trim().toLowerCase()===r.codigo.toLowerCase()&&(x.unidade||"")===(r.unidade||""));
+  if(rep&&!confirm(`Já existe o kit ${r.codigo}${r.unidade?" em "+r.unidade:""}. Salvar outro com o mesmo nome?`))return;
+  if(!conectado()){ toast("Sem conexão com a base: o cadastro precisa de rede para ser salvo."); return; }
+  ksSalvando=true; const bt=$("#ks-salvar"); if(bt)bt.disabled=true;
+  try{
+    const corpo={codigo:r.codigo,unidade:r.unidade||null,local:r.local||null,itens,obs:r.obs||null};
+    let d;
+    if(r._novo){ corpo.id=r.id; d=await rest("kits_socorro",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(corpo)}); }
+    else d=await rest(`kits_socorro?id=eq.${encodeURIComponent(r.id)}`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(corpo)});
+    if(!d||!d.length)throw new Error("A base não confirmou a gravação.");
+    const novo=d[0];
+    ksRegs=[...ksRegs.filter(x=>x.id!==novo.id),novo].sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR",{numeric:true}));
+    ksGuardarCache(); ksContador();
+    if(outro){
+      /* próximo kit: mantém a unidade e a mesma lista de itens (costumam ser comprados juntos) */
+      ksAtual=ksNovo({unidade:r.unidade,itens:itens.map(i=>({...i}))});
+      toast(`Kit ${novo.codigo} salvo. Cadastre o próximo.`);
+      ksRender("kitform"); const c=$("#ks-codigo"); if(c)c.focus();
+    }else{ toast(`Kit ${novo.codigo} salvo.`); ksAtual=null; exMostrar("kit"); }
+  }catch(e){
+    const m=String(e.message||e);
+    toast(/Failed to fetch|NetworkError|Load failed/i.test(m)?"Sem rede: o kit não foi salvo. Tente de novo com sinal.":"Não deu para salvar: "+m.slice(0,110));
+  }finally{ ksSalvando=false; const b=$("#ks-salvar"); if(b)b.disabled=false; }
+}
+async function ksRemover(){
+  const r=ksAtual; if(!r||r._novo){ ksAtual=null; exMostrar("kit"); return; }
+  if(!confirm(`Tirar o kit ${r.codigo} do cadastro? Ele some da lista, mas fica guardado na base.`))return;
+  try{
+    const d=await rest(`kits_socorro?id=eq.${encodeURIComponent(r.id)}`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({ativo:false})});
+    if(!d||!d.length)throw new Error("A base não confirmou.");
+    ksRegs=ksRegs.filter(x=>x.id!==r.id); ksGuardarCache(); ksContador();
+    toast(`Kit ${r.codigo} tirado do cadastro.`); ksAtual=null; exMostrar("kit");
+  }catch(e){ toast("Não deu para tirar: "+String(e.message).slice(0,110)); }
+}
+
+/* ─────────── telas ─────────── */
+function ksRender(qual){
+  if(qual==="kitform"){ ksRenderForm(); return; }
+  ksRenderLista(); ksCarregar().then(()=>{ if(exVista==="kit")ksRenderLista(); });
+  if(!exCarregou)exCarregar();   /* para a lista de unidades */
+}
+function ksFiltrados(){
+  const b=ksFiltro.busca.trim().toLowerCase();
+  return ksRegs.filter(r=>{
+    if(ksFiltro.sit!=="todos"&&ksSituacao(r)!==ksFiltro.sit)return false;
+    if(ksFiltro.unidade&&(r.unidade||"").trim()!==ksFiltro.unidade)return false;
+    if(b&&![r.codigo,r.unidade,r.local,r.obs,...ksItens(r).map(i=>i.nome)].join(" ").toLowerCase().includes(b))return false;
+    return true;
+  }).sort((a,c)=>EX_ORDEM[ksSituacao(a)]-EX_ORDEM[ksSituacao(c)]||
+    String((ksProxima(a)||{}).validade||"9").localeCompare(String((ksProxima(c)||{}).validade||"9"))||
+    String(a.codigo).localeCompare(String(c.codigo),"pt-BR",{numeric:true}));
+}
+function ksRenderLista(){
+  const alvo=$("#ex-kit"); if(!alvo)return;
+  const base=ksFiltro.unidade?ksRegs.filter(r=>(r.unidade||"").trim()===ksFiltro.unidade):ksRegs;
+  const conta={todos:base.length,venc:0,breve:0,ok:0,sem:0};
+  base.forEach(r=>conta[ksSituacao(r)]++);
+  const kpi=(k,rot,cls)=>`<button type="button" class="ex-kpi ${cls}" data-ks-sit="${k}" aria-pressed="${ksFiltro.sit===k}"><b>${conta[k]}</b><span>${rot}</span></button>`;
+  const unids=[...new Set(ksRegs.map(r=>(r.unidade||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  alvo.innerHTML=`
+    <div class="secao-topo">
+      <h2>Primeiros socorros</h2>
+      <span class="dica">Cadastro dos kits de primeiros socorros com o nome e a validade de cada item. O kit fica com a situação do pior item. Vence em breve = até ${EX_AVISO} dias.</span>
+      <div class="ex-topo-bts">
+        <button class="bt" type="button" data-ks-imprimir>Imprimir lista</button>
+        <button class="btn" type="button" data-ks-novo>＋ Cadastrar kit</button>
+      </div>
+    </div>
+    ${ksOffline?`<p class="ad-aviso">Sem conexão com a base: mostrando o que estava guardado neste aparelho. Para cadastrar ou alterar, precisa de rede.</p>`:""}
+    <div class="ex-kpis">
+      ${kpi("todos","kits","")}${kpi("venc","com item vencido","venc")}${kpi("breve","vencem em breve","breve")}${kpi("ok","em dia","ok")}${kpi("sem","sem data","sem")}
+    </div>
+    <div class="ad-filtros">
+      ${unids.length?`<select id="ks-f-unidade" aria-label="Unidade"><option value="">Todas as unidades</option>${unids.map(u=>`<option ${u===ksFiltro.unidade?"selected":""}>${esc(u)}</option>`).join("")}</select>`:""}
+      <input type="search" id="ks-f-busca" placeholder="Buscar kit, local, item…" value="${esc(ksFiltro.busca)}">
+    </div>
+    <div id="ks-grade" class="ex-grade"></div>`;
+  ksRenderGrade();
+}
+function ksRenderGrade(){
+  const g=$("#ks-grade"); if(!g)return;
+  if(!ksCarregou){ g.innerHTML=`<div class="vazio"><p>Carregando…</p></div>`; return; }
+  const lista=ksFiltrados();
+  if(!lista.length){
+    g.innerHTML=`<div class="vazio"><p>${ksRegs.length?"Nenhum kit com esse filtro.":"Nenhum kit cadastrado. Toque em <b>＋ Cadastrar kit</b>: dá para cadastrar um atrás do outro, sem sair da tela."}</p></div>`;
+    return;
+  }
+  g.innerHTML=lista.map(r=>{
+    const s=ksSituacao(r), its=ksItens(r), prob=ksProblemas(r), prox=ksProxima(r);
+    const alertas=prob.length
+      ?prob.slice(0,6).map(i=>{ const n=exDias(i.validade), st=exSitData(i.validade);
+          return `<span class="ex-selo ${st}"><b>${esc(i.nome)}</b> · ${st==="venc"?`vencido há ${-n} d`:n===0?"vence hoje":`vence em ${n} d`}</span>`; }).join("")
+        +(prob.length>6?`<span class="ex-selo ${s}">+${prob.length-6}</span>`:"")
+      :prox?`<span class="ex-selo ok">próximo: <b>${esc(prox.nome)}</b> · ${exData(prox.validade)}</span>`
+      :`<span class="ex-selo sem">${its.length?"nenhum item com validade":"nenhum item cadastrado"}</span>`;
+    return `<button type="button" class="ex-card ${s}" data-ks-abrir="${esc(r.id)}">
+      <span class="ex-num ks-num">${esc(r.codigo)}</span>
+      <span class="ex-info"><b>${its.length} ite${its.length===1?"m":"ns"} · ${EX_ROT[s]}</b>
+        <small>${esc([r.unidade,r.local].filter(Boolean).join(" · ")||"local não informado")}</small></span>
+      <span class="ks-alertas">${alertas}</span>
+    </button>`;
+  }).join("");
+}
+function ksLinhaItem(i,idx){
+  return `<tr data-ks-linha="${idx}">
+    <td class="ks-c-nome"><input type="text" data-ks-it="${idx}" data-ks-campo="nome" list="ks-sug" value="${esc(i.nome||"")}" placeholder="Nome do item" aria-label="Item"></td>
+    <td class="ks-c-qtd"><input type="text" data-ks-it="${idx}" data-ks-campo="qtd" value="${esc(i.qtd||"")}" placeholder="Ex.: 10 un" aria-label="Quantidade"></td>
+    <td class="ks-c-val"><input type="date" data-ks-it="${idx}" data-ks-campo="validade" value="${esc(i.validade||"")}" aria-label="Validade"></td>
+    <td class="ks-c-sit" id="ks-sit-${idx}">${ksSeloItem(i)}</td>
+    <td class="ks-c-x"><button type="button" class="ks-tira" data-ks-tira="${idx}" title="Tirar este item" aria-label="Tirar este item">✕</button></td>
+  </tr>`;
+}
+function ksRenderForm(){
+  const alvo=$("#ex-kitform"); if(!alvo||!ksAtual)return;
+  const r=ksAtual, s=ksSituacao(r);
+  alvo.innerHTML=`
+    <div class="secao-topo">
+      <button class="bt bt-fantasma" type="button" data-ks-voltar>← Primeiros socorros</button>
+      <h2>${r._novo?"Cadastrar kit de primeiros socorros":"Kit "+esc(r.codigo)}</h2>
+      ${r._novo?"":`<span class="ex-selo ${s}">${EX_ROT[s]}</span>`}
+    </div>
+    <div class="cartao"><div class="grade">
+      <div class="campo"><label for="ks-codigo">Identificação do kit *</label><input type="text" id="ks-codigo" data-ks="codigo" value="${esc(r.codigo)}" placeholder="Ex.: KIT-01" autocomplete="off"></div>
+      <div class="campo"><label for="ks-unidade">Unidade / fazenda</label><input type="text" id="ks-unidade" data-ks="unidade" list="ks-unidades" value="${esc(r.unidade||"")}" placeholder="Fazenda Morro Branco"></div>
+      <div class="campo"><label for="ks-local">Local</label><input type="text" id="ks-local" data-ks="local" value="${esc(r.local||"")}" placeholder="Galpão de máquinas, ônibus 3"></div>
+    </div></div>
+    <datalist id="ks-unidades">${ksUnidades().map(u=>`<option value="${esc(u)}">`).join("")}</datalist>
+    <datalist id="ks-sug">${KS_SUGESTOES.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+    <div class="cartao">
+      <h3 style="margin:0 0 4px">Itens do kit</h3>
+      <p class="dica" style="margin:0">Nome, quantidade e data de vencimento de cada item. Item que não vence (tesoura, pinça) pode ficar sem data.</p>
+      <table class="ks-itens"><thead><tr><th>Item</th><th>Quantidade</th><th>Vencimento</th><th>Situação</th><th></th></tr></thead>
+        <tbody id="ks-corpo">${(r.itens||[]).map(ksLinhaItem).join("")}</tbody></table>
+      ${(r.itens||[]).length?"":`<p class="dica" id="ks-sem-itens">Nenhum item ainda.</p>`}
+      <div class="ks-it-bts">
+        <button class="bt" type="button" data-ks-add>＋ Adicionar item</button>
+        ${(r.itens||[]).length?"":`<button class="bt bt-fantasma" type="button" data-ks-basicos>Começar com a lista básica</button>`}
+      </div>
+    </div>
+    <div class="cartao"><div class="grade"><div class="campo largo"><label for="ks-obs">Observação</label><textarea id="ks-obs" data-ks="obs" placeholder="Ex.: reposto em 12/2026">${esc(r.obs||"")}</textarea></div></div></div>
+    <div class="ad-acoes" style="margin-top:16px">
+      <button class="btn" type="button" id="ks-salvar">Salvar</button>
+      ${r._novo?`<button class="btn secundario" type="button" data-ks-salvar-outro>Salvar e cadastrar outro</button>`:""}
+      <button class="bt bt-fantasma bt-perigo" type="button" data-ks-remover style="margin-left:auto">${r._novo?"Cancelar":"Tirar do cadastro"}</button>
+    </div>`;
+}
+function ksAddItem(nome){
+  ksAtual.itens=ksAtual.itens||[];
+  ksAtual.itens.push({nome:nome||"",qtd:"",validade:""});
+}
+
+/* ─────────── lista impressa (A4 em pé) ─────────── */
+function ksImprimir(){
+  const lista=ksFiltrados();
+  if(!lista.length){ toast("Nenhum kit na lista para imprimir."); return; }
+  const conta={venc:0,breve:0,ok:0,sem:0}; lista.forEach(r=>conta[ksSituacao(r)]++);
+  const filtro=[ksFiltro.unidade||"Todas as unidades",ksFiltro.sit!=="todos"?EX_ROT[ksFiltro.sit]:""].filter(Boolean).join(" · ");
+  const linhas=lista.map(r=>{
+    const s=ksSituacao(r), its=ksItens(r).slice().sort((a,b)=>EX_ORDEM[a.validade?exSitData(a.validade):"ok"]-EX_ORDEM[b.validade?exSitData(b.validade):"ok"]||String(a.nome).localeCompare(String(b.nome),"pt-BR"));
+    return `<tr class="ksr-kit"><td colspan="3">${esc(r.codigo)} · ${esc([r.unidade,r.local].filter(Boolean).join(" · ")||"local não informado")}</td><td class="exr-${s}">${EX_ROT[s]}</td></tr>
+      ${its.length?its.map(i=>{ const st=i.validade?exSitData(i.validade):"";
+        return `<tr><td>${esc(i.nome)}</td><td>${esc(i.qtd||"—")}</td><td class="${st?"exr-"+st:""}">${i.validade?exData(i.validade):"—"}</td><td class="${st?"exr-"+st:""}">${st?EX_ROT[st]:"sem validade"}</td></tr>`; }).join("")
+        :`<tr><td colspan="4">Nenhum item cadastrado.</td></tr>`}`;
+  }).join("");
+  const alvo=$("#ex-imprimir");
+  alvo.innerHTML=`<div class="exr-doc">
+    <header class="adr-cab"><div><h1>Controle dos kits de primeiros socorros</h1><p>${esc(filtro)} · emitido em ${exData(exHoje())}</p></div><img src="${LOGO}" alt="SAKUMA Agronegócios"></header>
+    <div class="adr-kpis exr-kpis">
+      <div><b>${lista.length}</b><span>kits</span></div>
+      <div class="exr-k-venc"><b>${conta.venc}</b><span>com item vencido</span></div>
+      <div class="ag"><b>${conta.breve}</b><span>vencem em ${EX_AVISO} dias</span></div>
+      <div class="ok"><b>${conta.ok}</b><span>em dia</span></div>
+    </div>
+    <table class="adr-ind exr-tab"><thead><tr><th>Item</th><th>Quantidade</th><th>Vencimento</th><th>Situação</th></tr></thead><tbody>${linhas}</tbody></table>
+    <footer class="adr-rod"><span>SAKUMA Agronegócios · Kits de primeiros socorros · NR-7</span>${typeof docLop==="function"?docLop():""}</footer>
+  </div>`;
+  const st=document.createElement("style"); st.id="ex-pagina";
+  st.textContent="@media print{@page{size:A4 portrait;margin:0 10mm}}";
+  document.head.appendChild(st);
+  document.body.classList.add("ex-imprimindo");
+  const limpar=()=>{ document.body.classList.remove("ex-imprimindo"); st.remove(); alvo.innerHTML=""; window.removeEventListener("afterprint",limpar); };
+  window.addEventListener("afterprint",limpar);
+  setTimeout(()=>{ try{ window.print(); }catch(e){ toast("A impressão foi bloqueada aqui."); limpar(); } },150);
+}
+
+/* ─────────── eventos ─────────── */
+$("#painel-ex").addEventListener("click",ev=>{
+  if(exVista!=="kit"&&exVista!=="kitform")return;
+  const q=s=>ev.target.closest(s); let el;
+  if(q("[data-ks-novo]")){ ksAtual=ksNovo({unidade:ksFiltro.unidade||""}); exMostrar("kitform"); setTimeout(()=>{const c=$("#ks-codigo");if(c)c.focus();},50); return; }
+  if(el=q("[data-ks-sit]")){ ksFiltro.sit=ksFiltro.sit===el.dataset.ksSit&&el.dataset.ksSit!=="todos"?"todos":el.dataset.ksSit; ksRenderLista(); return; }
+  if(el=q("[data-ks-abrir]")){ const r=ksRegs.find(x=>x.id===el.dataset.ksAbrir); if(r){ ksAtual=JSON.parse(JSON.stringify(r)); ksAtual.itens=ksAtual.itens||[]; exMostrar("kitform"); } return; }
+  if(q("[data-ks-voltar]")){ ksAtual=null; exMostrar("kit"); return; }
+  if(q("[data-ks-imprimir]")){ ksImprimir(); return; }
+  if(!ksAtual)return;
+  if(q("#ks-salvar")){ ksSalvar(false); return; }
+  if(q("[data-ks-salvar-outro]")){ ksSalvar(true); return; }
+  if(q("[data-ks-remover]")){ ksRemover(); return; }
+  if(q("[data-ks-add]")){ ksAddItem(""); ksRenderForm();
+    const ins=document.querySelectorAll('#ks-corpo [data-ks-campo="nome"]'); if(ins.length)ins[ins.length-1].focus(); return; }
+  if(q("[data-ks-basicos]")){ KS_BASICOS.forEach(n=>ksAddItem(n)); ksRenderForm(); return; }
+  if(el=q("[data-ks-tira]")){ const i=+el.dataset.ksTira, it=ksAtual.itens[i];
+    if(it&&(it.nome||it.validade)&&!confirm(`Tirar "${it.nome||"este item"}" do kit?`))return;
+    ksAtual.itens.splice(i,1); ksRenderForm(); return; }
+});
+$("#painel-ex").addEventListener("input",ev=>{
+  if(exVista!=="kit"&&exVista!=="kitform")return;
+  const t=ev.target;
+  if(t.id==="ks-f-busca"){ ksFiltro.busca=t.value; ksRenderGrade(); return; }
+  if(!ksAtual)return;
+  if(t.dataset.ks){ ksAtual[t.dataset.ks]=t.value; return; }
+  if(t.dataset.ksIt!=null){ const it=ksAtual.itens[+t.dataset.ksIt]; if(it)it[t.dataset.ksCampo]=t.value; }
+});
+$("#painel-ex").addEventListener("change",ev=>{
+  if(exVista!=="kit"&&exVista!=="kitform")return;
+  const t=ev.target;
+  if(t.id==="ks-f-unidade"){ ksFiltro.unidade=t.value; ksRenderLista(); return; }
+  if(!ksAtual||t.dataset.ksIt==null)return;
+  const i=+t.dataset.ksIt, it=ksAtual.itens[i]; if(!it)return;
+  it[t.dataset.ksCampo]=t.value;
+  if(t.dataset.ksCampo==="validade"){ const c=$("#ks-sit-"+i); if(c)c.innerHTML=ksSeloItem(it); }
+});
+
+/* ─────────── ligações ─────────── */
+{ const _ab=abrirApp; abrirApp=async function(){ const r=await _ab.apply(this,arguments); ksCarregar().then(()=>{ if(exVista==="kit"&&!$("#painel-ex").hidden)ksRenderLista(); }); return r; }; }
+{ const qa=new URLSearchParams(location.search); if(qa.get("aba")==="ex"&&qa.get("ex")==="kit")exMostrar("kit"); }
+if(conectado())ksCarregar();
 
 </script>
 <script>

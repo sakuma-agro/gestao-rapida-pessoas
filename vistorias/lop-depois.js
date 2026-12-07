@@ -122,6 +122,8 @@
       if (qual === "ex") {
         if (exVista === "insp") return exiEst && exiEst.per === "trimestral" ? "vsExTri" : "vsExSem";
         if (exVista === "hist") return "vsExHist";
+        if (exVista === "kit") return "vsKit";
+        if (exVista === "kitform") return null;
         if (exVista === "form") return null;
         return "vsEx";
       }
@@ -149,7 +151,7 @@
       document.getElementById("t-an").click();
       return true;
     }
-    const ex = { vsEx: "lista", vsExSem: "semanal", vsExTri: "trimestral", vsExHist: "hist" }[tela];
+    const ex = { vsEx: "lista", vsExSem: "semanal", vsExTri: "trimestral", vsExHist: "hist", vsKit: "kit" }[tela];
     if (ex && window.exIr) { window.exIr(ex); return true; }
     if (tela === "vsAdNovo") { adAtual = adNovo(); adMostrar("form"); return true; }
     const ad = { vsAdAberto: ["aguardando", "grade"], vsAdFechados: ["concluidos", "grade"], vsAdHist: ["todos", "historico"] }[tela];
@@ -162,12 +164,12 @@
     const p = pai(); if (!p || !p.vistNumeros) return;
     const n = id => { const el = document.getElementById(id);
       return el && !el.hidden ? (parseInt(el.textContent, 10) || 0) : 0; };
-    try { p.vistNumeros({ vsAberto: n("cont-aberto"), vsAnAberto: n("cont-an"), vsAdAberto: n("cont-ad"), vsEx: n("cont-ex") }); } catch (e) {}
+    try { p.vistNumeros({ vsAberto: n("cont-aberto"), vsAnAberto: n("cont-an"), vsAdAberto: n("cont-ad"), vsEx: n("cont-ex"), vsKit: n("cont-kit") }); } catch (e) {}
   }
   let esperaNum = null;
   const observar = () => {
     const ob = new MutationObserver(() => { clearTimeout(esperaNum); esperaNum = setTimeout(avisarNumeros, 150); });
-    ["cont-aberto", "cont-an", "cont-ad", "cont-ex"].forEach(id => {
+    ["cont-aberto", "cont-an", "cont-ad", "cont-ex", "cont-kit"].forEach(id => {
       const el = document.getElementById(id);
       if (el) ob.observe(el, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     });

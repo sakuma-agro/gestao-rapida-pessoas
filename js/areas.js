@@ -172,6 +172,8 @@ const VIST_MODULOS = [
     { id: 'vsSubExSem', nome: 'Inspeção semanal', telas: [['vsExSem', 'Inspeção semanal']] },
     { id: 'vsSubExTri', nome: 'Inspeção trimestral', telas: [['vsExTri', 'Inspeção trimestral']] },
     { id: 'vsSubExHist', nome: 'Histórico das inspeções', telas: [['vsExHist', 'Histórico das inspeções']] },
+    /* 07/12/2026, pedido dele: kits de primeiros socorros com o nome e a validade dos itens */
+    { id: 'vsSubKit', nome: 'Primeiros socorros', telas: [['vsKit', 'Primeiros socorros']] },
   ] },
   { id: 'vsRel', nome: 'Relatórios', icone: 'grafico', subs: [
     { id: 'vsSubPainel', nome: 'Painel geral', telas: [['vsPainel', 'Painel geral']] },
@@ -188,7 +190,7 @@ registrarMenuArea(VIST_MODULOS);
 const ABA_VIST = { vsVistoria: 'vistoria', vsChecklists: 'checklists', vsAberto: 'aberto',
   vsAnNovo: 'an', vsAnAberto: 'an', vsAnHist: 'an',
   vsAdNovo: 'ad', vsAdAberto: 'ad', vsAdFechados: 'ad', vsAdHist: 'ad',
-  vsEx: 'ex', vsExSem: 'ex', vsExTri: 'ex', vsExHist: 'ex', vsPainel: 'pg', vsRelatorio: 'relatorio', vsConfig: 'config' };
+  vsEx: 'ex', vsExSem: 'ex', vsExTri: 'ex', vsExHist: 'ex', vsKit: 'ex', vsPainel: 'pg', vsRelatorio: 'relatorio', vsConfig: 'config' };
 const TELA_DA_ABA = { vistoria: 'vsVistoria', checklists: 'vsChecklists', aberto: 'vsAberto', an: 'vsAnAberto',
   ad: 'vsAdAberto', ex: 'vsEx', pg: 'vsPainel', relatorio: 'vsRelatorio', config: 'vsConfig' };
 /* A barra de módulos pintada agora é a do Vistorias? (cada área pinta a sua) */
@@ -776,7 +778,7 @@ function pintarNumerosVist() {
     if (!n) { el?.remove(); return; }
     if (!el) { el = document.createElement('b'); el.className = 'rb-num'; b.appendChild(el); }
     el.textContent = n > 99 ? '99+' : String(n);
-    el.classList.toggle('rb-num-alerta', t === 'vsEx');
+    el.classList.toggle('rb-num-alerta', t === 'vsEx' || t === 'vsKit');
   });
 }
 aoPintarFaixa(pintarNumerosVist);

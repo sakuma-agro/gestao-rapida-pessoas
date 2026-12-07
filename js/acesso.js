@@ -605,6 +605,8 @@ export function podeTela(tela) {
   if (tela === 'exAso' && acesso.telas.includes(m + ':exRel')) return true;
   /* Riscos por função (19/11/2026): quem já monta os exames por função ganha esta. */
   if (tela === 'exRiscos' && acesso.telas.includes(m + ':exFuncoes')) return true;
+  /* Primeiros socorros (07/12/2026): mora junto dos extintores, então quem vê Extintores ganha esta. */
+  if (tela === 'vsKit' && acesso.telas.includes(m + ':vsEx')) return true;
   return !temRestricao(m) || acesso.telas.includes(m + ':' + tela);
 }
 
@@ -848,7 +850,7 @@ const ICONE_SUB = {
   emprestimo: 'dinheiro', ferias: 'sol', dpRelatorios: 'grafico', dpConfig: 'config',
   vsSubVistoria: 'escudo', vsSubChecklists: 'boletim', vsSubAberto: 'relogio',
   vsSubAnNovo: 'mais', vsSubAnAberto: 'relogio', vsSubAnHist: 'historico',
-  vsSubAdNovo: 'mais', vsSubAdAberto: 'relogio', vsSubAdFechados: 'check', vsSubAdHist: 'historico', vsSubEx: 'extintor', vsSubExSem: 'check', vsSubExTri: 'calendario', vsSubExHist: 'historico', vsSubPainel: 'painel', vsSubRelatorio: 'documento', vsSubConfig: 'config',
+  vsSubAdNovo: 'mais', vsSubAdAberto: 'relogio', vsSubAdFechados: 'check', vsSubAdHist: 'historico', vsSubEx: 'extintor', vsSubExSem: 'check', vsSubExTri: 'calendario', vsSubExHist: 'historico', vsSubKit: 'kit', vsSubPainel: 'painel', vsSubRelatorio: 'documento', vsSubConfig: 'config',
   reuSub: 'reuniao',
   cePainelSub: 'painel', ceReqSub: 'check', ceDocSub: 'documento', cePendSub: 'alerta', ceIndAbsSub: 'relogio', ceIndTurnSub: 'pessoas', ceCrono: 'calendario', ceIndSub: 'grafico', ceCertSub: 'escudo', ceCadSub: 'boletim', ceFaunaSub: 'folha', ceEnergiaSub: 'raio', ceResiduosSub: 'reciclar', ceBalancoSub: 'balanca', ceFornSub: 'predio', ceNcSub: 'alerta', ceMelhSub: 'grafico', ceFbSub: 'reuniao', ceGraspSub: 'pessoas', ceBanhoSub: 'pessoa', ceFolhasEstSub: 'ficha', ceSinalSub: 'etiqueta', ceImpSub: 'ficha', ceClSub: 'check', ceAnSub: 'mapa',
 };
