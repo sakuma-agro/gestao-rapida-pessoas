@@ -3,7 +3,7 @@
 // Estratégia: rede primeiro, cache como reserva.
 // Com internet, o app sempre carrega a versão publicada — nunca fica preso
 // numa versão antiga. Sem internet, cai no que estiver guardado.
-const VERSAO = 'gr-v793';
+const VERSAO = 'gr-v794';
 const ARQUIVOS = [
   './js/temas.js', './img/natal-gorro.v1.png', './img/lop-marca-natal.v1.png', './img/lop-marca-natal-escuro.v1.png',
   './', './index.html', './css/app.css',

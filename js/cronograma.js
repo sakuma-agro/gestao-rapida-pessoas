@@ -243,17 +243,27 @@ const OUT_IR = 'outRec';
    "Irrigação - Lançado" do Lincoln (ir = 'outLanc') tem o checklist das fichas
    de irrigação, marcado pelo Lançado. */
 const OUT_LANC = 'outLanc';
+/* Responsável da ficha (07/12/2026, pedido dele: a Quebra Cocão é da Laís):
+   out_itens.responsavel = quem recolhe E lança aquela ficha. Vazio = padrão:
+   Vinícius recolhe tudo; Lincoln lança a irrigação e Vinícius a outorga.
+   A ficha com responsável próprio sai das tarefas do padrão e entra na tarefa
+   dessa pessoa (ir = 'outResp', com Entregue e Lançado). */
+const OUT_RESP = 'outResp', OUT_RECOLHE = 'reu-vinicius', OUT_LANCA = { irrigacao: 'reu-lincoln', outorga: 'reu-vinicius' };
 function ckOut(mes, t, e) {
   const its = (dados.out?.itens || []).filter(i => !i.desde || i.desde <= mes).sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
   if (!its.length) return null;
-  const lanc = t.ir === OUT_LANC;
-  const grupos = (lanc ? [['irrigacao', 'Lançar a irrigação']] : [['outorga', 'Outorga'], ['irrigacao', 'Irrigação']])
-    .map(([k, g]) => ({ g, i: its.filter(i => i.tipo === k).map(i => lanc ? { t: i.nome + (i.produtor && !/\((sk|g8)\)/i.test(i.nome) ? ` (${i.produtor})` : ''), id: i.id, out: true } : { t: i.nome, ir: OUT_IR, id: i.id, out: true }) }))
-    .filter(g => g.i.length);
+  const nomeL = i => i.nome + (i.produtor && !/\((sk|g8)\)/i.test(i.nome) ? ` (${i.produtor})` : '');
+  const padrao = its.filter(i => !i.responsavel), meus = its.filter(i => i.responsavel && i.responsavel === t.responsavel_id);
+  const ent = i => ({ t: i.nome, ir: OUT_IR, id: i.id, out: true }), lan = i => ({ t: nomeL(i), id: i.id, out: true, lanc: true });
+  const grupos = (t.ir === OUT_RESP ? [['Entregue', meus.map(ent)], ['Lançado', meus.map(lan)]]
+    : t.ir === OUT_LANC ? [['Lançar a irrigação', padrao.filter(i => i.tipo === 'irrigacao').map(lan)]]
+    : [['Outorga', padrao.filter(i => i.tipo === 'outorga').map(ent)], ['Irrigação', padrao.filter(i => i.tipo === 'irrigacao').map(ent)]])
+    .map(([g, i]) => ({ g, i })).filter(g => g.i.length);
+  if (!grupos.length) return null;
   const proprios = (Array.isArray(t.checklist) ? t.checklist : []).filter(g => (g.i || []).length);
-  const ok = new Set((dados.out.rec || []).filter(r => r.mes === mes && (lanc ? r.lancado : r.recebido)).map(r => r.item_id));
+  const doMes = (dados.out.rec || []).filter(r => r.mes === mes), ok = new Set(doMes.filter(r => r.recebido).map(r => r.item_id)), okL = new Set(doMes.filter(r => r.lancado).map(r => r.item_id));
   const chavesProprias = new Set(proprios.flatMap(g => g.i.map(x => `${g.g}|${txtCk(x)}`)));
-  const checks = [...grupos.flatMap(gr => gr.i.filter(x => ok.has(x.id)).map(x => `${gr.g}|${x.t}`)),
+  const checks = [...grupos.flatMap(gr => gr.i.filter(x => (x.lanc ? okL : ok).has(x.id)).map(x => `${gr.g}|${x.t}`)),
     ...((e?.checks) || []).filter(k => chavesProprias.has(k))];
   return { checklist: [...grupos, ...proprios], checks };
 }
@@ -1220,7 +1230,7 @@ function todosItens() {
           else if (f && f < tot && it.sit === 'afazer') it.sit = 'fazendo';
         }
       }
-      if (t.ir === OUT_IR || t.ir === OUT_LANC) {
+      if (t.ir === OUT_IR || t.ir === OUT_LANC || t.ir === OUT_RESP) {
         const it = itens[itens.length - 1], mesRef = mesAntes(d), o = ckOut(mesRef, t, rep ? estadoDe(chave) : t);
         if (o) {
           Object.assign(it, o, { ckOut: true, mesOut: mesRef });
@@ -2220,11 +2230,11 @@ function painelIrrigacao() {
   const quando = (d, p) => `${esc(brCurto(iso(new Date(d || Date.now()))))}${p ? ' · ' + esc(p.split(' ')[0]) : ''}`;
   const linha = i => {
     const r = recIrr(m, i.id), ok = !!r?.recebido, la = ok && !!r.lancado, nm = esc(i.nome);
-    const st = la ? `✓ lançado ${quando(r.lancado_em, r.lancado_por)}` : ok ? `falta lançar · ${i.tipo === 'irrigacao' ? 'Lincoln' : 'Vinícius'}` : 'não entregue';
+    const st = la ? `✓ lançado ${quando(r.lancado_em, r.lancado_por)}` : ok ? `falta lançar · ${esc(primNome(i.responsavel || OUT_LANCA[i.tipo]))}` : `não entregue${i.responsavel ? ' · ' + esc(primNome(i.responsavel)) : ''}`;
     return `<div class="cr-irr-l${la ? ' ok' : ok ? ' ent' : ''}"><span class="cr-irr-n"${ok ? ` title="Entregue ${quando(r.recebido_em, r.recebido_por)}"` : ''}>${esc(nomeIrr(i))}<small>${st}</small></span>
       <label title="Entregue"><input type="checkbox" data-irck="${esc(i.id)}" ${ok ? 'checked' : ''} aria-label="${nm}: entregue"></label>
       <label title="${ok ? 'Lançado' : 'Marque Entregue primeiro'}"><input type="checkbox" data-irla="${esc(i.id)}" ${la ? 'checked' : ''} ${ok ? '' : 'disabled'} aria-label="${nm}: lançado"></label>
-      <button type="button" class="cr-irr-ob" data-irobs="${esc(i.id)}" title="Observação" aria-label="Observação de ${nm}">✎</button>${r?.obs ? `<p>${esc(r.obs)}</p>` : ''}</div>`;
+      <button type="button" class="cr-irr-ob" data-irobs="${esc(i.id)}" title="Responsável e observação" aria-label="Responsável e observação de ${nm}">✎</button>${r?.obs ? `<p>${esc(r.obs)}</p>` : ''}</div>`;
   };
   const coluna = f => {
     const li = l.filter(i => fazIrr(i) === f), q = li.filter(i => recIrr(m, i.id)?.recebido).length, p = li.filter(i => recIrr(m, i.id)?.lancado).length;
@@ -2281,14 +2291,39 @@ function abrirNovaFicha() {
       dados.out.locais.push(r.data); lid = r.data.id;
     }
     const mesmas = itensIrr().filter(i => i.local_id === lid && i.tipo === tipo), todas = itensIrr();
+    const daFaz = itensIrr().filter(i => i.local_id === lid), respFaz = daFaz.length && daFaz.every(i => i.responsavel === daFaz[0].responsavel) ? daFaz[0].responsavel : null; // fazenda toda de uma pessoa: a nova também
     const ordem = mesmas.length ? mesmas[mesmas.length - 1].ordem : Math.max(0, ...todas.map(i => i.ordem || 0)) + 10;
-    const r = await c.from('out_itens').insert({ nome: completo, tipo, local_id: lid, produtor: prod, ordem, desde }).select('*').single().then(x => x, e => ({ error: e }));
+    const r = await c.from('out_itens').insert({ nome: completo, tipo, local_id: lid, produtor: prod, ordem, desde, ...(respFaz ? { responsavel: respFaz } : {}) }).select('*').single().then(x => x, e => ({ error: e }));
     if (r.error) return falhou(r.error);
     dados.out.itens.push(r.data); salvarCache(); d.close();
     if (est.irrMes < desde && desde <= hoje().slice(0, 7)) est.irrMes = desde;
     desenhar();
   };
   $('nfForm').onsubmit = ev => { if (ev.submitter?.value !== 'x') { ev.preventDefault(); $('nfOk').click(); } };
+  d.showModal();
+}
+/* ✎ da ficha: quem é o responsável (da ficha ou da fazenda toda) e a observação do mês. */
+function abrirFichaIrr(id) {
+  const d = dialogo(), i = itensIrr().find(x => x.id === id), m = est.irrMes, o = recIrr(m, id)?.obs || ''; if (!i) return;
+  const irmas = itensIrr().filter(x => x.local_id === i.local_id), pad = i.tipo === 'irrigacao' ? 'Vinícius recolhe, Lincoln lança' : 'Vinícius recolhe e lança';
+  d.innerHTML = `<form method="dialog" id="fiForm"><h3>✎ ${esc(fazIrr(i))} · ${esc(nomeIrr(i))}</h3>
+    <label class="campo">Responsável (recolhe e lança)<select id="fiResp"><option value="">Padrão — ${pad}</option>${pessoasAtivas().map(p => `<option value="${esc(p.id)}" ${p.id === i.responsavel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
+    ${irmas.length > 1 ? `<label class="cr-fi-t"><input type="checkbox" id="fiTodas"> Usar para as ${irmas.length} fichas da ${esc(fazIrr(i))}</label>` : ''}
+    <label class="campo">Observação de ${esc(nomeMesIrr(m).toLowerCase())}<input type="text" id="fiObs" maxlength="200" value="${esc(o)}" placeholder="Ex.: não teve irrigação no mês"></label>
+    <div class="barra fim"><button class="btn" value="x">Cancelar</button><button type="button" class="btn principal" id="fiOk">Salvar</button></div></form>`;
+  $('fiOk').onclick = async () => {
+    const resp = $('fiResp').value || null, obs = limpo($('fiObs').value) || null, alvos = ($('fiTodas')?.checked ? irmas : [i]).filter(x => (x.responsavel || null) !== resp);
+    $('fiOk').disabled = true;
+    if (alvos.length) {
+      const semRede = !estado.cliente || !navigator.onLine;
+      const { error } = semRede ? { error: 'sem internet' } : await estado.cliente.from('out_itens').update({ responsavel: resp }).in('id', alvos.map(x => x.id)).then(x => x, e => ({ error: e }));
+      if (error) { console.warn('[Rastro] responsável da ficha', error); alert(semRede ? 'Sem internet agora. Tente quando a conexão voltar.' : 'Não consegui salvar. Tente de novo.'); $('fiOk').disabled = false; return; }
+      alvos.forEach(x => { x.responsavel = resp; }); salvarCache();
+    }
+    if (obs !== (o || null) && !await gravarOutReg(m, id, { obs })) { $('fiOk').disabled = false; return; }
+    d.close(); desenhar();
+  };
+  $('fiForm').onsubmit = ev => { if (ev.submitter?.value !== 'x') { ev.preventDefault(); $('fiOk').click(); } };
   d.showModal();
 }
 function ligarIrrigacao() {
@@ -2303,11 +2338,7 @@ function ligarIrrigacao() {
   r.querySelectorAll('[data-irck]').forEach(c => c.onchange = async () => {
     if (!c.checked && recIrr(est.irrMes, c.dataset.irck)?.lancado && !confirm('Esta ficha já está como lançada. Desmarcar a entrega e o lançamento?')) { c.checked = true; return; }
     c.disabled = true; await gravarOut(est.irrMes, c.dataset.irck, c.checked); desenhar(); });
-  r.querySelectorAll('[data-irobs]').forEach(b => b.onclick = async () => {
-    const m = est.irrMes, o = recIrr(m, b.dataset.irobs), t = prompt('Observação desta ficha (ex.: não teve irrigação no mês):', o?.obs || '');
-    if (t === null) return;
-    await gravarOutReg(m, b.dataset.irobs, { obs: limpo(t).slice(0, 200) || null }); desenhar();
-  });
+  r.querySelectorAll('[data-irobs]').forEach(b => b.onclick = () => abrirFichaIrr(b.dataset.irobs));
   if ($('irZap')) $('irZap').onclick = () => {
     const f = itensIrr(est.irrMes).filter(i => !recIrr(est.irrMes, i.id)?.recebido);
     const t = `*Fichas de irrigação e outorga — ${nomeMesIrr(est.irrMes)}*\nAinda faltam ${f.length}:` +
@@ -3787,7 +3818,7 @@ function blocoCk(it) {
     <div class="cr-ckcab"><b>☑ Checklist</b>
       <span class="cr-ckbts"><button type="button" class="cr-ckocultar" id="crCkOcultar">${ocultarMarcados ? 'Mostrar marcados' : 'Ocultar marcados'}</button></span></div>
     ${it.ckDoApp ? `<p class="dc-sem" style="margin:2px 0 6px">Itens do cadastro de Custo Base › Adm mensais (${esc(it.mesAdm.slice(5, 7) + '/' + it.mesAdm.slice(0, 4))}). Marcar aqui marca "Lançado" lá; para incluir ou tirar um item, use o cadastro.</p>` : ''}
-    ${it.ckOut ? `<p class="dc-sem" style="margin:2px 0 6px">Fichas de ${esc(it.mesOut.slice(5, 7) + '/' + it.mesOut.slice(0, 4))} da aba Irrigação. Marcar aqui marca "${it.tarefa?.ir === OUT_LANC ? 'Lançado' : 'Entregue'}" lá; para incluir ou tirar uma ficha, use Cadastros › Itens do recolhimento.</p>` : ''}
+    ${it.ckOut ? `<p class="dc-sem" style="margin:2px 0 6px">Fichas de ${esc(it.mesOut.slice(5, 7) + '/' + it.mesOut.slice(0, 4))} da aba Irrigação. Marcar aqui marca lá também; para incluir ou tirar uma ficha, use Cadastros › Itens do recolhimento.</p>` : ''}
     <div class="cr-ckprog"><span id="crCkPct">${pct}%</span><span class="cr-ckbar g${pct === 100 ? ' ok' : ''}"><i id="crCkBar" style="width:${pct}%"></i></span><span id="crCkCont">${feitos}/${tot}</span></div>
     ${it.checklist.map((g, gi) => { const sem = umGrupo && (norm(g.g) === norm(it.titulo) || norm(g.g) === 'checklist'); return `<fieldset class="cr-ckg">${sem && !edita ? '' : `<legend>${sem ? '' : esc(g.g)}${edita ? ` <button type="button" class="cr-ckexc" data-ckexc="${gi}">Excluir</button>` : ''}</legend>`}
       ${(g.i || []).map((x, xi) => { const ir = irCk(x), on = set.has(chaveCk(g.g, x)); return `<div class="cr-cki${on ? ' on' : ''}">
@@ -3861,7 +3892,7 @@ function ligarCk(d, it) {
     });
     it.checks = marcados;
     if (it.ckDoApp) { const [gi, xi] = c.dataset.ck.split(':').map(Number); gravarAdm(it.mesAdm, it.checklist[gi].i[xi].id, c.checked); }
-    if (it.ckOut) { const [gi, xi] = c.dataset.ck.split(':').map(Number), x = it.checklist[gi].i[xi]; if (x?.out) (it.tarefa?.ir === OUT_LANC ? gravarLanc : gravarOut)(it.mesOut, x.id, c.checked); }
+    if (it.ckOut) { const [gi, xi] = c.dataset.ck.split(':').map(Number), x = it.checklist[gi].i[xi]; if (x?.out) (x.lanc ? gravarLanc : gravarOut)(it.mesOut, x.id, c.checked); }
     c.closest('.cr-cki')?.classList.toggle('on', c.checked);
     const pct = Math.round(marcados.length / totalCk(it) * 100);
     $('crCkCont').textContent = `${marcados.length}/${totalCk(it)}`;

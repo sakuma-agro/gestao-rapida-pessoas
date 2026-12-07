@@ -97,3 +97,6 @@ alter table public.out_itens add column if not exists desde text check (desde ~ 
 alter table public.out_recebidos add column if not exists lancado boolean not null default false;
 alter table public.out_recebidos add column if not exists lancado_em timestamptz;
 alter table public.out_recebidos add column if not exists lancado_por text;
+
+-- Responsável da ficha: recolhe e lança (07/12/2026); vazio = padrão.
+alter table public.out_itens add column if not exists responsavel text references public.reu_pessoas(id);
