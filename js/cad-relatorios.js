@@ -40,6 +40,24 @@ const tempoCasa = iso => {
   return n === 0 ? 'menos de 1 ano' : n === 1 ? '1 ano' : `${n} anos`;
 };
 const limpo = s => String(s || '').trim();
+/* Mesma fazenda escrita de dois jeitos (COCAO / COCÃO) virava duas opções no
+   filtro: desmarcava uma e a outra continuava saindo (07/12/2026). Aqui caixa,
+   acento e espaço não contam; vale a grafia mais usada no cadastro. */
+const chaveFaz = s => limpo(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toUpperCase();
+let grafias = new Map();   // refeito toda vez que a tela é desenhada
+function grafiaFaz() {
+  const conta = new Map();
+  for (const f of estado.funcionarios) {
+    const t = limpo(f.fazenda);
+    if (!t) continue;
+    const k = chaveFaz(t);
+    if (!conta.has(k)) conta.set(k, new Map());
+    conta.get(k).set(t, (conta.get(k).get(t) || 0) + 1);
+  }
+  return new Map([...conta].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))[0][0]]));
+}
+const fazDe = f => limpo(f.fazenda) && (grafias.get(chaveFaz(f.fazenda)) || limpo(f.fazenda));
+const fazendas = () => [...grafias.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 const cpfBR = c => {
   const d = String(c || '').replace(/\D/g, '');
   return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : limpo(c);
@@ -60,7 +78,7 @@ const est = {
 const doFiltro = () => estado.funcionarios.filter(f =>
   (!est.situacao || (f.situacao || 'ATIVO') === est.situacao) &&
   (!est.empregador || limpo(f.empregador) === est.empregador) &&
-  (!est.fazendas.length || est.fazendas.some(z => z === '-' ? !limpo(f.fazenda) : limpo(f.fazenda) === z)))
+  (!est.fazendas.length || est.fazendas.some(z => z === '-' ? !fazDe(f) : fazDe(f) === z)))
   .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
 const valores = campo => [...new Set(estado.funcionarios.map(f => limpo(f[campo])).filter(Boolean))]
@@ -139,7 +157,7 @@ const comQuad = html => est.quadradinho ? `<span class="rel-quad"></span>${html}
 function lista() {
   const l = doFiltro();
   const cols = ['Nome', 'Empregador', 'Fazenda', 'Setor', 'Cargo', 'Admissão', 'Tempo de casa', 'Situação'];
-  const linhas = l.map(f => [f.nome, limpo(f.empregador), limpo(f.fazenda), limpo(f.setor), limpo(f.cargo),
+  const linhas = l.map(f => [f.nome, limpo(f.empregador), fazDe(f), limpo(f.setor), limpo(f.cargo),
     br(f.admissao), tempoCasa(f.admissao), f.situacao || 'ATIVO']);
   return {
     html: documento({
@@ -159,7 +177,7 @@ function porFazenda() {
   const semFazenda = 'SEM FAZENDA NO CADASTRO';
   const mapa = new Map();
   for (const f of l) {
-    const z = limpo(f.fazenda) || semFazenda;
+    const z = fazDe(f) || semFazenda;
     if (!mapa.has(z)) mapa.set(z, []);
     mapa.get(z).push(f);
   }
@@ -212,7 +230,7 @@ function porFazenda() {
 function emergencia() {
   const l = doFiltro();
   const cols = ['Nome', 'Fazenda', 'Telefone', 'Recado', 'Contato de emergência', 'Parentesco', 'Telefone de emergência'];
-  const linhas = l.map(f => [f.nome, limpo(f.fazenda), limpo(f.telefone), limpo(f.telefone_recado),
+  const linhas = l.map(f => [f.nome, fazDe(f), limpo(f.telefone), limpo(f.telefone_recado),
     limpo(f.emergencia_nome), limpo(f.emergencia_parentesco), limpo(f.emergencia_telefone)]);
   const sem = l.filter(f => !limpo(f.emergencia_telefone)).length;
   return {
@@ -229,7 +247,7 @@ function transporte() {
   const l = doFiltro();
   const sim = v => v === true || v === 'true' ? 'Sim' : v === false || v === 'false' ? 'Não' : '';
   const cols = ['Nome', 'Fazenda', 'Município', 'Bairro', 'Transporte da empresa', 'Ponto de embarque', 'Alojamento'];
-  const linhas = l.map(f => [f.nome, limpo(f.fazenda), limpo(f.municipio), limpo(f.bairro),
+  const linhas = l.map(f => [f.nome, fazDe(f), limpo(f.municipio), limpo(f.bairro),
     sim(f.transporte_empresa), limpo(f.ponto_embarque), sim(f.alojamento)]);
   return {
     html: documento({
@@ -247,7 +265,7 @@ function aniversariantes() {
   const cols = ['Dia', 'Nome', 'Fazenda', 'Idade que completa'];
   const ano = new Date().getFullYear();
   const linhas = l.map(f => [String(f.nascimento).slice(8, 10), f.nome + (f.apelido ? ` (${limpo(f.apelido)})` : ''),
-    limpo(f.fazenda), String(ano - Number(String(f.nascimento).slice(0, 4)))]);
+    fazDe(f), String(ano - Number(String(f.nascimento).slice(0, 4)))]);
   return {
     html: documento({
       titulo: `ANIVERSARIANTES DE ${MESES[est.mes].toUpperCase()}`, subtitulo: `${ano} · SAKUMA Agronegócios`,
@@ -270,7 +288,7 @@ function incompleto() {
     .sort((a, b) => b.falta.length - a.falta.length || a.f.nome.localeCompare(b.f.nome, 'pt-BR'));
   const porCampo = CAMPOS.map(([, t]) => [t, l.filter(x => x.falta.includes(t)).length]).filter(([, n]) => n);
   const cols = ['Nome', 'Fazenda', 'CPF', 'Faltam', 'O que falta'];
-  const linhas = l.map(x => [x.f.nome, limpo(x.f.fazenda), cpfBR(x.f.cpf), String(x.falta.length), x.falta.join(', ')]);
+  const linhas = l.map(x => [x.f.nome, fazDe(x.f), cpfBR(x.f.cpf), String(x.falta.length), x.falta.join(', ')]);
   const total = doFiltro().length;
   return {
     html: documento({
@@ -325,6 +343,7 @@ const DICAS = {
 export function desenharCadRelatorios() {
   const alvo = $('telaCadRelatorios');
   if (!alvo) return;
+  grafias = grafiaFaz();
   const n = doFiltro().length;
   const emps = valores('empregador');
 
@@ -369,11 +388,11 @@ export function desenharCadRelatorios() {
   $('crSit').addEventListener('change', ev => { est.situacao = ev.target.value; fechar(); desenharCadRelatorios(); });
   $('crEmp').addEventListener('change', ev => { est.empregador = ev.target.value; fechar(); desenharCadRelatorios(); });
   $('crMes')?.addEventListener('change', ev => { est.mes = Number(ev.target.value); fechar(); desenharCadRelatorios(); });
-  const semFaz = estado.funcionarios.some(f => !limpo(f.fazenda));
+  const semFaz = estado.funcionarios.some(f => !fazDe(f));
   // O mesmo filtro de fazenda no alto e na linha do relatório: mexeu num, vale no outro.
   [$('crFaz'), ...alvo.querySelectorAll('[data-cr-faz]')].forEach(el => {
     montarMulti(el, {
-      opcoes: [...valores('fazenda').map(z => [z, z]), ...(semFaz ? [['-', 'Sem fazenda']] : [])],
+      opcoes: [...fazendas().map(z => [z, z]), ...(semFaz ? [['-', 'Sem fazenda']] : [])],
       marcados: est.fazendas, todas: 'Todas as fazendas', plural: 'fazendas',
     });
     el.addEventListener('change', () => { est.fazendas = el.valores; fechar(); desenharCadRelatorios(); });
@@ -427,7 +446,7 @@ function feriasDoMes() {
     .filter(({ g, f }) => f &&
       String(g.data_ini).slice(0, 10) <= fim && String(g.data_fim).slice(0, 10) >= ini &&
       (!fer.empregador || limpo(f.empregador) === fer.empregador) &&
-      (!fer.fazendas.length || fer.fazendas.some(z => z === '-' ? !limpo(f.fazenda) : limpo(f.fazenda) === z)))
+      (!fer.fazendas.length || fer.fazendas.some(z => z === '-' ? !fazDe(f) : fazDe(f) === z)))
     .map(({ g, f }) => {
       const di = String(g.data_ini).slice(0, 10), df = String(g.data_fim).slice(0, 10);
       const a = di > ini ? di : ini, b = df < fim ? df : fim;
@@ -443,7 +462,7 @@ function relFerias() {
   const pessoas = new Set(l.map(x => x.f.id)).size;
   const diasMes = l.reduce((s, x) => s + x.noMes, 0);
   const cols = ['Nome', 'Empregador', 'Fazenda', 'Cargo', 'Saída', 'Último dia', 'Retorno', 'Dias', 'Dias no mês', 'Situação'];
-  const linhas = l.map(x => [x.f.nome, limpo(x.f.empregador), limpo(x.f.fazenda), limpo(x.f.cargo),
+  const linhas = l.map(x => [x.f.nome, limpo(x.f.empregador), fazDe(x.f), limpo(x.f.cargo),
     br(x.di), br(x.df), br(x.volta), String(x.total), String(x.noMes), x.sit]);
   const filtro = [fer.empregador, fer.fazendas.length ? fer.fazendas.map(z => z === '-' ? 'sem fazenda' : z).join(', ') : 'todas as fazendas'].filter(Boolean).join(' · ');
   const html = `
@@ -478,6 +497,7 @@ function relFerias() {
 export function desenharCadFerias() {
   const alvo = $('telaCadFerias');
   if (!alvo) return;
+  grafias = grafiaFaz();
   const r = relFerias();
   const semDados = !pode('jornada');   // o banco só abre as férias para quem tem o DP
   const emps = valores('empregador');
@@ -512,7 +532,7 @@ export function desenharCadFerias() {
           <thead><tr><th>Nome</th><th>Fazenda</th><th>Saída</th><th>Retorno</th><th class="rel-num">Dias</th><th>Situação</th></tr></thead>
           <tbody>${r.l.map(x => `<tr>
             <td><b>${esc(x.f.nome)}</b><small>${esc([limpo(x.f.cargo), limpo(x.f.empregador)].filter(Boolean).join(' · '))}</small></td>
-            <td>${esc(limpo(x.f.fazenda)) || '—'}</td>
+            <td>${esc(fazDe(x.f)) || '—'}</td>
             <td>${br(x.di)}</td>
             <td>${br(x.volta)}</td>
             <td class="rel-num">${x.total}${x.noMes !== x.total ? `<small>${x.noMes} no mês</small>` : ''}</td>
@@ -537,9 +557,9 @@ export function desenharCadFerias() {
   $('cfProx').addEventListener('click', () => passo(1));
   $('cfHoje')?.addEventListener('click', () => irMes(hoje().slice(0, 7)));
   $('cfEmp').addEventListener('change', ev => { fer.empregador = ev.target.value; fechar(); desenharCadFerias(); });
-  const semFaz = estado.funcionarios.some(f => !limpo(f.fazenda));
+  const semFaz = estado.funcionarios.some(f => !fazDe(f));
   montarMulti($('cfFaz'), {
-    opcoes: [...valores('fazenda').map(z => [z, z]), ...(semFaz ? [['-', 'Sem fazenda']] : [])],
+    opcoes: [...fazendas().map(z => [z, z]), ...(semFaz ? [['-', 'Sem fazenda']] : [])],
     marcados: fer.fazendas, todas: 'Todas as fazendas', plural: 'fazendas',
   });
   $('cfFaz').addEventListener('change', () => { fer.fazendas = $('cfFaz').valores; fechar(); desenharCadFerias(); });
