@@ -201,13 +201,13 @@ const sitCor = it => it.sit === 'afazer' && atrasado(it) ? 'atraso' : it.sit;
 /* ---------------- dados ---------------- */
 const dados = {
   pessoas: [], tarefas: [], estados: [], config: [], auto: [], numeros: {}, anom: [],
-  adm: { itens: [], lanc: [] }, hor: [], out: { itens: [], rec: [] },
+  coment: [], adm: { itens: [], lanc: [] }, hor: [], out: { itens: [], rec: [] },
   em: null, carregando: false, falhas: [],
 };
 (() => { const c = ler(CACHE, null); if (c) Object.assign(dados, c, { carregando: false, tarefas: lerTar(c.tarefas) }); })();
 const salvarCache = () => gravarLocal(CACHE, {
   pessoas: dados.pessoas, tarefas: dados.tarefas, estados: dados.estados,
-  config: dados.config, auto: dados.auto, numeros: dados.numeros, adm: dados.adm, hor: dados.hor, out: dados.out, em: dados.em, anom: dados.anom,
+  config: dados.config, auto: dados.auto, numeros: dados.numeros, adm: dados.adm, hor: dados.hor, out: dados.out, em: dados.em, coment: dados.coment, anom: dados.anom,
 });
 /* Custo Base › Adm mensais (09/11/2026, pedido dele): a tarefa mensal
    "Adm - mensais" (ir = 'admMes') tem o checklist montado do cadastro do
@@ -215,6 +215,8 @@ const salvarCache = () => gravarLocal(CACHE, {
    Quem não tem o Custo Base liberado não recebe as linhas (RLS) e vê o
    checklist guardado na tarefa. */
 async function lerAdm(c) {
+  const cm = await c.from('cron_comentarios').select('*').order('criado_em', { ascending: false }).limit(1000).then(x => x, e => ({ error: e }));
+  if (!cm.error) dados.coment = cm.data || [];
   const de = (() => { const d = new Date(); d.setMonth(d.getMonth() - 7); return iso(d).slice(0, 7); })();
   const [it, la] = await Promise.all([
     c.from('cb_adm_itens').select('id,nome,grupo,ordem,ativo,periodicidade,mes_anual,valor_padrao').eq('ativo', true),
@@ -956,9 +958,10 @@ async function releituraLeve() {
       lerAnomalias(c),
     ]);
     if (anm && !anm.error && JSON.stringify(anm.data) !== JSON.stringify(dados.anom)) { dados.anom = anm.data || []; if (est.visao === 'anomalias' && !document.querySelector('dialog[open]')) avisar(); }
-    const outAntes = JSON.stringify(dados.out);
+    const outAntes = JSON.stringify(dados.out), coAntes = JSON.stringify((dados.coment || []).map(x => x.id));
     await lerAdm(c);
     if (est.visao === 'irrigacao' && JSON.stringify(dados.out) !== outAntes && !document.querySelector('dialog[open]')) avisar();
+    if (JSON.stringify(dados.coment.map(x => x.id)) !== coAntes && !document.querySelector('dialog[open]')) avisar();
     const antes = JSON.stringify([dados.tarefas, dados.estados, dados.numeros]);
     if (!tar.error) dados.tarefas = lerTar(tar.data);
     if (!est2.error) dados.estados = est2.data || [];
@@ -1168,6 +1171,47 @@ const textoParte = it => { if (!it.multi) return ''; const f = faltaParte(it), n
 /* De quem é a parte marcada: a pessoa escolhida na tela; senão, quem está logado. */
 const quemParte = it => it.resps.includes(est.pessoa) && est.filtro !== 'minhas' ? est.pessoa : it.resps.includes(eu()?.id) ? eu().id : null;
 const gravarParte = (it, pid, sim) => gravar('cron_estado', 'chave', { chave: `p:${it.chave}:${pid}`, situacao: sim ? 'feito' : 'afazer', feita_em: sim ? hoje() : null, responsavel_id: pid });
+
+/* Comentários no cartão, como no Trello (07/12/2026, pedido dele: "a pessoa não
+   fez por algum motivo, ou teve dificuldade… fica salvo sempre"). Tabela
+   cron_comentarios: só entra e só se lê, ninguém apaga nem edita. Na rotina o
+   comentário é da tarefa (aparece em todas as vezes) e guarda de qual vez foi.
+   Bloquear grava o motivo aqui também, porque liberar limpa o bloqueio. */
+const coChave = it => !it.auto && it.tarefa ? 't:' + it.tarefa.id : it.chave;
+const coDe = it => { const k = coChave(it); return (dados.coment || []).filter(c => c.chave === k); };
+const seloCo = it => { const n = coDe(it).length; return n ? `<span class="cr-co-n" title="${n} comentário${n === 1 ? '' : 's'}">💬 ${n}</span>` : ''; };
+const coQuando = d => { const x = new Date(d), dia = iso(x); return `${dia === hoje() ? 'hoje' : dia === addDias(hoje(), -1) ? 'ontem' : br(dia)} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
+async function comentar(it, texto, tipo = 'comentario') {
+  if (!estado.cliente || !navigator.onLine) return 'Sem internet agora. O texto continua aqui: envie quando a conexão voltar.';
+  const rep = !it.auto && it.tarefa?.recorrencia && it.tarefa.recorrencia !== 'nenhuma';
+  const { data, error } = await estado.cliente.from('cron_comentarios').insert({ chave: coChave(it), tarefa_id: it.auto ? null : it.tarefa.id, vez: rep ? it.comeca || it.data : null,
+    titulo: it.titulo, texto, tipo, autor: acesso.nome || acesso.email || null }).select().single().then(x => x, e => ({ error: e }));
+  if (error) { console.warn('[Rastro] comentário', error); return 'Não consegui salvar. Tente de novo.'; }
+  if (!dados.coment.some(c => c.id === data.id)) dados.coment.unshift(data);
+  salvarCache(); return '';
+}
+function blocoCo(it) {
+  const l = coDe(it), ver = est.coTodos === coChave(it) ? l : l.slice(0, 3);
+  return `<div class="cr-tk-rot">💬 Comentários${l.length ? ` (${l.length})` : ''}</div>
+    <div class="cr-co-add"><textarea id="coTxt" rows="1" maxlength="1000" placeholder="Escreva um comentário… (ex.: não fiz porque…)" aria-label="Comentário">${esc(est.coRasc?.[coChave(it)] || '')}</textarea><button type="button" class="btn principal mini" id="coOk">Comentar</button></div>
+    <p class="cr-erro" id="coErro" hidden></p>
+    ${ver.map(c => `<div class="cr-co-c${c.tipo === 'bloqueio' ? ' bq' : ''}"><small><b>${esc(c.autor || '—')}</b> · ${esc(coQuando(c.criado_em))}${c.vez ? ` · vez de ${esc(brCurto(c.vez))}` : ''}</small><p>${c.tipo === 'bloqueio' ? '🔒 Bloqueou: ' : ''}${esc(c.texto)}</p></div>`).join('')}
+    ${l.length > ver.length ? `<button type="button" class="cr-tk-link" id="coMais">Ver todos os ${l.length} comentários</button>` : ''}`;
+}
+function ligarCo(d, it) {
+  const cx = d.querySelector('#tkCo'), k = coChave(it); if (!cx) return;
+  const redes = () => { cx.innerHTML = blocoCo(it); ligarCo(d, it); };
+  const t = $('coTxt'), alt = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 200) + 'px'; }; if (t.value) alt();
+  t.oninput = () => { (est.coRasc ||= {})[k] = t.value; alt(); };
+  if ($('coMais')) $('coMais').onclick = () => { est.coTodos = k; redes(); };
+  $('coOk').onclick = async () => {
+    const v = limpo(t.value); if (!v) return t.focus();
+    $('coOk').disabled = true;
+    const e = await comentar(it, v);
+    if (!e) { if (est.coRasc) delete est.coRasc[k]; if (cx.isConnected) redes(); avisar(); return; }
+    if (cx.isConnected) { $('coErro').textContent = e; $('coErro').hidden = false; $('coOk').disabled = false; }
+  };
+}
 
 function todosItens() {
   const padrao = responsaveisPadrao();
@@ -2397,6 +2441,7 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
   if (fq) meta.unshift(`<span class="cr-freq" style="--fc:${fq.cor}">${fq.rot}</span>`);
   if (it.multi) meta.push(`<span class="cr-h-vp ${feito && !it.soMinha ? '' : 'ruim'}">${esc(textoParte(it))}</span>`);
   if (it.checklist) meta.push(seloCk(it));
+  if (coDe(it).length) meta.push(seloCo(it));
   if (it.acumuladas?.length && !feito) meta.push(`<span class="ruim">${it.acumuladas.length + 1} acumuladas</span>`);
   // nome escrito em vez das iniciais (02/12/2026, pedido dele)
   const nomes = it.resps.map(id => (pessoa(id)?.nome || '').split(' ')[0]).filter(Boolean);
@@ -2985,7 +3030,7 @@ function card(it, { semResp = false, comSit = false, comAcoes = true, mover = fa
   const r = it.sit === 'fazendo' && it.inicioEm ? { txt: 'iniciada ' + brCurto(it.inicioEm) + (atrasado(it) ? ' · venceu ' + brCurto(it.data) : ''), cls: atrasado(it) ? 'atraso' : '' }
     : atrasado(it) ? { txt: 'venceu ' + brCurto(it.data), cls: 'atraso' } : rotuloData(it);
   return `<button type="button" class="cr-card${it.sit === 'bloqueado' ? ' bloq' : ''}${it.sit === 'feito' ? ' feito' : ''}" draggable="true" data-item="${esc(it.chave)}">
-    <span class="cr-card-top"><span class="cr-card-tags">${seloNum(it)}${tagOrigem(it)}${seloAcum(it)}${it.multi ? ` <span class="cr-acum leve">👥 ${esc(textoParte(it))}</span>` : ''}</span>${mover ? `<span class="cr-mover"><span class="cr-mv" role="button" tabindex="0" data-acao="subir" data-alvo="${esc(it.chave)}" title="Subir">▲</span><span class="cr-mv" role="button" tabindex="0" data-acao="descer" data-alvo="${esc(it.chave)}" title="Descer">▼</span></span>` : ''}${comSit ? `<span class="cr-sit ${sitCor(it)}">${atrasado(it) ? 'Atrasada' : SIT[it.sit]}</span>` : seloSit(it)}</span>
+    <span class="cr-card-top"><span class="cr-card-tags">${seloNum(it)}${tagOrigem(it)}${seloCo(it)}${seloAcum(it)}${it.multi ? ` <span class="cr-acum leve">👥 ${esc(textoParte(it))}</span>` : ''}</span>${mover ? `<span class="cr-mover"><span class="cr-mv" role="button" tabindex="0" data-acao="subir" data-alvo="${esc(it.chave)}" title="Subir">▲</span><span class="cr-mv" role="button" tabindex="0" data-acao="descer" data-alvo="${esc(it.chave)}" title="Descer">▼</span></span>` : ''}${comSit ? `<span class="cr-sit ${sitCor(it)}">${atrasado(it) ? 'Atrasada' : SIT[it.sit]}</span>` : seloSit(it)}</span>
     ${noFocoAberta(it) ? etiquetaPrio(it) : ''}
     <b>${seloPriv(it)}${esc(it.titulo)}</b>
     ${it.checklist ? `<span class="cr-ckbar"><i style="width:${Math.round(feitosCk(it) / totalCk(it) * 100)}%"></i></span>` : ''}
@@ -3676,6 +3721,7 @@ function abrirBloquear(it) {
     if (!motivo) { $('crBqErro').hidden = false; $('crBqMot').focus(); return; }
     const anom = $('crBqAnom')?.checked;
     d.close();
+    if (motivo !== (it.bloq?.motivo || '')) comentar(it, motivo, 'bloqueio').then(e => { if (e) console.warn('[Rastro] motivo do bloqueio não foi para os comentários', e); else avisar(); });
     await mudar(it, { sit: 'bloqueado', bloq: { motivo, quem: $('crBqQuem').value || null, cobrar: $('crBqCob').value || null } });
     if (anom) registrarAnomalia({ descricao: `${it.titulo} — depende de: ${motivo}`, area: it.area || 'esc', origem: 'bloqueio',
       situacao: 'tratando', tarefa_id: it.tarefa?.id || null });
@@ -4267,6 +4313,7 @@ function abrirTarefa(chave) {
           `<button type="button" data-tksit="${k}" class="${it.sit === k ? 'on' : ''}" aria-pressed="${it.sit === k}">${it.sit === k ? '● ' : ''}${n}</button>`).join('')}</div>
         ${it.sit === 'bloqueado' ? `<p class="cr-tk-bloq">🔒 Depende de: <b>${esc(it.bloq?.motivo || 'a definir')}</b>${it.bloq?.quem ? ' · com ' + esc(pessoa(it.bloq.quem)?.nome || '') : ''}${it.bloq?.cobrar ? ' · cobrar ' + esc(brCurto(it.bloq.cobrar)) : ''} <button type="button" class="cr-tk-link" id="tkBloqEd">editar</button></p>` : ''}
 
+        <div id="tkCo">${blocoCo(it)}</div>
         ${edita ? `<div class="cr-tk-rot">Descrição</div>
           <textarea class="cr-tk-desc" id="tkDesc" rows="2" placeholder="Toque para escrever uma descrição…">${esc(t.descricao || '')}</textarea>`
           : (it.texto ? `<div class="cr-tk-rot">Descrição</div><p class="cr-tk-desc fixo">${esc(it.texto)}</p>` : '')}
@@ -4307,6 +4354,7 @@ function abrirTarefa(chave) {
 
   $('tkFechar').onclick = () => d.close();
   ligarCk(d, it);
+  ligarCo(d, it);
 
   // nome
   const tit = $('tkTit');
