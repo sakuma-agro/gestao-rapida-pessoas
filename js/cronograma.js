@@ -225,12 +225,13 @@ async function lerAdm(c) {
   const hz = await c.from('cb_hor_conf').select('id,diferencas,corrigidas').then(x => x, e => ({ error: e }));
   if (!hz.error) dados.hor = hz.data || [];
   // Outorga e Irrigação (12/11/2026): itens do recolhimento e o que já chegou
-  const de2 = (() => { const d = new Date(); d.setMonth(d.getMonth() - 4); return iso(d).slice(0, 7); })();
-  const [oi, orc] = await Promise.all([
-    c.from('out_itens').select('id,nome,tipo,ordem,ativo').eq('ativo', true),
-    c.from('out_recebidos').select('id,mes,item_id,recebido').gte('mes', de2).limit(5000),
+  const de2 = (new Date().getFullYear() - 1) + '-01';   // aba Irrigação: ano atual e o anterior
+  const [oi, orc, olo] = await Promise.all([
+    c.from('out_itens').select('id,nome,tipo,ordem,ativo,local_id,produtor').eq('ativo', true),
+    c.from('out_recebidos').select('id,mes,item_id,recebido,recebido_em,recebido_por,obs').gte('mes', de2).limit(5000),
+    c.from('out_locais').select('id,nome'),
   ].map(q => q.then(x => x, e => ({ error: e }))));
-  if (!oi.error && !orc.error) dados.out = { itens: oi.data || [], rec: orc.data || [] };
+  if (!oi.error && !orc.error) dados.out = { itens: oi.data || [], rec: orc.data || [], locais: olo.data || dados.out?.locais || [] };
 }
 /* Outorga e Irrigação › Recolhimento (12/11/2026, pedido dele): a tarefa
    mensal "Recolhimento" (ir = 'outRec', Vinícius, Semana 1) tem o checklist
@@ -251,17 +252,20 @@ function ckOut(mes, t, e) {
     ...((e?.checks) || []).filter(k => chavesProprias.has(k))];
   return { checklist: [...grupos, ...proprios], checks };
 }
-async function gravarOut(mes, itemId, sim) {
-  const id = mes + ':' + itemId;
+/* Grava em out_recebidos só o que mudou. Sem internet ou com erro, avisa e não
+   deixa marcado: a marca tem que valer para todo mundo. */
+async function gravarOutReg(mes, itemId, campos) {
+  if (!estado.cliente || !navigator.onLine) { alert('Sem internet agora. Não ficou gravado — marque de novo quando a conexão voltar.'); return false; }
+  const id = mes + ':' + itemId, reg = { id, mes, item_id: itemId, ...campos };
+  const { error } = await estado.cliente.from('out_recebidos').upsert(reg, { onConflict: 'id' }).then(x => x, e => ({ error: e }));
+  if (error) { console.warn('[Rastro] não marquei na Outorga', error); alert('Não consegui gravar. Tente de novo.'); return false; }
   const r = (dados.out.rec || []).find(x => x.id === id);
-  const reg = { id, mes, item_id: itemId, recebido: !!sim, recebido_em: sim ? new Date().toISOString() : null,
-    recebido_por: sim ? (acesso.nome || acesso.email || null) : null };
   if (r) Object.assign(r, reg); else dados.out.rec.push(reg);
   salvarCache();
-  if (!estado.cliente || !navigator.onLine) return;
-  const { error } = await estado.cliente.from('out_recebidos').upsert(reg, { onConflict: 'id' }).then(x => x, e => ({ error: e }));
-  if (error) console.warn('[Rastro] não marquei na Outorga', error);
+  return true;
 }
+const gravarOut = (mes, itemId, sim) => gravarOutReg(mes, itemId, { recebido: !!sim,
+  recebido_em: sim ? new Date().toISOString() : null, recebido_por: sim ? (acesso.nome || acesso.email || null) : null });
 /* Tarefa "Conferência de horímetros" (dia 10, ir = 'hzConf'): a do dia 10 de
    novembro confere o mês anterior (outubro). Com PDF importado → Em andamento;
    sem diferença pendente → Concluída. */
@@ -931,7 +935,9 @@ async function releituraLeve() {
       lerAnomalias(c),
     ]);
     if (anm && !anm.error && JSON.stringify(anm.data) !== JSON.stringify(dados.anom)) { dados.anom = anm.data || []; if (est.visao === 'anomalias' && !document.querySelector('dialog[open]')) avisar(); }
+    const outAntes = JSON.stringify(dados.out);
     await lerAdm(c);
+    if (est.visao === 'irrigacao' && JSON.stringify(dados.out) !== outAntes && !document.querySelector('dialog[open]')) avisar();
     const antes = JSON.stringify([dados.tarefas, dados.estados, dados.numeros]);
     if (!tar.error) dados.tarefas = lerTar(tar.data);
     if (!est2.error) dados.estados = est2.data || [];
@@ -1124,6 +1130,24 @@ const seloAcum = it => it.acumuladas?.length && it.sit !== 'feito'
   ? ` <span class="cr-acum" title="Faltou: ${esc(it.acumuladas.map(brCurto).join(', '))}">⧉ ${it.acumuladas.length + 1} ${(UNID_ACUM[it.tarefa?.recorrencia] || ['vez', 'vezes'])[1]} acumuladas</span>`
   : it.tarefa?.se_atrasar === 'acumula' && it.tarefa.recorrencia !== 'nenhuma' ? ' <span class="cr-acum leve">⧉ Acumula</span>' : '';
 
+/* Mais de um responsável (07/12/2026, pedido dele, opção B: "cada um conclui a
+   sua parte"). cron_tarefas.responsaveis (text[]) só com 2 ou mais pessoas;
+   responsavel_id continua com a primeira. A parte de cada um é uma linha própria
+   em cron_estado (chave p:<chave do item>:<pessoa>), para duas pessoas marcarem
+   ao mesmo tempo sem uma apagar a outra. A tarefa fecha quando todos marcam. */
+const variosDe = t => Array.isArray(t?.responsaveis) && t.responsaveis.length > 1 ? t.responsaveis : null;
+const respsT = t => variosDe(t) || (t.responsavel_id ? [t.responsavel_id] : respsDaArea(t.area || 'esc', null));
+const parteDe = (chave, pid) => { const e = estadoDe(`p:${chave}:${pid}`); return e?.situacao === 'feito' ? e.feita_em || hoje() : null; };
+const primNome = id => (pessoa(id)?.nome || '').split(' ')[0];
+const faltaParte = it => it.multi ? it.resps.filter(p => !it.partes[p]) : [];
+/* O item visto por uma pessoa: quem já fez a sua parte vê como concluído. */
+const paraPessoa = (it, pid) => it.multi && it.sit !== 'feito' && it.sit !== 'bloqueado' && it.partes[pid] ? { ...it, sit: 'feito', feitaEm: it.partes[pid], soMinha: true } : it;
+const textoParte = it => { if (!it.multi) return ''; const f = faltaParte(it), n = it.resps.length;
+  return (it.sit === 'feito' && !it.soMinha) || !f.length ? 'todos concluíram' : `${n - f.length} de ${n} · falta ${f.map(primNome).join(', ')}`; };
+/* De quem é a parte marcada: a pessoa escolhida na tela; senão, quem está logado. */
+const quemParte = it => it.resps.includes(est.pessoa) && est.filtro !== 'minhas' ? est.pessoa : it.resps.includes(eu()?.id) ? eu().id : null;
+const gravarParte = (it, pid, sim) => gravar('cron_estado', 'chave', { chave: `p:${it.chave}:${pid}`, situacao: sim ? 'feito' : 'afazer', feita_em: sim ? hoje() : null, responsavel_id: pid });
+
 function todosItens() {
   const padrao = responsaveisPadrao();
   const itens = [];
@@ -1150,8 +1174,9 @@ function todosItens() {
       if (ocultas.has(d)) continue;  // somada no cartão da vez mais recente
       const chave = rep ? `t:${t.id}:${d}` : `t:${t.id}`;
       const e = rep ? estadoDe(chave) : null;
-      const explicito = e?.responsavel_id || VINC_TELA[t.ir] || t.responsavel_id || vincTexto(t.titulo) || null;
-      const resps = explicito ? [explicito] : respsDaArea(t.area || 'esc', null);
+      const v0 = variosDe(t), varios = v0 && (!e?.responsavel_id || v0.includes(e.responsavel_id)) ? v0 : null;
+      const explicito = varios ? varios[0] : e?.responsavel_id || VINC_TELA[t.ir] || t.responsavel_id || vincTexto(t.titulo) || null;
+      const resps = varios || (explicito ? [explicito] : respsDaArea(t.area || 'esc', null));
       const fim = prazoDe(t, d);
       itens.push({
         chave, tarefa: t, data: fim || d, comeca: fim ? d : null, titulo: t.titulo, texto: t.descricao, area: t.area || 'esc',
@@ -1167,6 +1192,12 @@ function todosItens() {
         privada: !!t.privada,
         acumuladas: acc && d === acc.ultima && acc.antes.length ? acc.antes : null,
       });
+      if (varios) {
+        const im = itens[itens.length - 1];
+        im.multi = true; im.partes = Object.fromEntries(varios.map(p => [p, parteDe(chave, p)]).filter(x => x[1]));
+        // os dois marcaram ao mesmo tempo, cada um no seu aparelho: fecha do mesmo jeito
+        if (im.sit !== 'feito' && im.sit !== 'bloqueado' && !faltaParte(im).length) { im.sit = 'feito'; im.feitaEm = Object.values(im.partes).sort().pop(); }
+      }
       // Adm - mensais: checklist e marcas vêm do Custo Base (lançado do mês)
       if (t.ir === ADM_IR) {
         // sempre os lançamentos do mês anterior (11/11/2026, pedido dele): a de 10/11 confere outubro
@@ -1294,7 +1325,7 @@ function filtrados() {
     if (est.origem === 'avulsa' && it.auto) return false;
     if (est.busca && !bate(it, est.busca)) return false;
     return true;
-  });
+  }).map(it => paraPessoa(it, est.filtro === 'minhas' ? meu?.id : est.pessoa));
 }
 /* Por módulo (09/11/2026, pedido dele): todas as tarefas separadas pelos
    módulos do app — Pessoas (Cadastros, SST, RH, DP), Certificação, Máquinas…
@@ -1483,7 +1514,7 @@ function rotinas() {
   const meu = eu();
   const lista = dados.tarefas.filter(t => t.ativo !== false && freqDaTarefa(t) && !(t.ate && t.ate < hoje())
     && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail()))
-    .map(t => { const resps = t.responsavel_id ? [t.responsavel_id] : respsDaArea(t.area || 'esc', null); return { t, f: freqDaTarefa(t), resps }; })
+    .map(t => { const resps = respsT(t); return { t, f: freqDaTarefa(t), resps }; })
     .filter(({ t, resps }) => {
       if (est.filtro === 'minhas' && (!meu || !resps.includes(meu.id))) return false;
       if (est.pessoa === '-' && resps.length) return false;
@@ -1498,7 +1529,7 @@ function rotinas() {
   const semDe = t => Number(((t.descricao || '').match(/semana\s*(\d)/i) || [])[1] || 0);
   const nomeP = id => pessoa(id)?.nome || 'ZZZ';
   const porT = new Map();
-  for (const it of todosItens()) if (it.tarefa) { if (!porT.has(it.tarefa.id)) porT.set(it.tarefa.id, []); porT.get(it.tarefa.id).push(it); }
+  for (const it of todosItens()) if (it.tarefa) { if (!porT.has(it.tarefa.id)) porT.set(it.tarefa.id, []); porT.get(it.tarefa.id).push(paraPessoa(it, est.pessoa)); }
   const secoes = FREQ.map(f => {
     const l = lista.filter(x => x.f === f.id).sort((a, b) => nomeP(a.resps[0]).localeCompare(nomeP(b.resps[0]), 'pt-BR')
       || (f.id === 'semanal' ? ordemDia(a.t) - ordemDia(b.t) : f.id === 'mensal' ? (semDe(a.t) - semDe(b.t)) || (a.t.data < b.t.data ? -1 : a.t.data > b.t.data ? 1 : 0) : a.t.data < b.t.data ? -1 : a.t.data > b.t.data ? 1 : 0)
@@ -1614,6 +1645,7 @@ function desenhar() {
     <div class="cr-seg" role="tablist">
       <button type="button" role="tab" data-visao="hoje" aria-selected="${est.visao === 'hoje'}">Hoje</button>
       <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Boletins</button>
+      <button type="button" role="tab" data-visao="irrigacao" aria-selected="${est.visao === 'irrigacao'}">💧 Irrigação</button>
       <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
       <button type="button" role="tab" data-visao="semanas" aria-selected="${est.visao === 'semanas'}">🗺 Mapa das tarefas</button>
       <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
@@ -1625,7 +1657,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' || est.visao === 'anomalias' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>${est.visao === 'compras' ? 'Compras' : 'Anomalias'}</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1667,6 +1699,7 @@ function desenhar() {
   if (est.visao === 'compras') abrirCompras($('crCmp'), { rastro: true });
   if (est.visao === 'anomalias') ligarAnomalias();
   if ($('pcNovo')) $('pcNovo').onclick = () => abrirPacote();
+  if (est.visao === 'irrigacao') ligarIrrigacao();
 }
 
 /* Itens de um dia do calendário (o vencimento, o "Começa:" e o "Cobrar:"). */
@@ -1789,7 +1822,7 @@ function anomalias() {
   const cartao = a => {
     const s = SIT_AN[a.situacao] || SIT_AN.aberta, t = tarefaDaAnom(a);
     const quem = a.origem === 'qr' ? `${esc(a.registrado_por_nome || '')} <span class="cr-an-qr">via QR</span>` : esc((a.registrado_por_nome || '').split(' ')[0] || 'Escritório');
-    const acao = t ? `<div class="cr-an-acao"><span>Ação:</span> ${esc(t.titulo)} · <b>${esc(nomesDe(t.responsavel_id ? [t.responsavel_id] : []) || 'sem responsável')}</b> · até ${esc(brCurto(t.data))}
+    const acao = t ? `<div class="cr-an-acao"><span>Ação:</span> ${esc(t.titulo)} · <b>${esc(nomesDe(variosDe(t) || (t.responsavel_id ? [t.responsavel_id] : [])) || 'sem responsável')}</b> · até ${esc(brCurto(t.data))}
         ${t.situacao === 'feito' ? '<span class="cr-an-ok">✓ ação concluída</span>' : t.foco_em ? ' <span class="cr-an-foco">🎯 no foco</span>' : ''}</div>` : '';
     const bts = a.situacao === 'resolvida'
       ? `<button type="button" class="btn mini" data-anreab="${a.id}">Reabrir</button>`
@@ -1905,7 +1938,7 @@ function abrirResolverAnomalia(a) {
   $('crAnSolOk').onclick = async () => {
     const solucao = limpo($('crAnSol').value) || null;
     d.close();
-    if (t && t.situacao !== 'feito') { const it = todosItens().find(x => x.tarefa?.id === t.id); if (it) await mudar(it, { sit: 'feito' }); }
+    if (t && t.situacao !== 'feito') { const it = todosItens().find(x => x.tarefa?.id === t.id); if (it) await mudar(it, { sit: 'feito', todos: true }); }
     await mudarAnomalia(a, { situacao: 'resolvida', resolvida_em: hoje(), solucao });
   };
 }
@@ -2008,7 +2041,7 @@ const PAC_QUEM = ['Sebastião', 'Matheus', 'Daniel', 'Lincoln', 'Laís', 'Outro'
 const pacotes = () => dados.tarefas.filter(t => t.ativo !== false && t.pacote && t.situacao !== 'feito');
 async function pacotePronto(it) {
   const t = it.tarefa; if (!t?.pacote) return;
-  const r = await gravar('cron_tarefas', 'id', { ...t, responsavel_id: PAC_LANCA, foco_em: hoje(), prioridade: t.prioridade || 'seguida',
+  const r = await gravar('cron_tarefas', 'id', { ...t, responsavel_id: PAC_LANCA, ...(t.responsaveis ? { responsaveis: null } : {}), foco_em: hoje(), prioridade: t.prioridade || 'seguida',
     situacao: t.situacao === 'bloqueado' ? 'afazer' : t.situacao,
     pacote: { ...t.pacote, etapa: 'lancar', montou: t.pacote.montou || t.responsavel_id, conferido_em: hoje() } });
   recado(r);
@@ -2140,6 +2173,74 @@ function painelPacotes() {
       ${coluna('ok', 'Concluídos · 30 dias', '', '#888780', col.ok, true)}
     </div></div>`;
 }
+/* Aba Irrigação (07/12/2026, pedido dele): as fichas de irrigação e outorga
+   entregues por mês, uma coluna por fazenda, com caixinha. É o mesmo controle
+   da área Outorga e Irrigação (out_itens / out_recebidos): marcar aqui marca lá
+   e na tarefa mensal do Vinícius. O mês é o DA FICHA. O controle no app começou
+   nas fichas de outubro/2026: antes disso não há registro (não é "falta"). */
+const IRR_INICIO = '2026-10';
+const MES_IRR = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const nomeMesIrr = m => `${MES_IRR[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
+const recIrr = (m, id) => (dados.out?.rec || []).find(r => r.mes === m && r.item_id === id);
+const itensIrr = () => (dados.out?.itens || []).slice().sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
+const fazIrr = i => (dados.out?.locais || []).find(l => l.id === i.local_id)?.nome || 'Sem fazenda';
+/* A coluna já diz a fazenda e o grupo já diz o tipo: "Outorga - Faz. Faca B1" → "B1" */
+function nomeIrr(i) {
+  if (i.tipo === 'irrigacao' && i.produtor && itensIrr().some(x => x !== i && x.tipo === i.tipo && x.local_id === i.local_id && x.produtor !== i.produtor)) return i.produtor;
+  const faz = fazIrr(i).replace(/^faz\.\s*/i, '').replace(/\s*padap$/i, '');
+  let n = i.nome.replace(/^(outorga|irrigação)\s*-?\s*/i, '').replace(/^faz\.\s*/i, '');
+  if (n.toLowerCase().startsWith(faz.toLowerCase())) n = n.slice(faz.length).replace(/^[\s-]+/, '');
+  return n ? n[0].toUpperCase() + n.slice(1) : (i.tipo === 'irrigacao' ? 'Irrigação' : 'Outorga');
+}
+function painelIrrigacao() {
+  const l = itensIrr(), atual = hoje().slice(0, 7), venc = mesAntes(hoje());
+  if (!l.length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nada para mostrar. Peça ao Guilherme para liberar a área Outorga e Irrigação para você.'}</p>`;
+  const m = est.irrMes || (est.irrMes = venc), anoI = m.slice(0, 4), n = x => l.filter(i => recIrr(x, i.id)?.recebido).length;
+  const meses = Array.from({ length: 12 }, (_, k) => `${anoI}-${String(k + 1).padStart(2, '0')}`);
+  const chip = x => {
+    const q = n(x), sem = x < IRR_INICIO && !q, fut = x > atual;
+    const cls = sem || fut || (x === atual && !q) ? 'nada' : q === l.length ? 'ok' : 'falta';
+    return `<button type="button" class="cr-irr-mes ${cls}" data-irmes="${x}" aria-pressed="${x === m}" ${fut ? 'disabled' : ''}><b>${MES_IRR[Number(x.slice(5, 7)) - 1].slice(0, 3)}</b><small>${fut ? '—' : sem ? '—' : q === l.length ? '✓ completo' : `${q} de ${l.length}`}</small></button>`;
+  };
+  const linha = i => {
+    const r = recIrr(m, i.id), ok = !!r?.recebido;
+    return `<div class="cr-irr-l${ok ? ' ok' : ''}"><label><input type="checkbox" data-irck="${esc(i.id)}" ${ok ? 'checked' : ''}><span>${esc(nomeIrr(i))}<small>${ok ? `✓ ${esc(brCurto(iso(new Date(r.recebido_em || Date.now()))))}${r.recebido_por ? ' · ' + esc(r.recebido_por.split(' ')[0]) : ''}` : 'não entregue'}</small></span></label>
+      <button type="button" class="cr-irr-ob" data-irobs="${esc(i.id)}" title="Observação" aria-label="Observação de ${esc(i.nome)}">✎</button>${r?.obs ? `<p>${esc(r.obs)}</p>` : ''}</div>`;
+  };
+  const coluna = f => {
+    const li = l.filter(i => fazIrr(i) === f), q = li.filter(i => recIrr(m, i.id)?.recebido).length;
+    return `<section class="cr-pc-col" style="--pcc:${q === li.length ? '#639922' : q ? '#EF9F27' : '#E24B4A'}"><h3>${esc(f)}<small>${q} de ${li.length}</small></h3>
+      ${[['irrigacao', '💧 Irrigação'], ['outorga', '📄 Outorga']].map(([t, nm]) => { const g = li.filter(i => i.tipo === t); return g.length ? `<h4 class="cr-irr-g">${nm}</h4>${g.map(linha).join('')}` : ''; }).join('')}</section>`;
+  };
+  const fazs = [...new Set(l.map(fazIrr))], q = n(m);
+  return `<div class="cr-irr">
+    <div class="cr-irr-ano"><button type="button" class="btn mini" data-irano="-1" aria-label="Ano anterior" ${Number(anoI) < Number(atual.slice(0, 4)) ? 'disabled' : ''}>‹</button><b>${anoI}</b><button type="button" class="btn mini" data-irano="1" aria-label="Ano seguinte" ${anoI >= atual.slice(0, 4) ? 'disabled' : ''}>›</button></div>
+    <div class="cr-irr-meses">${meses.map(chip).join('')}</div>
+    <div class="cr-pc-cab"><h3 class="cr-irr-tit">Fichas de ${esc(nomeMesIrr(m).toLowerCase())}</h3>
+      <div class="cr-pc-kpis"><div><small>Entregues</small><b>${q} de ${l.length}</b></div><div class="${l.length - q ? 'r' : ''}"><small>Faltam</small><b>${l.length - q}</b></div></div>
+      <button type="button" class="btn" id="irZap" ${q === l.length ? 'disabled' : ''}>Cobrar o que falta (WhatsApp)</button></div>
+    <div class="cr-pc-board cr-irr-board">${fazs.map(coluna).join('')}</div></div>`;
+}
+function ligarIrrigacao() {
+  const r = alvo;
+  r.querySelectorAll('[data-irmes]').forEach(b => b.onclick = () => { est.irrMes = b.dataset.irmes; desenhar(); });
+  r.querySelectorAll('[data-irano]').forEach(b => b.onclick = () => {
+    const x = `${Number(est.irrMes.slice(0, 4)) + Number(b.dataset.irano)}${est.irrMes.slice(4)}`, at = hoje().slice(0, 7);
+    est.irrMes = x > at ? at : x; desenhar();
+  });
+  r.querySelectorAll('[data-irck]').forEach(c => c.onchange = async () => { c.disabled = true; await gravarOut(est.irrMes, c.dataset.irck, c.checked); desenhar(); });
+  r.querySelectorAll('[data-irobs]').forEach(b => b.onclick = async () => {
+    const m = est.irrMes, o = recIrr(m, b.dataset.irobs), t = prompt('Observação desta ficha (ex.: não teve irrigação no mês):', o?.obs || '');
+    if (t === null) return;
+    await gravarOutReg(m, b.dataset.irobs, { obs: limpo(t).slice(0, 200) || null }); desenhar();
+  });
+  if ($('irZap')) $('irZap').onclick = () => {
+    const f = itensIrr().filter(i => !recIrr(est.irrMes, i.id)?.recebido);
+    const t = `*Fichas de irrigação e outorga — ${nomeMesIrr(est.irrMes)}*\nAinda faltam ${f.length}:` +
+      [...new Set(f.map(fazIrr))].map(z => `\n\n*${z}*\n` + f.filter(i => fazIrr(i) === z).map(i => `• ${i.nome}`).join('\n')).join('');
+    window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
+  };
+}
 function linhaHoje(it, { lista = false, n = null } = {}) {
   const feito = it.sit === 'feito', p = prioDe(it);
   const meta = [];
@@ -2156,6 +2257,7 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
   // "crie uma etiqueta aqui se é semanal ou mensal"), nas cores da legenda
   const fq = !it.auto && it.tarefa ? freqDe(freqDaTarefa(it.tarefa)) : null;
   if (fq) meta.unshift(`<span class="cr-freq" style="--fc:${fq.cor}">${fq.rot}</span>`);
+  if (it.multi) meta.push(`<span class="cr-h-vp ${feito && !it.soMinha ? '' : 'ruim'}">${esc(textoParte(it))}</span>`);
   if (it.checklist) meta.push(seloCk(it));
   if (it.acumuladas?.length && !feito) meta.push(`<span class="ruim">${it.acumuladas.length + 1} acumuladas</span>`);
   // nome escrito em vez das iniciais (02/12/2026, pedido dele)
@@ -2179,7 +2281,7 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
 function rotinaSemana(pid) {
   const minhas = dados.tarefas.filter(t => t.ativo !== false && t.recorrencia && t.recorrencia !== 'nenhuma' && (!t.ate || t.ate >= hoje())
     && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail())
-    && (t.responsavel_id ? t.responsavel_id === pid : respsDaArea(t.area || 'esc', null).includes(pid)));
+    && respsT(t).includes(pid));
   if (!minhas.length) return '';
   const diasT = t => t.recorrencia === 'diaria' ? (diasDe(t).length ? diasDe(t) : [1, 2, 3, 4, 5]) : t.recorrencia === 'semanal' ? (diasDe(t).length ? diasDe(t) : [dataDe(t.data).getDay()]) : [];
   const hora = t => t.lembrete_hora ? horaCurta(t.lembrete_hora) : '';
@@ -2318,10 +2420,10 @@ function tarefasPessoa() {
   if (!est.pessoa && est.filtro !== 'minhas' && !acesso.admin && eu() && !est.hAuto) { est.hAuto = true; est.pessoa = eu().id; }
   const meu = eu(), mostra = est.tpMostra || 'ativas';
   const porT = new Map();
-  for (const it of todosItens()) if (it.tarefa) { if (!porT.has(it.tarefa.id)) porT.set(it.tarefa.id, []); porT.get(it.tarefa.id).push(it); }
+  for (const it of todosItens()) if (it.tarefa) { if (!porT.has(it.tarefa.id)) porT.set(it.tarefa.id, []); porT.get(it.tarefa.id).push(paraPessoa(it, est.pessoa)); }
   const lista = dados.tarefas.filter(t => !t.privada || String(t.dono_email || '').toLowerCase() === meuEmail())
     .map(t => {
-      const resps = t.responsavel_id ? [t.responsavel_id] : respsDaArea(t.area || 'esc', null);
+      const resps = respsT(t);
       const f = freqDaTarefa(t), its = porT.get(t.id) || [], vez = vezDe(its);
       const encerrada = t.ativo === false || (t.ate && t.ate < hoje()) || (!f && (!its.length || its.every(x => x.sit === 'feito')));
       return { t, f, resps, vez, encerrada };
@@ -2400,9 +2502,9 @@ function semanaDoMes(t) {
 function semanasMes() {
   const meu = eu();
   const porT = new Map();
-  for (const it of todosItens()) if (it.tarefa) { if (!porT.has(it.tarefa.id)) porT.set(it.tarefa.id, []); porT.get(it.tarefa.id).push(it); }
+  for (const it of todosItens()) if (it.tarefa) { if (!porT.has(it.tarefa.id)) porT.set(it.tarefa.id, []); porT.get(it.tarefa.id).push(paraPessoa(it, est.pessoa)); }
   const ok = t => t.ativo !== false && !(t.ate && t.ate < hoje()) && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail());
-  const lista = dados.tarefas.filter(ok).map(t => ({ t, f: freqDaTarefa(t), resps: t.responsavel_id ? [t.responsavel_id] : respsDaArea(t.area || 'esc', null), vez: vezDe(porT.get(t.id) || []) }))
+  const lista = dados.tarefas.filter(ok).map(t => ({ t, f: freqDaTarefa(t), resps: respsT(t), vez: vezDe(porT.get(t.id) || []) }))
     .filter(x => x.f && (est.smDia || x.f !== 'diaria') && (est.smSem || x.f !== 'semanal'))
     .filter(x => !est.busca || norm([x.t.titulo, x.t.descricao].join(' ')).includes(norm(est.busca)));
   let pes = pessoasAtivas().filter(p => lista.some(x => x.resps.includes(p.id)));
@@ -2516,7 +2618,7 @@ function ano() {
   for (const t of dados.tarefas) {
     if (t.ativo === false || !t.data) continue;
     if (t.privada && String(t.dono_email || '').toLowerCase() !== meuEmail()) continue;
-    const resps = t.responsavel_id ? [t.responsavel_id] : respsDaArea(t.area || 'esc', null);
+    const resps = respsT(t);
     if (!passaTarefa(t, resps)) continue;
     const rep = t.recorrencia && t.recorrencia !== 'nenhuma';
     if (!rep) { marca(t.data, 'unica'); continue; }
@@ -2745,7 +2847,7 @@ function card(it, { semResp = false, comSit = false, comAcoes = true, mover = fa
   const r = it.sit === 'fazendo' && it.inicioEm ? { txt: 'iniciada ' + brCurto(it.inicioEm) + (atrasado(it) ? ' · venceu ' + brCurto(it.data) : ''), cls: atrasado(it) ? 'atraso' : '' }
     : atrasado(it) ? { txt: 'venceu ' + brCurto(it.data), cls: 'atraso' } : rotuloData(it);
   return `<button type="button" class="cr-card${it.sit === 'bloqueado' ? ' bloq' : ''}${it.sit === 'feito' ? ' feito' : ''}" draggable="true" data-item="${esc(it.chave)}">
-    <span class="cr-card-top"><span class="cr-card-tags">${seloNum(it)}${tagOrigem(it)}${seloAcum(it)}</span>${mover ? `<span class="cr-mover"><span class="cr-mv" role="button" tabindex="0" data-acao="subir" data-alvo="${esc(it.chave)}" title="Subir">▲</span><span class="cr-mv" role="button" tabindex="0" data-acao="descer" data-alvo="${esc(it.chave)}" title="Descer">▼</span></span>` : ''}${comSit ? `<span class="cr-sit ${sitCor(it)}">${atrasado(it) ? 'Atrasada' : SIT[it.sit]}</span>` : seloSit(it)}</span>
+    <span class="cr-card-top"><span class="cr-card-tags">${seloNum(it)}${tagOrigem(it)}${seloAcum(it)}${it.multi ? ` <span class="cr-acum leve">👥 ${esc(textoParte(it))}</span>` : ''}</span>${mover ? `<span class="cr-mover"><span class="cr-mv" role="button" tabindex="0" data-acao="subir" data-alvo="${esc(it.chave)}" title="Subir">▲</span><span class="cr-mv" role="button" tabindex="0" data-acao="descer" data-alvo="${esc(it.chave)}" title="Descer">▼</span></span>` : ''}${comSit ? `<span class="cr-sit ${sitCor(it)}">${atrasado(it) ? 'Atrasada' : SIT[it.sit]}</span>` : seloSit(it)}</span>
     ${noFocoAberta(it) ? etiquetaPrio(it) : ''}
     <b>${seloPriv(it)}${esc(it.titulo)}</b>
     ${it.checklist ? `<span class="cr-ckbar"><i style="width:${Math.round(feitosCk(it) / totalCk(it) * 100)}%"></i></span>` : ''}
@@ -2783,7 +2885,7 @@ const ordemFocoBase = (a, b) => (naoFeito(b) - naoFeito(a)) || (a.focoEm || '').
 function painelEquipe() {
   const its = todosItens().filter(it => !est.area || it.area === est.area);
   const linhas = pessoasAtivas().map(p => {
-    const meu = its.filter(i => i.resps.includes(p.id));
+    const meu = its.filter(i => i.resps.includes(p.id)).map(i => paraPessoa(i, p.id));
     const foco = meu.filter(i => entraHoje(i) && !naoFeito(i));
     const ok = foco.filter(i => i.sit === 'feito').length;
     const nf = meu.filter(i => naoFeito(i) && i.sit !== 'bloqueado').length;
@@ -2913,6 +3015,7 @@ function inicioOntem() {
 }
 function blocosDe(id, itens) {
   const desde = inicioOntem();
+  itens = itens.map(i => paraPessoa(i, id));
   const meu = it => it.resps.includes(id);
   return {
     feitos: itens.filter(it => meu(it) && it.sit === 'feito' && (it.feitaEm || it.data) >= desde),
@@ -3369,13 +3472,31 @@ function camposSit(it, novaSit, bloq, foco, prio) {
   }
   return extra;
 }
-async function mudar(it, { sit, resp, bloq, foco, prio }) {
+async function mudar(it, { sit, resp, bloq, foco, prio, parte, todos }) {
+  if (it.multi && sit === 'feito' && it.sit !== 'feito') {
+    const quem = todos ? faltaParte(it) : [parte || quemParte(it)].filter(p => p && !it.partes[p]);
+    if (!quem.length) {
+      await abrirTarefa(it.chave);
+      alert(`Cada um conclui a sua parte. Falta: ${faltaParte(it).map(primNome).join(', ')}.\nMarque no cartão, em "Quem já fez".`);
+      return;
+    }
+    for (const p of quem) await gravarParte(it, p, true);
+    const falta = faltaParte(it).filter(p => !quem.includes(p));
+    if (falta.length) sit = 'fazendo';
+  } else if (it.multi && sit === 'afazer' && it.sit !== 'bloqueado') {
+    // desmarcar: só a parte de quem desmarcou; sem saber de quem é, todas
+    const q = parte || quemParte(it), tira = q && it.partes[q] ? [q] : it.sit === 'feito' ? Object.keys(it.partes) : [];
+    for (const p of tira) await gravarParte(it, p, false);
+    if (Object.keys(it.partes).some(p => !tira.includes(p))) sit = 'fazendo';
+  } else if (it.multi && it.sit === 'feito' && sit && sit !== 'feito') {
+    for (const p of Object.keys(it.partes)) await gravarParte(it, p, false);
+  }
   const novaSit = sit ?? it.sit, novoResp = resp === undefined ? it.explicito : resp;
   const feita = novaSit === 'feito' ? (it.sit === 'feito' ? it.feitaEm || hoje() : hoje()) : null;
   const extra = camposSit(it, novaSit, bloq, foco, prio);
   let r;
   if (!it.auto && !(it.tarefa.recorrencia && it.tarefa.recorrencia !== 'nenhuma')) {
-    r = await gravar('cron_tarefas', 'id', { ...it.tarefa, situacao: novaSit, feita_em: feita, responsavel_id: novoResp, ...extra });
+    r = await gravar('cron_tarefas', 'id', { ...it.tarefa, situacao: novaSit, feita_em: feita, responsavel_id: novoResp, ...(resp !== undefined && it.tarefa.responsaveis ? { responsaveis: null } : {}), ...extra });
   } else {
     r = await gravar('cron_estado', 'chave', { chave: it.chave, situacao: novaSit, feita_em: feita, responsavel_id: novoResp, ...extra });
     // Acumula: concluir a vez mais recente fecha as que ficaram para trás
@@ -3642,8 +3763,9 @@ function ligarCk(d, it) {
     $('crCkBar').parentElement.classList.toggle('ok', pct === 100);
     const todos = marcados.length === totalCk(it);
     let sit = it.sit;
-    if (todos) sit = 'feito';
-    else if (marcados.length && (it.sit === 'afazer' || it.sit === 'feito')) sit = 'fazendo';
+    const fecha = todos && !it.multi;   // com mais de um responsável, quem fecha é a parte de cada um
+    if (fecha) sit = 'feito';
+    else if (marcados.length && (it.sit === 'afazer' || (it.sit === 'feito' && !it.multi))) sit = 'fazendo';
     const feita = sit === 'feito' ? (it.feitaEm || hoje()) : null;
     const extra = { ...camposSit(it, sit), checks: marcados };
     const rep = it.tarefa?.recorrencia && it.tarefa.recorrencia !== 'nenhuma';
@@ -3651,7 +3773,7 @@ function ligarCk(d, it) {
       ? await gravar('cron_estado', 'chave', { chave: it.chave, situacao: sit, feita_em: feita, responsavel_id: it.explicito, ...extra })
       : await gravar('cron_tarefas', 'id', { ...it.tarefa, situacao: sit, feita_em: feita, ...extra });
     it.sit = sit; it.feitaEm = feita;
-    if (todos) { d.close(); }
+    if (fecha) { d.close(); }
     recado(r);
   });
 }
@@ -3767,7 +3889,7 @@ async function sincronizarLembretes() {
       const antes = Number(t.lembrete_antes ?? ANTES_PADRAO);
       const avisar = new Date(quando.getTime() - antes * 60000);
       if (avisar.getTime() < agora - 5 * 60000) continue;
-      for (const pid of (it.resps || []).filter(Boolean)) {
+      for (const pid of (it.resps || []).filter(p => p && !it.partes?.[p])) {
         const id = `${it.chave}|${pid}`;
         quer.set(id, { id, chave: it.chave, tarefa_id: t.id, pessoa_id: pid, titulo: it.titulo, quando: quando.toISOString(),
           avisar_em: avisar.toISOString(), antes, privada: !!t.privada, dono_email: t.dono_email || null });
@@ -3852,7 +3974,7 @@ function alarmesVencidos() {
   const agora = Date.now(), feitos = ler(ALARME_FEITOS, {}), adia = ler(ALARME_ADIA, {}), out = [];
   for (const it of todosItens()) {
     const t = it.tarefa;
-    if (it.auto || !t?.lembrete_hora || it.sit === 'feito' || !(it.resps || []).includes(me.id)) continue;
+    if (it.auto || !t?.lembrete_hora || it.sit === 'feito' || !(it.resps || []).includes(me.id) || it.partes?.[me.id]) continue;
     const dia = it.comeca || it.data;
     if (dia < addDias(hoje(), -1) || dia > addDias(hoje(), 2)) continue;
     const quando = new Date(`${dia}T${horaCurta(t.lembrete_hora)}:00-03:00`);
@@ -3910,7 +4032,7 @@ function tocarAlarme(lista) {
     caixa.remove(); alarmeAberto = null;
     for (const { it, id } of lista) {
       marcarAlarme(id, acao === 'adiar' ? 10 : 0);
-      if (acao === 'feito') { try { await mudar(it, { sit: 'feito' }); } catch (e) { console.warn('[Rastro] alarme concluir', e); } }
+      if (acao === 'feito') { try { await mudar(it, { sit: 'feito', parte: eu()?.id }); } catch (e) { console.warn('[Rastro] alarme concluir', e); } }
     }
     if (acao === 'abrir') abrirTarefa(lista[0].it.chave);   // a janela da tarefa abre por cima de qualquer tela
   }
@@ -3947,6 +4069,7 @@ function abrirTarefa(chave) {
   const r = rotuloData(it);
   const respId = rep ? (t.responsavel_id || it.explicito || it.resp) : (it.explicito || it.resp);
   const padraoArea = nomesDe(respsDaArea(it.area, it.unid));
+  const lista = it.multi ? it.resps : respId && (it.explicito || t?.responsavel_id) ? [respId] : [];
   const chip = (cls, rot, conteudo, extra = '') => `<span class="cr-tk-chip ${cls}"${extra}><small>${rot}</small><span>${conteudo}</span></span>`;
   const selResp = `<select id="tkResp" aria-label="Responsável">${opcoesPessoas(respId || '', padraoArea)}</select>`;
   const p = pessoa(respId);
@@ -3962,15 +4085,19 @@ function abrirTarefa(chave) {
     </div>
     <div class="cr-tk-corpo">
       <div class="cr-tk-main">
-        <div class="cr-tk-rot">Responsável · Data${edita ? ' · Repete · Área' : ''}</div>
+        <div class="cr-tk-rot">${edita ? 'Responsáveis' : 'Responsável'} · Data${edita ? ' · Repete · Área' : ''}</div>
         <div class="cr-tk-chips">
-          <label class="cr-tk-chip sel">${avatar(respId)}<span>${esc(p ? p.nome : (padraoArea ? 'Da área — ' + padraoArea : 'Sem responsável'))} ▾</span>${selResp}</label>
+          ${edita ? `${lista.length ? lista.map(x => `<span class="cr-tk-chip fixo">${avatar(x)}<span>${esc(primNome(x))}</span><button type="button" class="cr-tk-vx" data-rstira="${esc(x)}" aria-label="Tirar ${esc(primNome(x))}">×</button></span>`).join('')
+            : `<span class="cr-tk-chip fixo">${esc(padraoArea ? 'Da área — ' + padraoArea : 'Sem responsável')}</span>`}
+            <button type="button" class="cr-tk-chip cr-tk-vmais" id="tkRsMais" aria-expanded="${est.rsAberto === it.chave}">+ Responsável</button>` : `<label class="cr-tk-chip sel">${avatar(respId)}<span>${esc(p ? p.nome : (padraoArea ? 'Da área — ' + padraoArea : 'Sem responsável'))} ▾</span>${selResp}</label>`}
           ${edita && !rep ? `<span class="cr-tk-chip data ${r.cls}" id="tkDataBt" role="button" tabindex="0">📅 ${esc(br(it.data))} · ${esc(r.txt)} ▾<input type="date" id="tkData" value="${esc(t.data || '')}" tabindex="-1" aria-label="Data"></span>`
             : `<span class="cr-tk-chip data ${r.cls} fixo">📅 ${it.comeca ? `${esc(brCurto(it.comeca))} → ${esc(brCurto(it.data))} · ${esc(r.txt.replace(/^prazo \S+ · /, '').replace(/^de \S+ a \S+$/, 'ainda não começou'))}` : `${esc(br(it.data))} · ${esc(r.txt)}`}</span>`}
           ${edita ? `<label class="cr-tk-chip sel">🔁 <span>${repTxt} ▾</span><select id="tkRep" aria-label="Repete">
               ${opcoesRep(t)}</select></label>
             <label class="cr-tk-chip sel">🏷 <span>${esc(areaDe(t.area || 'esc').nome)} ▾</span><select id="tkArea" aria-label="Área">${Object.entries(AREAS_C).map(([k, a]) => `<option value="${k}" ${(t.area || 'esc') === k ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></label>` : ''}
         </div>
+        ${edita ? `<div class="cr-tk-vl" id="tkRs" ${est.rsAberto === it.chave ? '' : 'hidden'}><b>Quem é responsável?</b>${pessoasAtivas().map(x => `<label class="${lista.includes(x.id) ? 'on' : ''}"><input type="checkbox" data-rs="${esc(x.id)}" ${lista.includes(x.id) ? 'checked' : ''}>${avatar(x.id)}<span>${esc(x.nome)}</span></label>`).join('')}</div>` : ''}
+        ${it.multi ? `<div class="cr-tk-rot">Quem já fez${rep ? ' (desta vez)' : ''} · ${esc(textoParte(it))}</div><div class="cr-tk-vp">${it.resps.map(x => { const ok = it.partes[x] || it.sit === 'feito'; return `<label class="${ok ? 'on' : ''}"><input type="checkbox" data-parte="${esc(x)}" ${ok ? 'checked' : ''}><span>${esc(primNome(x))}<small>${it.partes[x] ? 'concluiu ' + esc(brCurto(it.partes[x])) : ok ? 'concluída' : 'falta'}</small></span></label>`; }).join('')}</div>` : ''}
         ${edita && rep ? `<div class="cr-tk-rep">
             <label>Começa em <input type="date" id="tkIni" value="${esc(t.data || '')}"></label>
             <label>Até <input type="date" id="tkAte" value="${esc(t.ate || '')}"></label>
@@ -4057,8 +4184,17 @@ function abrirTarefa(chave) {
     crescer(); desc.oninput = crescer;
     desc.onblur = async () => { const v = desc.value.trim() || null; if (v !== (t.descricao || null)) await salvarT({ descricao: v }); };
   }
-  // responsável
-  $('tkResp').onchange = async () => {
+  // responsáveis (um ou mais)
+  const gravarResps = async l => {
+    await salvarT({ responsavel_id: l[0] || null, responsaveis: l.length > 1 ? l : null });
+    if (rep && estadoDe(it.chave)?.responsavel_id) await gravar('cron_estado', 'chave', { chave: it.chave, situacao: estadoDe(it.chave).situacao, responsavel_id: l[0] || null });
+    agendarSincLembretes(200); reabrir();
+  };
+  if ($('tkRsMais')) $('tkRsMais').onclick = () => { const b = $('tkRs'); b.hidden = !b.hidden; est.rsAberto = b.hidden ? null : it.chave; $('tkRsMais').setAttribute('aria-expanded', String(!b.hidden)); };
+  d.querySelectorAll('[data-rs]').forEach(c => c.onchange = () => gravarResps(c.checked ? [...lista, c.dataset.rs] : lista.filter(x => x !== c.dataset.rs)));
+  d.querySelectorAll('[data-rstira]').forEach(b => b.onclick = () => gravarResps(lista.filter(x => x !== b.dataset.rstira)));
+  d.querySelectorAll('[data-parte]').forEach(c => c.onchange = async () => { await mudar(it, { sit: c.checked ? 'feito' : 'afazer', parte: c.dataset.parte }); reabrir(); });
+  if ($('tkResp')) $('tkResp').onchange = async () => {
     const v = $('tkResp').value || null;
     if (rep) {
       await salvarT({ responsavel_id: v });
@@ -4171,12 +4307,12 @@ function abrirTarefa(chave) {
     if (s === it.sit) return;
     if (s === 'bloqueado') { abrirBloquear(it); return; }
     await mudar(it, { sit: s });
-    if (s === 'feito') { d.close(); return; }
+    if (s === 'feito' && !it.multi) { d.close(); return; }
     reabrir();
   });
   /* "✓ Concluir" na coluna Ações (07/12/2026, pedido dele): o mesmo que tocar
      em "Concluído" na barra de Situação, mas à mão, junto das outras ações. */
-  if ($('tkFeito')) $('tkFeito').onclick = async () => { await mudar(it, { sit: 'feito' }); d.close(); };
+  if ($('tkFeito')) $('tkFeito').onclick = async () => { await mudar(it, { sit: 'feito' }); if (it.multi) reabrir(); else d.close(); };
   if ($('tkBloq')) $('tkBloq').onclick = () => abrirBloquear(it);
   if ($('tkBloqEd')) $('tkBloqEd').onclick = () => abrirBloquear(it);
   if ($('tkLiberar')) $('tkLiberar').onclick = async () => { await mudar(it, { sit: 'afazer' }); reabrir(); };

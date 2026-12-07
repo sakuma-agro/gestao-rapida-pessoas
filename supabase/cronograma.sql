@@ -145,3 +145,7 @@ create policy cron_tarefas_apagar on public.cron_tarefas for delete
 -- 09/11/2026 (pedido do Guilherme): tarefa mensal com período — começa no dia de `data`
 -- e tem prazo até o dia `prazo_dia` do mesmo mês. Migração cron_tarefas_prazo_dia.
 alter table public.cron_tarefas add column if not exists prazo_dia smallint check (prazo_dia between 1 and 31);
+
+-- Mais de um responsável (07/12/2026): só com 2 ou mais pessoas; a parte de cada
+-- um fica em cron_estado, chave p:<chave do item>:<pessoa>.
+alter table public.cron_tarefas add column if not exists responsaveis text[];
