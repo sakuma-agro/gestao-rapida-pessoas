@@ -642,7 +642,7 @@
 /* Cadastros › Relatórios › Funcionários por fazenda (07/12/2026): colunas com a
    mesma largura em todos os blocos e o nome da fazenda preso à tabela dela. */
 .rel-tabela.rel-porfaz { table-layout: fixed; width: 100%; margin-bottom: 14px; }
-.rel-porfaz col:nth-child(1) { width: 27%; } .rel-porfaz col:nth-child(2) { width: 25%; }
+.rel-porfaz col:nth-child(1) { width: 31%; } .rel-porfaz col:nth-child(2) { width: 16%; } .rel-porfaz col:nth-child(3) { width: 13%; }
 .rel-porfaz col:nth-child(5) { width: 9%; } .rel-porfaz col:nth-child(6) { width: 11%; }
 .rel-porfaz col:nth-child(7) { width: 8%; }
 .rel-tabela.rel-porfaz .rel-porfaz-nome th { background: #EEF5DC; color: #744F28; font-size: 13px; padding: 6px 8px; border-left: 4px solid #84BD00; }
@@ -651,7 +651,22 @@
   /* a margem da folha repete da 2ª página em diante */
   .rel.rel-porfaz-folha { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 }
-.rel-porfaz-resumo { max-width: 120mm; break-inside: avoid; page-break-inside: avoid; }
+/* painel do começo do relatório */
+.rel-pn { margin-bottom: 14px; break-inside: avoid; page-break-inside: avoid; }
+.rel-pn-tres { display: grid; grid-template-columns: 1.15fr 1.15fr .8fr; gap: 10px; }
+.rel-pn-q, .rel-pn-total, .rel-pn-pontas > div { border: 1px solid #D6D8CF; border-top: 3px solid #84BD00; padding: 7px 10px; }
+.rel-pn-q h3 { margin: 0 0 5px; font-size: 11.5px; color: #744F28; }
+.rel-pn-l { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin-bottom: 5px; font-size: 10.5px; }
+.rel-pn-l b small { font-weight: 400; color: #8A8D86; }
+.rel-pn-l svg { grid-column: 1 / -1; width: 100%; height: 5px; display: block; }
+.rel-pn-total { margin-top: 8px; display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; }
+.rel-pn-total b { font-size: 20px; line-height: 1.1; color: #744F28; }
+.rel-pn-pontas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+.rel-pn-pontas > div { border-top-color: #744F28; }
+.rel-pn-pontas span { display: block; font-size: 9.5px; color: #8A8D86; text-transform: uppercase; letter-spacing: .03em; }
+.rel-pn-pontas b { display: block; font-size: 11.5px; margin: 1px 0; }
+.rel-pn-pontas small { font-size: 10px; }
+@media screen and (max-width: 640px) { .rel-pn-tres { grid-template-columns: 1fr; } .rel-pn-pontas { grid-template-columns: 1fr 1fr; } }
 .cr-folha { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .cr-folha input { width: auto; margin: 0; accent-color: #84BD00; }
 /* a lista de fazendas abre por cima do corpo da tela, sem ser cortada */

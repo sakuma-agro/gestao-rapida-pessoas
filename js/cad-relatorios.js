@@ -71,7 +71,7 @@ const est = {
   empregador: '',
   fazendas: [],
   mes: new Date().getMonth(),
-  folhaPorFazenda: false,   // Funcionários por fazenda: cada fazenda em uma folha
+  folhaPorFazenda: false,   // Funcionários por fazenda: cada empregador + fazenda em uma folha
   quadradinho: false,       // quadradinho vazio ao lado do nome, para marcar à caneta
 };
 
@@ -168,39 +168,76 @@ function lista() {
   };
 }
 
+/* Painel do começo do relatório (07/12/2026): quantos por empregador, fazenda e
+   sexo; o mais novo, o mais velho, o de mais casa e o mais recente. As barras
+   são SVG porque forma desenhada sempre imprime, fundo não. */
+function painelEquipe(l) {
+  const contar = (de, ordem) => {
+    const m = new Map();
+    for (const f of l) { const k = de(f); m.set(k, (m.get(k) || 0) + 1); }
+    return [...m].sort(ordem || ((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')));
+  };
+  const barras = (titulo, itens) => `<div class="rel-pn-q"><h3>${titulo}</h3>${itens.map(([t, n]) => `
+      <div class="rel-pn-l"><span>${esc(t)}</span><b>${n}<small> · ${Math.round(n * 100 / l.length)}%</small></b>
+        <svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="4" fill="#E8EBE0"/><rect width="${n * 100 / l.length}" height="4" fill="#84BD00"/></svg></div>`).join('')}</div>`;
+  // Empate (mesma data) mostra os nomes; com mais de dois, "e mais N".
+  const ponta = (titulo, campo, maior, texto) => {
+    // nascimento com menos de 14 anos é erro de digitação no cadastro: fica fora
+    const com = l.filter(f => f[campo] && anosDesde(f[campo]) != null && (campo !== 'nascimento' || anosDesde(f[campo]) >= 14));
+    if (!com.length) return `<div><span>${titulo}</span><b>—</b><small>sem data no cadastro</small></div>`;
+    const dia = f => String(f[campo]).slice(0, 10);
+    const alvo = com.map(dia).reduce((a, b) => (maior ? b > a : b < a) ? b : a);
+    const q = com.filter(f => dia(f) === alvo);
+    const nomes = q.length <= 2 ? q.map(f => f.nome).join(' e ') : `${q[0].nome} e mais ${q.length - 1}`;
+    return `<div><span>${titulo}</span><b>${esc(nomes)}</b><small>${texto(alvo)}</small></div>`;
+  };
+  const anos = d => { const n = anosDesde(d); return `${n} ${n === 1 ? 'ano' : 'anos'}`; };
+  return `<section class="rel-pn">
+    <div class="rel-pn-tres">
+      ${barras('Por empregador', contar(f => limpo(f.empregador) || 'Sem empregador'))}
+      ${barras('Por fazenda', contar(f => fazDe(f) || 'Sem fazenda no cadastro'))}
+      <div>${barras('Por sexo', contar(f => ({ M: 'Homens', F: 'Mulheres' }[limpo(f.sexo).toUpperCase()] || 'Não informado')))}
+        <div class="rel-pn-total"><span>Total de funcionários</span><b>${l.length}</b></div></div>
+    </div>
+    <div class="rel-pn-pontas">
+      ${ponta('Mais novo', 'nascimento', true, d => `${anos(d)} · nasc. ${br(d)}`)}
+      ${ponta('Mais velho', 'nascimento', false, d => `${anos(d)} · nasc. ${br(d)}`)}
+      ${ponta('Mais tempo de casa', 'admissao', false, d => `${tempoCasa(d)} · desde ${br(d)}`)}
+      ${ponta('Mais recente na casa', 'admissao', true, d => `admissão em ${br(d)}`)}
+    </div>
+  </section>`;
+}
+
 /* Funcionários por fazenda (07/12/2026): pedido dele, no estilo dos relatórios
-   do DP — título no centro e um bloco por fazenda. Pode sair tudo seguido ou
-   uma fazenda por folha, para entregar separado. Quem não tem fazenda no
-   cadastro fica num bloco próprio, no fim. */
+   do DP — um bloco por empregador + fazenda (FABIO — LOTE 35, MASSATO — LOTE 35).
+   No lugar da coluna Empregador, nascimento e idade. Pode sair tudo seguido ou
+   uma folha para cada bloco. Quem não tem fazenda no cadastro fica no fim. */
 function porFazenda() {
   const l = doFiltro();
-  const semFazenda = 'SEM FAZENDA NO CADASTRO';
   const mapa = new Map();
   for (const f of l) {
-    const z = fazDe(f) || semFazenda;
-    if (!mapa.has(z)) mapa.set(z, []);
-    mapa.get(z).push(f);
+    const emp = limpo(f.empregador) || 'SEM EMPREGADOR', faz = fazDe(f);
+    const k = emp + '|' + faz;
+    if (!mapa.has(k)) mapa.set(k, { emp, faz: faz || 'SEM FAZENDA NO CADASTRO', sem: !faz, gente: [] });
+    mapa.get(k).gente.push(f);
   }
-  const grupos = [...mapa].sort(([a], [b]) =>
-    (a === semFazenda) - (b === semFazenda) || a.localeCompare(b, 'pt-BR'));
+  const grupos = [...mapa.values()].sort((a, b) =>
+    a.sem - b.sem || a.emp.localeCompare(b.emp, 'pt-BR') || a.faz.localeCompare(b.faz, 'pt-BR'));
   const comSit = est.situacao !== 'ATIVO';   // só ativos: a coluna seria toda igual
-  const cols = ['Nome', 'Empregador', 'Setor', 'Cargo', 'Admissão', 'Tempo de casa', ...(comSit ? ['Situação'] : [])];
-  const linha = f => [f.nome, limpo(f.empregador), limpo(f.setor), limpo(f.cargo),
-    br(f.admissao), tempoCasa(f.admissao), ...(comSit ? [f.situacao || 'ATIVO'] : [])];
+  const fim = f => [limpo(f.setor), limpo(f.cargo), br(f.admissao), tempoCasa(f.admissao), ...(comSit ? [f.situacao || 'ATIVO'] : [])];
+  const colsFim = ['Setor', 'Cargo', 'Admissão', 'Tempo de casa', ...(comSit ? ['Situação'] : [])];
+  const cols = ['Nome', 'Nascimento - Idade', ...colsFim];
+  const idade = f => anosDesde(f.nascimento);
+  const nasc = f => !f.nascimento ? '' : br(f.nascimento) + (idade(f) == null ? '' : ` - ${idade(f)} ${idade(f) === 1 ? 'ano' : 'anos'}`);
   const conta = n => `${n} ${n === 1 ? 'funcionário' : 'funcionários'}`;
+  const MAI = t => t.toLocaleUpperCase('pt-BR');
 
-  // O nome da fazenda vai dentro do cabeçalho da tabela: se ela passar de uma
-  // folha para outra, o nome repete no alto.
-  const bloco = ([z, gente]) => tabela(cols.map(t => ({ t })), gente.map(f => linha(f).map((v, i) => i ? esc(v) || '—' : comQuad(esc(v)))), conta(gente.length))
+  // O título vai dentro do cabeçalho da tabela: se ela passar de uma folha
+  // para outra, o nome repete no alto.
+  const bloco = g => tabela(cols.map(t => ({ t })),
+    g.gente.map(f => [f.nome, nasc(f), ...fim(f)].map((v, i) => i ? esc(v) || '—' : comQuad(esc(v)))), conta(g.gente.length))
     .replace('class="rel-tabela"', 'class="rel-tabela rel-porfaz"')
-    .replace('<thead>', () => `<colgroup>${cols.map(() => '<col>').join('')}</colgroup><thead><tr class="rel-porfaz-nome"><th colspan="${cols.length}">${esc(z.toLocaleUpperCase('pt-BR'))}</th></tr>`);
-  const resumo = grupos.length > 1 ? `
-    <div class="rel-porfaz-resumo">
-      <h2 class="rel-secao">Resumo por fazenda</h2>
-      ${tabela([{ t: 'Fazenda' }, { t: 'Funcionários', num: true }],
-        grupos.map(([z, g]) => [esc(z), String(g.length)]), `Total geral: ${conta(l.length)}`)}
-    </div>` : '';
-
+    .replace('<thead>', () => `<colgroup>${cols.map(() => '<col>').join('')}</colgroup><thead><tr class="rel-porfaz-nome"><th colspan="${cols.length}">${esc(MAI(`${g.emp} — ${g.faz}`))}</th></tr>`);
   const folha = (corpo, i, n) => `
   <article class="rel rel-dp rel-paisagem rel-porfaz-folha${i ? ' folha2' : ''}">
     <header class="rel-cabecalho rel-cab-dp">
@@ -219,11 +256,12 @@ function porFazenda() {
   </article>`;
 
   const corpos = !grupos.length ? ['<p class="rel-vazio">Ninguém neste recorte.</p>']
-    : est.folhaPorFazenda ? [...grupos.map(bloco), ...(resumo ? [resumo] : [])]
-    : [grupos.map(bloco).join('') + resumo];
+    : est.folhaPorFazenda ? [painelEquipe(l), ...grupos.map(bloco)]
+    : [painelEquipe(l) + grupos.map(bloco).join('')];
   return {
     html: corpos.map((c, i) => folha(c, i, corpos.length)).join(''),
-    csv: [['Fazenda', ...cols], ...grupos.flatMap(([z, g]) => g.map(f => [z, ...linha(f)]))],
+    csv: [['Empregador', 'Fazenda', 'Nome', 'Nascimento', 'Idade', ...colsFim],
+      ...grupos.flatMap(g => g.gente.map(f => [g.emp, g.faz, f.nome, br(f.nascimento), idade(f) ?? '', ...fim(f)]))],
   };
 }
 
@@ -318,7 +356,7 @@ const RELS = {
   equipe: [
     { k: 'quadro', nome: 'Quadro de pessoal', desc: 'Composição do time: empregador, fazenda, setor, cargo, sexo, idade e tempo de casa', gerar: quadro, principal: true },
     { k: 'lista', nome: 'Lista de funcionários', desc: 'Nome, empregador, fazenda, setor, cargo, admissão e tempo de casa', gerar: lista, fazenda: true },
-    { k: 'porfazenda', nome: 'Funcionários por fazenda', desc: 'Um bloco por fazenda, com o total de cada uma e o resumo no fim', gerar: porFazenda, fazenda: true, folha: true },
+    { k: 'porfazenda', nome: 'Funcionários por fazenda', desc: 'Painel da equipe no início e os funcionários separados por empregador e fazenda', gerar: porFazenda, fazenda: true, folha: true },
   ],
   contato: [
     { k: 'emergencia', nome: 'Contatos de emergência', desc: 'Telefone, recado e a quem avisar em caso de acidente', gerar: emergencia, principal: true },
@@ -375,7 +413,7 @@ export function desenharCadRelatorios() {
           <b>${esc(r.nome)}</b><span class="dc-sem">${esc(r.desc)}</span>
           <span class="rel-linha__acoes">
             ${r.fazenda ? `<label class="cr-folha"><input type="checkbox" data-cr-quad${est.quadradinho ? ' checked' : ''}> Com quadradinho para marcar</label>` : ''}
-            ${r.folha ? `<label class="cr-folha"><input type="checkbox" id="crFolha"${est.folhaPorFazenda ? ' checked' : ''}> Uma fazenda por folha</label>` : ''}
+            ${r.folha ? `<label class="cr-folha"><input type="checkbox" id="crFolha"${est.folhaPorFazenda ? ' checked' : ''}> Uma folha para cada</label>` : ''}
             ${r.fazenda ? '<span data-cr-faz aria-label="Fazenda"></span>' : ''}
             <button class="btn${r.principal ? ' principal' : ''}" type="button" data-cr-ver="${r.k}">Visualizar</button>
             <button class="btn" type="button" data-cr-imp="${r.k}">Imprimir</button>
