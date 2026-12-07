@@ -656,3 +656,5 @@
 .cr-folha input { width: auto; margin: 0; accent-color: #84BD00; }
 /* a lista de fazendas abre por cima do corpo da tela, sem ser cortada */
 #telaCadRelatorios .jor-corpo { overflow: visible; }
+/* quadradinho vazio ao lado do nome, para marcar à caneta (borda: imprime sempre) */
+.rel-quad { display: inline-block; width: 3.4mm; height: 3.4mm; margin-right: 2.2mm; border: 1.2px solid #51534A; background: #fff; box-sizing: border-box; vertical-align: -0.6mm; }

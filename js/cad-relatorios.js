@@ -54,6 +54,7 @@ const est = {
   fazendas: [],
   mes: new Date().getMonth(),
   folhaPorFazenda: false,   // Funcionários por fazenda: cada fazenda em uma folha
+  quadradinho: false,       // quadradinho vazio ao lado do nome, para marcar à caneta
 };
 
 const doFiltro = () => estado.funcionarios.filter(f =>
@@ -131,6 +132,10 @@ function quadro() {
   });
 }
 
+/* Nome com o quadradinho vazio na frente (07/12/2026) — só no papel e na prévia;
+   o Excel continua só com o nome. */
+const comQuad = html => est.quadradinho ? `<span class="rel-quad"></span>${html}` : html;
+
 function lista() {
   const l = doFiltro();
   const cols = ['Nome', 'Empregador', 'Fazenda', 'Setor', 'Cargo', 'Admissão', 'Tempo de casa', 'Situação'];
@@ -139,7 +144,7 @@ function lista() {
   return {
     html: documento({
       titulo: 'LISTA DE FUNCIONÁRIOS', subtitulo: 'Cadastro · quem está no recorte escolhido', paisagem: true,
-      corpo: tabela(cols.map(t => ({ t })), linhas.map(r => r.map(esc)), `${l.length} funcionário(s)`),
+      corpo: tabela(cols.map(t => ({ t })), linhas.map(r => r.map((v, i) => i ? esc(v) : comQuad(esc(v)))), `${l.length} funcionário(s)`),
     }),
     csv: [cols, ...linhas],
   };
@@ -168,7 +173,7 @@ function porFazenda() {
 
   // O nome da fazenda vai dentro do cabeçalho da tabela: se ela passar de uma
   // folha para outra, o nome repete no alto.
-  const bloco = ([z, gente]) => tabela(cols.map(t => ({ t })), gente.map(f => linha(f).map(v => esc(v) || '—')), conta(gente.length))
+  const bloco = ([z, gente]) => tabela(cols.map(t => ({ t })), gente.map(f => linha(f).map((v, i) => i ? esc(v) || '—' : comQuad(esc(v)))), conta(gente.length))
     .replace('class="rel-tabela"', 'class="rel-tabela rel-porfaz"')
     .replace('<thead>', () => `<colgroup>${cols.map(() => '<col>').join('')}</colgroup><thead><tr class="rel-porfaz-nome"><th colspan="${cols.length}">${esc(z.toLocaleUpperCase('pt-BR'))}</th></tr>`);
   const resumo = grupos.length > 1 ? `
@@ -350,6 +355,7 @@ export function desenharCadRelatorios() {
         ${RELS[est.aba].map(r => `<div class="rel-linha">
           <b>${esc(r.nome)}</b><span class="dc-sem">${esc(r.desc)}</span>
           <span class="rel-linha__acoes">
+            ${r.fazenda ? `<label class="cr-folha"><input type="checkbox" data-cr-quad${est.quadradinho ? ' checked' : ''}> Com quadradinho para marcar</label>` : ''}
             ${r.folha ? `<label class="cr-folha"><input type="checkbox" id="crFolha"${est.folhaPorFazenda ? ' checked' : ''}> Uma fazenda por folha</label>` : ''}
             ${r.fazenda ? '<span data-cr-faz aria-label="Fazenda"></span>' : ''}
             <button class="btn${r.principal ? ' principal' : ''}" type="button" data-cr-ver="${r.k}">Visualizar</button>
@@ -372,6 +378,9 @@ export function desenharCadRelatorios() {
     });
     el.addEventListener('change', () => { est.fazendas = el.valores; fechar(); desenharCadRelatorios(); });
   });
+  alvo.querySelectorAll('[data-cr-quad]').forEach(c => c.addEventListener('change', () => {
+    est.quadradinho = c.checked; fechar(); desenharCadRelatorios();
+  }));
   $('crFolha')?.addEventListener('change', ev => { est.folhaPorFazenda = ev.target.checked; fechar(); });
   alvo.querySelectorAll('[data-cr-aba]').forEach(b => b.addEventListener('click', () => {
     est.aba = b.dataset.crAba; fechar(); desenharCadRelatorios();
