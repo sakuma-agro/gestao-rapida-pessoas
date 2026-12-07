@@ -33,7 +33,7 @@ const VERSAO_CP = '11';
 /* Sobe a cada publicação da área Projetos (PMBOK) (e nos ?v= do projetos/index.html). */
 const VERSAO_PJ = '3';
 /* Sobe a cada publicação da área Outorga e Irrigação (e nos ?v= do outorga/index.html). */
-const VERSAO_OT = '1';
+const VERSAO_OT = '2';
 
 /* Ordem dos cartões (15/10/2026, pedido dele): Pessoas · Máquinas e
    Patrimônio · Certificação · Vistorias e Segurança · Programação Campo ·

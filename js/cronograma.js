@@ -43,7 +43,7 @@ import { linhasCronograma, textoFreq } from './epi-cronograma-dados.js';
 import { estado, gravarLocal } from './store.js';
 import { acesso, abrirModulo, moduloDe, podeTela } from './acesso.js';
 import { entrarNaArea, areasLiberadas } from './areas.js';
-import { resumoSemana, marcarAtividadeSemana, salvarFraseSemana, aoMudarReuniao } from './reuniao.js';
+import { resumoSemana, marcarAtividadeSemana, salvarFraseSemana, aoMudarReuniao, dadosFrases, carregarReuniao } from './reuniao.js';
 import { abrirCompras, carregarCompras, pedidosAbertos, ehComprador, URG as URG_CMP, svgQr } from './compras.js';
 
 const $ = id => document.getElementById(id);
@@ -227,9 +227,9 @@ async function lerAdm(c) {
   // Outorga e Irrigação (12/11/2026): itens do recolhimento e o que já chegou
   const de2 = (new Date().getFullYear() - 1) + '-01';   // aba Irrigação: ano atual e o anterior
   const [oi, orc, olo] = await Promise.all([
-    c.from('out_itens').select('id,nome,tipo,ordem,ativo,local_id,produtor').eq('ativo', true),
-    c.from('out_recebidos').select('id,mes,item_id,recebido,recebido_em,recebido_por,obs').gte('mes', de2).limit(5000),
-    c.from('out_locais').select('id,nome'),
+    c.from('out_itens').select('*').eq('ativo', true),
+    c.from('out_recebidos').select('id,mes,item_id,recebido,recebido_em,recebido_por,obs,lancado,lancado_em,lancado_por').gte('mes', de2).limit(5000),
+    c.from('out_locais').select('id,nome,ordem,ativo'),
   ].map(q => q.then(x => x, e => ({ error: e }))));
   if (!oi.error && !orc.error) dados.out = { itens: oi.data || [], rec: orc.data || [], locais: olo.data || dados.out?.locais || [] };
 }
@@ -239,14 +239,19 @@ async function lerAdm(c) {
    do mês anterior (a de 01/11 recolhe as fichas de outubro). Os itens que a
    tarefa guarda (ex.: enviar o relatório do que falta) continuam embaixo. */
 const OUT_IR = 'outRec';
+/* Duas etapas (07/12/2026, pedido dele): entregue → lançado. A tarefa
+   "Irrigação - Lançado" do Lincoln (ir = 'outLanc') tem o checklist das fichas
+   de irrigação, marcado pelo Lançado. */
+const OUT_LANC = 'outLanc';
 function ckOut(mes, t, e) {
-  const its = (dados.out?.itens || []).slice().sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
+  const its = (dados.out?.itens || []).filter(i => !i.desde || i.desde <= mes).sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
   if (!its.length) return null;
-  const grupos = [['outorga', 'Outorga'], ['irrigacao', 'Irrigação']]
-    .map(([k, g]) => ({ g, i: its.filter(i => i.tipo === k).map(i => ({ t: i.nome, ir: OUT_IR, id: i.id, out: true })) }))
+  const lanc = t.ir === OUT_LANC;
+  const grupos = (lanc ? [['irrigacao', 'Lançar a irrigação']] : [['outorga', 'Outorga'], ['irrigacao', 'Irrigação']])
+    .map(([k, g]) => ({ g, i: its.filter(i => i.tipo === k).map(i => lanc ? { t: i.nome + (i.produtor && !/\((sk|g8)\)/i.test(i.nome) ? ` (${i.produtor})` : ''), id: i.id, out: true } : { t: i.nome, ir: OUT_IR, id: i.id, out: true }) }))
     .filter(g => g.i.length);
   const proprios = (Array.isArray(t.checklist) ? t.checklist : []).filter(g => (g.i || []).length);
-  const ok = new Set((dados.out.rec || []).filter(r => r.mes === mes && r.recebido).map(r => r.item_id));
+  const ok = new Set((dados.out.rec || []).filter(r => r.mes === mes && (lanc ? r.lancado : r.recebido)).map(r => r.item_id));
   const chavesProprias = new Set(proprios.flatMap(g => g.i.map(x => `${g.g}|${txtCk(x)}`)));
   const checks = [...grupos.flatMap(gr => gr.i.filter(x => ok.has(x.id)).map(x => `${gr.g}|${x.t}`)),
     ...((e?.checks) || []).filter(k => chavesProprias.has(k))];
@@ -264,7 +269,13 @@ async function gravarOutReg(mes, itemId, campos) {
   salvarCache();
   return true;
 }
-const gravarOut = (mes, itemId, sim) => gravarOutReg(mes, itemId, { recebido: !!sim,
+const gravarLanc = (mes, itemId, sim) => {
+  const r = (dados.out.rec || []).find(x => x.id === mes + ':' + itemId), eu2 = acesso.nome || acesso.email || null, ag = new Date().toISOString();
+  // lançou = a ficha chegou: marca a entrega junto, se ainda não estava
+  return gravarOutReg(mes, itemId, { lancado: !!sim, lancado_em: sim ? ag : null, lancado_por: sim ? eu2 : null,
+    ...(sim && !r?.recebido ? { recebido: true, recebido_em: ag, recebido_por: eu2 } : {}) });
+};
+const gravarOut = (mes, itemId, sim) => gravarOutReg(mes, itemId, { recebido: !!sim, ...(sim ? {} : { lancado: false, lancado_em: null, lancado_por: null }),
   recebido_em: sim ? new Date().toISOString() : null, recebido_por: sim ? (acesso.nome || acesso.email || null) : null });
 /* Tarefa "Conferência de horímetros" (dia 10, ir = 'hzConf'): a do dia 10 de
    novembro confere o mês anterior (outubro). Com PDF importado → Em andamento;
@@ -1209,7 +1220,7 @@ function todosItens() {
           else if (f && f < tot && it.sit === 'afazer') it.sit = 'fazendo';
         }
       }
-      if (t.ir === OUT_IR) {
+      if (t.ir === OUT_IR || t.ir === OUT_LANC) {
         const it = itens[itens.length - 1], mesRef = mesAntes(d), o = ckOut(mesRef, t, rep ? estadoDe(chave) : t);
         if (o) {
           Object.assign(it, o, { ckOut: true, mesOut: mesRef });
@@ -1305,6 +1316,7 @@ export function abrirCronograma(el) {
   alvo = el;
   if (!ligado) { ligado = true; ouvintes.add(() => {
     if (!alvo || alvo.closest('[hidden]')) return;
+    if (est.visao === 'frase' && fraseMexida()) return;   // não apaga a frase que está sendo escrita
     if (est.visao === 'compras') return;   // a aba Compras se redesenha sozinha (js/compras.js) — não apaga o que está sendo digitado
     const b = document.activeElement?.id === 'crBusca' ? $('crBusca') : null, pos = b?.selectionStart;
     desenhar();
@@ -1646,6 +1658,7 @@ function desenhar() {
       <button type="button" role="tab" data-visao="hoje" aria-selected="${est.visao === 'hoje'}">Hoje</button>
       <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Boletins</button>
       <button type="button" role="tab" data-visao="irrigacao" aria-selected="${est.visao === 'irrigacao'}">💧 Irrigação</button>
+      <button type="button" role="tab" data-visao="frase" aria-selected="${est.visao === 'frase'}">💬 Frase da semana</button>
       <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
       <button type="button" role="tab" data-visao="semanas" aria-selected="${est.visao === 'semanas'}">🗺 Mapa das tarefas</button>
       <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
@@ -1657,7 +1670,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' || est.visao === 'anomalias' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>${est.visao === 'compras' ? 'Compras' : 'Anomalias'}</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1700,6 +1713,7 @@ function desenhar() {
   if (est.visao === 'anomalias') ligarAnomalias();
   if ($('pcNovo')) $('pcNovo').onclick = () => abrirPacote();
   if (est.visao === 'irrigacao') ligarIrrigacao();
+  if (est.visao === 'frase') ligarFrase(); else fraseLida = false;
 }
 
 /* Itens de um dia do calendário (o vencimento, o "Começa:" e o "Cobrar:"). */
@@ -2182,64 +2196,157 @@ const IRR_INICIO = '2026-10';
 const MES_IRR = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const nomeMesIrr = m => `${MES_IRR[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
 const recIrr = (m, id) => (dados.out?.rec || []).find(r => r.mes === m && r.item_id === id);
-const itensIrr = () => (dados.out?.itens || []).slice().sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
+/* Com mês: só as fichas que já existiam nele (out_itens.desde = 'AAAA-MM'). */
+const itensIrr = m => (dados.out?.itens || []).filter(i => !m || !i.desde || i.desde <= m).sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
 const fazIrr = i => (dados.out?.locais || []).find(l => l.id === i.local_id)?.nome || 'Sem fazenda';
 /* A coluna já diz a fazenda e o grupo já diz o tipo: "Outorga - Faz. Faca B1" → "B1" */
 function nomeIrr(i) {
-  if (i.tipo === 'irrigacao' && i.produtor && itensIrr().some(x => x !== i && x.tipo === i.tipo && x.local_id === i.local_id && x.produtor !== i.produtor)) return i.produtor;
+  if (i.tipo === 'irrigacao' && i.produtor && itensIrr().some(x => x !== i && x.tipo === i.tipo && x.local_id === i.local_id && x.produtor !== i.produtor)) { const c = i.nome.split(' - ')[1]; return c ? `${c} · ${i.produtor}` : i.produtor; }
   const faz = fazIrr(i).replace(/^faz\.\s*/i, '').replace(/\s*padap$/i, '');
   let n = i.nome.replace(/^(outorga|irrigação)\s*-?\s*/i, '').replace(/^faz\.\s*/i, '');
   if (n.toLowerCase().startsWith(faz.toLowerCase())) n = n.slice(faz.length).replace(/^[\s-]+/, '');
   return n ? n[0].toUpperCase() + n.slice(1) : (i.tipo === 'irrigacao' ? 'Irrigação' : 'Outorga');
 }
 function painelIrrigacao() {
-  const l = itensIrr(), atual = hoje().slice(0, 7), venc = mesAntes(hoje());
-  if (!l.length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nada para mostrar. Peça ao Guilherme para liberar a área Outorga e Irrigação para você.'}</p>`;
-  const m = est.irrMes || (est.irrMes = venc), anoI = m.slice(0, 4), n = x => l.filter(i => recIrr(x, i.id)?.recebido).length;
+  const atual = hoje().slice(0, 7), venc = mesAntes(hoje());
+  if (!itensIrr().length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nada para mostrar. Peça ao Guilherme para liberar a área Outorga e Irrigação para você.'}</p>`;
+  const m = est.irrMes || (est.irrMes = venc), l = itensIrr(m), anoI = m.slice(0, 4), tot = x => itensIrr(x).length, n = x => itensIrr(x).filter(i => recIrr(x, i.id)?.recebido).length, nl = x => itensIrr(x).filter(i => recIrr(x, i.id)?.lancado).length;
   const meses = Array.from({ length: 12 }, (_, k) => `${anoI}-${String(k + 1).padStart(2, '0')}`);
   const chip = x => {
     const q = n(x), sem = x < IRR_INICIO && !q, fut = x > atual;
-    const cls = sem || fut || (x === atual && !q) ? 'nada' : q === l.length ? 'ok' : 'falta';
-    return `<button type="button" class="cr-irr-mes ${cls}" data-irmes="${x}" aria-pressed="${x === m}" ${fut ? 'disabled' : ''}><b>${MES_IRR[Number(x.slice(5, 7)) - 1].slice(0, 3)}</b><small>${fut ? '—' : sem ? '—' : q === l.length ? '✓ completo' : `${q} de ${l.length}`}</small></button>`;
+    const cls = sem || fut || (x === atual && !q) ? 'nada' : nl(x) === tot(x) ? 'ok' : 'falta';
+    return `<button type="button" class="cr-irr-mes ${cls}" data-irmes="${x}" aria-pressed="${x === m}" ${fut ? 'disabled' : ''}><b>${MES_IRR[Number(x.slice(5, 7)) - 1].slice(0, 3)}</b><small>${fut || sem ? '—' : nl(x) === tot(x) ? '✓ completo' : `${q} entregue${q === 1 ? '' : 's'}</small><small>${nl(x)} lançada${nl(x) === 1 ? '' : 's'}`}</small></button>`;
   };
+  const quando = (d, p) => `${esc(brCurto(iso(new Date(d || Date.now()))))}${p ? ' · ' + esc(p.split(' ')[0]) : ''}`;
   const linha = i => {
-    const r = recIrr(m, i.id), ok = !!r?.recebido;
-    return `<div class="cr-irr-l${ok ? ' ok' : ''}"><label><input type="checkbox" data-irck="${esc(i.id)}" ${ok ? 'checked' : ''}><span>${esc(nomeIrr(i))}<small>${ok ? `✓ ${esc(brCurto(iso(new Date(r.recebido_em || Date.now()))))}${r.recebido_por ? ' · ' + esc(r.recebido_por.split(' ')[0]) : ''}` : 'não entregue'}</small></span></label>
-      <button type="button" class="cr-irr-ob" data-irobs="${esc(i.id)}" title="Observação" aria-label="Observação de ${esc(i.nome)}">✎</button>${r?.obs ? `<p>${esc(r.obs)}</p>` : ''}</div>`;
+    const r = recIrr(m, i.id), ok = !!r?.recebido, la = ok && !!r.lancado, nm = esc(i.nome);
+    const st = la ? `✓ lançado ${quando(r.lancado_em, r.lancado_por)}` : ok ? `falta lançar · ${i.tipo === 'irrigacao' ? 'Lincoln' : 'Vinícius'}` : 'não entregue';
+    return `<div class="cr-irr-l${la ? ' ok' : ok ? ' ent' : ''}"><span class="cr-irr-n"${ok ? ` title="Entregue ${quando(r.recebido_em, r.recebido_por)}"` : ''}>${esc(nomeIrr(i))}<small>${st}</small></span>
+      <label title="Entregue"><input type="checkbox" data-irck="${esc(i.id)}" ${ok ? 'checked' : ''} aria-label="${nm}: entregue"></label>
+      <label title="${ok ? 'Lançado' : 'Marque Entregue primeiro'}"><input type="checkbox" data-irla="${esc(i.id)}" ${la ? 'checked' : ''} ${ok ? '' : 'disabled'} aria-label="${nm}: lançado"></label>
+      <button type="button" class="cr-irr-ob" data-irobs="${esc(i.id)}" title="Observação" aria-label="Observação de ${nm}">✎</button>${r?.obs ? `<p>${esc(r.obs)}</p>` : ''}</div>`;
   };
   const coluna = f => {
-    const li = l.filter(i => fazIrr(i) === f), q = li.filter(i => recIrr(m, i.id)?.recebido).length;
-    return `<section class="cr-pc-col" style="--pcc:${q === li.length ? '#639922' : q ? '#EF9F27' : '#E24B4A'}"><h3>${esc(f)}<small>${q} de ${li.length}</small></h3>
-      ${[['irrigacao', '💧 Irrigação'], ['outorga', '📄 Outorga']].map(([t, nm]) => { const g = li.filter(i => i.tipo === t); return g.length ? `<h4 class="cr-irr-g">${nm}</h4>${g.map(linha).join('')}` : ''; }).join('')}</section>`;
+    const li = l.filter(i => fazIrr(i) === f), q = li.filter(i => recIrr(m, i.id)?.recebido).length, p = li.filter(i => recIrr(m, i.id)?.lancado).length;
+    return `<section class="cr-pc-col" style="--pcc:${p === li.length ? '#639922' : q ? '#EF9F27' : '#E24B4A'}"><h3>${esc(f)}<small>${p} de ${li.length} pronta${li.length === 1 ? '' : 's'}</small></h3>
+      ${[['irrigacao', '💧 Irrigação'], ['outorga', '📄 Outorga']].map(([t, nm]) => { const g = li.filter(i => i.tipo === t); return g.length ? `<div class="cr-irr-g"><b>${nm}</b><span>Entregue</span><span>Lançado</span></div>${g.map(linha).join('')}` : ''; }).join('')}</section>`;
   };
-  const fazs = [...new Set(l.map(fazIrr))], q = n(m);
+  const fazs = [...new Set(l.map(fazIrr))], q = n(m), la = nl(m);
   return `<div class="cr-irr">
     <div class="cr-irr-ano"><button type="button" class="btn mini" data-irano="-1" aria-label="Ano anterior" ${Number(anoI) < Number(atual.slice(0, 4)) ? 'disabled' : ''}>‹</button><b>${anoI}</b><button type="button" class="btn mini" data-irano="1" aria-label="Ano seguinte" ${anoI >= atual.slice(0, 4) ? 'disabled' : ''}>›</button></div>
     <div class="cr-irr-meses">${meses.map(chip).join('')}</div>
     <div class="cr-pc-cab"><h3 class="cr-irr-tit">Fichas de ${esc(nomeMesIrr(m).toLowerCase())}</h3>
-      <div class="cr-pc-kpis"><div><small>Entregues</small><b>${q} de ${l.length}</b></div><div class="${l.length - q ? 'r' : ''}"><small>Faltam</small><b>${l.length - q}</b></div></div>
-      <button type="button" class="btn" id="irZap" ${q === l.length ? 'disabled' : ''}>Cobrar o que falta (WhatsApp)</button></div>
+      <div class="cr-pc-kpis"><div><small>Entregues</small><b>${q} de ${l.length}</b></div><div><small>Lançadas</small><b>${la} de ${l.length}</b></div><div class="${l.length - q ? 'r' : ''}"><small>Falta entregar</small><b>${l.length - q}</b></div><div class="${q - la ? 'am' : ''}"><small>Falta lançar</small><b>${q - la}</b></div></div>
+      <button type="button" class="btn" id="irZap" ${q === l.length ? 'disabled' : ''}>Cobrar o que falta (WhatsApp)</button>
+      <button type="button" class="btn principal" id="irNova">+ Ficha</button></div>
     <div class="cr-pc-board cr-irr-board">${fazs.map(coluna).join('')}</div></div>`;
+}
+/* "+ Ficha" (07/12/2026, pedido dele: "mais uma bomba na Faca a partir de
+   novembro" e "mais uma fazenda"): cria o item a partir de um mês, sem mudar a
+   conta dos meses anteriores. Fazenda nova entra no cadastro da Outorga. */
+function abrirNovaFicha() {
+  const d = dialogo(), ls = (dados.out.locais || []).filter(l => l.ativo !== false).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+  const prods = [...new Set(['SAKUMA', 'G8', ...itensIrr().map(i => i.produtor).filter(Boolean)])];
+  d.innerHTML = `<form method="dialog" id="nfForm"><h3>💧 Nova ficha para controlar</h3>
+    <div class="grade">
+      <label class="campo">Fazenda<select id="nfFaz">${ls.map(l => `<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('')}<option value="+">+ Nova fazenda…</option></select></label>
+      <label class="campo" id="nfFazNovaC" hidden>Nome da fazenda<input type="text" id="nfFazNova" maxlength="60" placeholder="Ex.: Faz. Santa Rita"></label>
+      <label class="campo">Tipo<select id="nfTipo"><option value="outorga">Outorga</option><option value="irrigacao">Irrigação</option></select></label>
+      <label class="campo" id="nfProdC" hidden>Produtor<select id="nfProd">${prods.map(p => `<option>${esc(p)}</option>`).join('')}</select></label>
+      <label class="campo">Nome da ficha<input type="text" id="nfNome" maxlength="60" placeholder="Ex.: B3, Poço 4, Pivô 3"></label>
+      <label class="campo">A partir das fichas de<input type="month" id="nfDesde" value="${esc(est.irrMes)}" required></label>
+    </div>
+    <p class="dc-sem">Os meses anteriores não mudam.</p><p class="cr-erro" id="nfErro" hidden></p>
+    <div class="barra fim"><button class="btn" value="x" formnovalidate>Cancelar</button><button type="button" class="btn principal" id="nfOk">Criar ficha</button></div></form>`;
+  const erro = t => { $('nfErro').textContent = t; $('nfErro').hidden = !t; };
+  $('nfFaz').onchange = () => { $('nfFazNovaC').hidden = $('nfFaz').value !== '+'; };
+  $('nfTipo').onchange = () => { $('nfProdC').hidden = $('nfTipo').value !== 'irrigacao'; };
+  $('nfOk').onclick = async () => {
+    const tipo = $('nfTipo').value, nome = limpo($('nfNome').value), desde = $('nfDesde').value, nova = $('nfFaz').value === '+', c = estado.cliente;
+    const fazNome = nova ? limpo($('nfFazNova').value) : ls.find(l => l.id === $('nfFaz').value)?.nome;
+    if (!fazNome) return erro('Escreva o nome da fazenda.');
+    if (!nome) return erro('Escreva o nome da ficha.');
+    if (!/^\d{4}-\d{2}$/.test(desde)) return erro('Escolha o mês de início.');
+    if (nova && ls.some(l => norm(l.nome) === norm(fazNome))) return erro('Essa fazenda já está na lista.');
+    const prod = tipo === 'irrigacao' ? $('nfProd').value : null;
+    const completo = tipo === 'irrigacao' ? `Irrigação ${fazNome.replace(/^faz\.\s*/i, '')} - ${nome}` : `Outorga - ${fazNome} ${nome}`;
+    if (itensIrr().some(i => norm(i.nome) === norm(completo) && (i.produtor || null) === prod)) return erro('Essa ficha já existe.');
+    if (!c || !navigator.onLine) return erro('Sem internet agora. Tente quando a conexão voltar.');
+    $('nfOk').disabled = true; erro('');
+    const falhou = e => { console.warn('[Rastro] nova ficha', e); $('nfOk').disabled = false; erro('Não consegui criar. Tente de novo.'); };
+    let lid = $('nfFaz').value;
+    if (nova) {
+      const r = await c.from('out_locais').insert({ nome: fazNome, tipo: 'Fazenda', cabecalho: 'FAZ: ' + fazNome.replace(/^faz\.\s*/i, '').toUpperCase(), ordem: Math.max(0, ...ls.map(l => l.ordem || 0)) + 1 }).select('id,nome,ordem,ativo').single().then(x => x, e => ({ error: e }));
+      if (r.error) return falhou(r.error);
+      dados.out.locais.push(r.data); lid = r.data.id;
+    }
+    const mesmas = itensIrr().filter(i => i.local_id === lid && i.tipo === tipo), todas = itensIrr();
+    const ordem = mesmas.length ? mesmas[mesmas.length - 1].ordem : Math.max(0, ...todas.map(i => i.ordem || 0)) + 10;
+    const r = await c.from('out_itens').insert({ nome: completo, tipo, local_id: lid, produtor: prod, ordem, desde }).select('*').single().then(x => x, e => ({ error: e }));
+    if (r.error) return falhou(r.error);
+    dados.out.itens.push(r.data); salvarCache(); d.close();
+    if (est.irrMes < desde && desde <= hoje().slice(0, 7)) est.irrMes = desde;
+    desenhar();
+  };
+  $('nfForm').onsubmit = ev => { if (ev.submitter?.value !== 'x') { ev.preventDefault(); $('nfOk').click(); } };
+  d.showModal();
 }
 function ligarIrrigacao() {
   const r = alvo;
+  if ($('irNova')) $('irNova').onclick = abrirNovaFicha;
   r.querySelectorAll('[data-irmes]').forEach(b => b.onclick = () => { est.irrMes = b.dataset.irmes; desenhar(); });
   r.querySelectorAll('[data-irano]').forEach(b => b.onclick = () => {
     const x = `${Number(est.irrMes.slice(0, 4)) + Number(b.dataset.irano)}${est.irrMes.slice(4)}`, at = hoje().slice(0, 7);
     est.irrMes = x > at ? at : x; desenhar();
   });
-  r.querySelectorAll('[data-irck]').forEach(c => c.onchange = async () => { c.disabled = true; await gravarOut(est.irrMes, c.dataset.irck, c.checked); desenhar(); });
+  r.querySelectorAll('[data-irla]').forEach(c => c.onchange = async () => { c.disabled = true; await gravarLanc(est.irrMes, c.dataset.irla, c.checked); desenhar(); });
+  r.querySelectorAll('[data-irck]').forEach(c => c.onchange = async () => {
+    if (!c.checked && recIrr(est.irrMes, c.dataset.irck)?.lancado && !confirm('Esta ficha já está como lançada. Desmarcar a entrega e o lançamento?')) { c.checked = true; return; }
+    c.disabled = true; await gravarOut(est.irrMes, c.dataset.irck, c.checked); desenhar(); });
   r.querySelectorAll('[data-irobs]').forEach(b => b.onclick = async () => {
     const m = est.irrMes, o = recIrr(m, b.dataset.irobs), t = prompt('Observação desta ficha (ex.: não teve irrigação no mês):', o?.obs || '');
     if (t === null) return;
     await gravarOutReg(m, b.dataset.irobs, { obs: limpo(t).slice(0, 200) || null }); desenhar();
   });
   if ($('irZap')) $('irZap').onclick = () => {
-    const f = itensIrr().filter(i => !recIrr(est.irrMes, i.id)?.recebido);
+    const f = itensIrr(est.irrMes).filter(i => !recIrr(est.irrMes, i.id)?.recebido);
     const t = `*Fichas de irrigação e outorga — ${nomeMesIrr(est.irrMes)}*\nAinda faltam ${f.length}:` +
       [...new Set(f.map(fazIrr))].map(z => `\n\n*${z}*\n` + f.filter(i => fazIrr(i) === z).map(i => `• ${i.nome}`).join('\n')).join('');
     window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
   };
+}
+/* Aba Frase da semana (07/12/2026, pedido dele): o lugar de cadastrar a frase
+   tinha sumido (Reunião semanal fora do menu em 13/11, aba Reunião fora do
+   Rastro em 01/12). Aqui se escreve a frase da semana (aparece na tela inicial
+   para todos), se marca as atividades do escritório e se vê as frases antigas. */
+let fraseLida = false, fraseOuvindo = false;
+const semAspas = f => limpo(f).replace(/^["“”]+|["“”]+$/g, '');
+const fraseMexida = () => { const t = $('fsTxt'); return !!t && (t.value !== t.defaultValue || $('fsQuem').value !== $('fsQuem').dataset.de || document.activeElement === t); };
+function painelFrase() {
+  const w = resumoSemana(), f = dadosFrases();
+  const ed = w.podeFrase ? `<textarea id="fsTxt" rows="3" maxlength="300" placeholder="Escreva a frase da semana">${esc(semAspas(w.frase))}</textarea>
+      <div class="cr-fs-ac"><label>Quem trouxe <select id="fsQuem" data-de="${esc(f.autorId)}">${f.pessoas.map(p => `<option value="${esc(p.id)}" ${p.id === f.autorId ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
+        <button type="button" class="btn principal" id="fsSalvar">Salvar frase</button></div>`
+    : `<blockquote>${w.frase ? `“${esc(semAspas(w.frase))}”` : 'Ainda sem frase nesta semana.'}</blockquote>${w.frase ? `<p class="cr-sub">— ${esc(w.autor)}</p>` : ''}`;
+  return `<div class="cr-fs">
+    <section class="cr-fs-c p"><h3>💬 Frase desta semana <small>${esc(w.faixa)}</small></h3>
+      <p class="cr-fs-st ${w.frase ? 'ok' : ''}">${w.frase ? '✓ Já está na tela inicial de todos' : `Falta a frase · a vez é de <b>${esc(w.resp?.nome || '—')}</b>`}</p>${ed}</section>
+    <section class="cr-fs-c"><h3>🧹 Atividades do escritório</h3>${w.escala.map(e => `<label class="cr-fs-a${e.feito ? ' ok' : ''}"><input type="checkbox" data-fsatv="${esc(e.atividade.id)}" ${e.feito ? 'checked' : ''}><span>${esc(e.atividade.nome)}<small>${esc(e.pessoa.nome)}</small></span></label>`).join('') || '<p class="cr-vazio">Nenhuma.</p>'}</section>
+    <section class="cr-fs-c"><h3>📅 Próximos a trazer a frase</h3>${f.proximas.map(x => `<div class="cr-fs-l"><span>${esc(x.faixa)}</span><b>${esc(x.nome)}</b></div>`).join('')}</section>
+    <section class="cr-fs-c p"><h3>Frases anteriores <small>${f.antigas.length}</small></h3>${f.antigas.map(x => `<div class="cr-fs-v"><small>${esc(x.faixa)}</small><span>“${esc(semAspas(x.frase))}” <b>— ${esc(x.autor)}</b></span></div>`).join('') || '<p class="cr-vazio">Nenhuma ainda.</p>'}</section>
+  </div>`;
+}
+function ligarFrase() {
+  if (!fraseOuvindo) { fraseOuvindo = true; aoMudarReuniao(() => { if (est.visao === 'frase' && alvo && !alvo.closest('[hidden]') && !fraseMexida()) desenhar(); }); }
+  if (!fraseLida) { fraseLida = true; carregarReuniao().catch(() => {}); }
+  const s = resumoSemana().semana, ok = $('fsSalvar');
+  if (ok) ok.onclick = async () => {
+    const v = semAspas($('fsTxt').value); if (!v) return $('fsTxt').focus();
+    const q = $('fsQuem').value; ok.disabled = true; ok.textContent = 'Salvando…';
+    try { recado(await salvarFraseSemana(s, v, q)); desenhar(); }
+    catch (e) { alert(e.message); ok.disabled = false; ok.textContent = 'Salvar frase'; }
+  };
+  alvo.querySelectorAll('[data-fsatv]').forEach(c => c.onchange = async () => { recado(await marcarAtividadeSemana(s, c.dataset.fsatv, c.checked)); if (!fraseMexida()) desenhar(); });
 }
 function linhaHoje(it, { lista = false, n = null } = {}) {
   const feito = it.sit === 'feito', p = prioDe(it);
@@ -3680,7 +3787,7 @@ function blocoCk(it) {
     <div class="cr-ckcab"><b>☑ Checklist</b>
       <span class="cr-ckbts"><button type="button" class="cr-ckocultar" id="crCkOcultar">${ocultarMarcados ? 'Mostrar marcados' : 'Ocultar marcados'}</button></span></div>
     ${it.ckDoApp ? `<p class="dc-sem" style="margin:2px 0 6px">Itens do cadastro de Custo Base › Adm mensais (${esc(it.mesAdm.slice(5, 7) + '/' + it.mesAdm.slice(0, 4))}). Marcar aqui marca "Lançado" lá; para incluir ou tirar um item, use o cadastro.</p>` : ''}
-    ${it.ckOut ? `<p class="dc-sem" style="margin:2px 0 6px">Fichas de ${esc(it.mesOut.slice(5, 7) + '/' + it.mesOut.slice(0, 4))} da área Outorga e Irrigação. Marcar aqui marca "Recebido" lá; para incluir ou tirar uma ficha, use Cadastros › Itens do recolhimento.</p>` : ''}
+    ${it.ckOut ? `<p class="dc-sem" style="margin:2px 0 6px">Fichas de ${esc(it.mesOut.slice(5, 7) + '/' + it.mesOut.slice(0, 4))} da aba Irrigação. Marcar aqui marca "${it.tarefa?.ir === OUT_LANC ? 'Lançado' : 'Entregue'}" lá; para incluir ou tirar uma ficha, use Cadastros › Itens do recolhimento.</p>` : ''}
     <div class="cr-ckprog"><span id="crCkPct">${pct}%</span><span class="cr-ckbar g${pct === 100 ? ' ok' : ''}"><i id="crCkBar" style="width:${pct}%"></i></span><span id="crCkCont">${feitos}/${tot}</span></div>
     ${it.checklist.map((g, gi) => { const sem = umGrupo && (norm(g.g) === norm(it.titulo) || norm(g.g) === 'checklist'); return `<fieldset class="cr-ckg">${sem && !edita ? '' : `<legend>${sem ? '' : esc(g.g)}${edita ? ` <button type="button" class="cr-ckexc" data-ckexc="${gi}">Excluir</button>` : ''}</legend>`}
       ${(g.i || []).map((x, xi) => { const ir = irCk(x), on = set.has(chaveCk(g.g, x)); return `<div class="cr-cki${on ? ' on' : ''}">
@@ -3754,7 +3861,7 @@ function ligarCk(d, it) {
     });
     it.checks = marcados;
     if (it.ckDoApp) { const [gi, xi] = c.dataset.ck.split(':').map(Number); gravarAdm(it.mesAdm, it.checklist[gi].i[xi].id, c.checked); }
-    if (it.ckOut) { const [gi, xi] = c.dataset.ck.split(':').map(Number), x = it.checklist[gi].i[xi]; if (x?.out) gravarOut(it.mesOut, x.id, c.checked); }
+    if (it.ckOut) { const [gi, xi] = c.dataset.ck.split(':').map(Number), x = it.checklist[gi].i[xi]; if (x?.out) (it.tarefa?.ir === OUT_LANC ? gravarLanc : gravarOut)(it.mesOut, x.id, c.checked); }
     c.closest('.cr-cki')?.classList.toggle('on', c.checked);
     const pct = Math.round(marcados.length / totalCk(it) * 100);
     $('crCkCont').textContent = `${marcados.length}/${totalCk(it)}`;

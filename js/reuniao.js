@@ -720,9 +720,17 @@ export function resumoSemana() {
     escala: escalaDaSemana(s).filter(e => e.pessoa), podeFrase: podeTela('reuSemana') };
 }
 export const marcarAtividadeSemana = (s, id, feito) => marcarFeito(s, id, feito);
-export function salvarFraseSemana(s, frase) {
-  const resp = responsavelFrase(s).pessoa;
+export function salvarFraseSemana(s, frase, autorId) {
+  const resp = pessoa(autorId) || responsavelFrase(s).pessoa;
   return salvarSemana(s, { frase: limpo(frase) || null, autor_id: resp?.id || null, autor_nome: resp?.nome || null });
+}
+/* Aba "Frase da semana" do Rastro (07/12/2026): quem pode trazer, as próximas semanas e as frases guardadas. */
+export function dadosFrases() {
+  const s = segundaDe();
+  return { autorId: semanaReg(s)?.autor_id || responsavelFrase(s).pessoa?.id || '', pessoas: pessoasAtivas(),
+    proximas: [1, 2, 3, 4].map(n => somarSemanas(s, n)).map(x => ({ faixa: faixaSemana(x), nome: responsavelFrase(x).pessoa?.nome || '—' })),
+    antigas: dados.semanas.filter(r => r.semana < s && limpo(r.frase)).sort((x, y) => y.semana.localeCompare(x.semana))
+      .map(r => ({ faixa: faixaSemana(r.semana), frase: limpo(r.frase), autor: r.autor_nome || '' })) };
 }
 export function aoMudarReuniao(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn); }
 

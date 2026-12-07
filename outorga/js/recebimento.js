@@ -8,7 +8,7 @@
 // O mês é o DA FICHA: no começo de novembro se recolhe a ficha de outubro.
 // O Rastro tem a tarefa mensal "Recolhimento" (Vinícius, Semana 1) com o
 // checklist montado de out_itens: marcar lá marca aqui, e o contrário.
-import { $, esc, pronto, carregando, aviso, itens, nomeLocal, recDe, recebido, marcarRecebido, gravarObs,
+import { $, esc, pronto, carregando, aviso, itens, itensDo, nomeLocal, recDe, recebido, marcarRecebido, gravarObs,
   mesAtual, mesMais, NomeMes, mesCurto, dataBR } from './dados.js';
 import { fichaDoItem, imprimirPaginas } from './fichas.js';
 
@@ -17,13 +17,13 @@ const MESES_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'j
 let mesSel = mesMais(mesAtual(), -1);
 
 const contar = (m, lista) => lista.filter(i => recebido(m, i.id)).length;
-const faltam = m => itens().filter(i => !recebido(m, i.id));
+const faltam = m => itensDo(m).filter(i => !recebido(m, i.id));
 
 /* ---------------- tela inicial: resumo do mês anterior ---------------- */
 export function resumoInicio(el) {
   if (!el) return;
   if (!pronto() || carregando()) { el.innerHTML = '<p class="in-dica">Abrindo…</p>'; return; }
-  const m = mesMais(mesAtual(), -1), l = itens(), ok = contar(m, l);
+  const m = mesMais(mesAtual(), -1), l = itensDo(m), ok = contar(m, l);
   el.innerHTML = `<div class="cb-kpis" style="width:min(520px,100%);margin:22px auto 0;text-align:left">
       <div><span>Fichas de ${esc(MESES_PT[Number(m.slice(5, 7)) - 1])}</span><b>${ok}/${l.length}</b><small>${l.length - ok ? (l.length - ok) + ' para receber' : 'tudo recebido'}</small></div>
       <div class="cb-kpi-custo"><span>Imprimir</span><b style="font-size:15px;margin-top:6px"><button class="btn mini" type="button" id="iniFichas">Fichas de ${esc(MESES_PT[Number(mesAtual().slice(5, 7)) - 1])}</button></b><small>outorga e irrigação</small></div>
@@ -38,7 +38,7 @@ export function abrirRecebimento() {
   const alvo = $('otRecCorpo');
   if (!alvo) return;
   if (!pronto() || carregando()) { alvo.innerHTML = '<div class="vazio">Abrindo…</div>'; return; }
-  const lista = itens(), ok = contar(mesSel, lista);
+  const lista = itensDo(mesSel), ok = contar(mesSel, lista);
   const porTipo = t => lista.filter(i => i.tipo === t);
   alvo.innerHTML = `
     <div class="cb-mes-topo">
@@ -109,7 +109,7 @@ export function abrirRecebimento() {
 
 /* ---------------- o que falta: relatório A4 e texto ---------------- */
 function relatorioFalta(m) {
-  const lista = itens(), f = lista.filter(i => !recebido(m, i.id));
+  const lista = itensDo(m), f = lista.filter(i => !recebido(m, i.id));
   const linhas = lista.map(i => { const r = recDe(m, i.id), sim = !!r?.recebido;
     return `<tr><td>${esc(i.tipo === 'irrigacao' ? 'Irrigação' : 'Outorga')}</td><td>${esc(i.nome)}</td><td>${esc(nomeLocal(i.local_id))}</td>
       <td class="ce ${sim ? 'ok' : 'falta'}">${sim ? 'Recebida' : 'Falta'}</td><td>${sim ? esc(dataBR(r.recebido_em)) : ''}</td><td>${esc(r?.obs || '')}</td></tr>`; }).join('');
@@ -153,9 +153,9 @@ export function abrirHistorico() {
       <tbody>${lista.map(i => `<tr><td><b>${esc(i.nome)}</b></td>${ms.map(m => {
         const sim = recebido(m, i.id);
         if (sim) return `<td class="ce s" title="Recebida em ${esc(dataBR(recDe(m, i.id).recebido_em))}">✓</td>`;
-        return m <= limite ? '<td class="ce n" title="Não recebida">·</td>' : '<td class="ce f"></td>';
+        return m <= limite && (!i.desde || i.desde <= m) ? '<td class="ce n" title="Não recebida">·</td>' : '<td class="ce f"></td>';
       }).join('')}</tr>`).join('') || '<tr><td colspan="13" class="vazio">Nenhum item cadastrado.</td></tr>'}</tbody>
-      <tfoot><tr class="am-total"><td><b>Recebidas</b></td>${ms.map(m => `<td class="ce"><b>${m <= limite || contar(m, lista) ? contar(m, lista) + '/' + lista.length : ''}</b></td>`).join('')}</tr></tfoot>
+      <tfoot><tr class="am-total"><td><b>Recebidas</b></td>${ms.map(m => `<td class="ce"><b>${m <= limite || contar(m, lista) ? contar(m, lista) + '/' + itensDo(m).length : ''}</b></td>`).join('')}</tr></tfoot>
     </table></div>
     <p class="dc-sem" style="margin:8px 0 0">✓ verde = recebida · amarelo = não recebida (meses já vencidos).</p>`;
   $('ohAnt').onclick = () => { anoHist--; abrirHistorico(); };

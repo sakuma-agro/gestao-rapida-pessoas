@@ -89,3 +89,11 @@ from (values
   ('Irrigação Três Riachos',                              'irrigacao', 'Faz. Três Riachos', null,                  'SAKUMA', 15)
 ) as v(nome, tipo, local, ponto, produtor, ordem)
 where not exists (select 1 from public.out_itens);
+
+-- A ficha passa a contar a partir deste mês (07/12/2026); vazio = sempre.
+alter table public.out_itens add column if not exists desde text check (desde ~ '^\d{4}-\d{2}$');
+
+-- Segunda etapa (07/12/2026): a ficha entregue foi lançada no sistema.
+alter table public.out_recebidos add column if not exists lancado boolean not null default false;
+alter table public.out_recebidos add column if not exists lancado_em timestamptz;
+alter table public.out_recebidos add column if not exists lancado_por text;

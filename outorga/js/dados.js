@@ -32,6 +32,8 @@ export const pontosDe = (localId, inat) => (inat ? todos('out_controles') : ativ
 export const ponto = id => todos('out_controles').find(c => c.id === id) || null;
 export const produtores = (inat) => (inat ? todos('out_produtores') : ativos('out_produtores')).slice().sort(porOrdem);
 export const itens = (inat) => (inat ? todos('out_itens') : ativos('out_itens')).slice().sort(porOrdem);
+/* Fichas que já existiam no mês (07/12/2026): desde = 'AAAA-MM' ou vazio (sempre). */
+export const itensDo = m => itens().filter(i => !i.desde || i.desde <= m);
 export const nomeLocal = id => (local(id) || {}).nome || '—';
 export const colunasDe = c => Array.isArray(c && c.colunas) ? c.colunas : (() => { try { return JSON.parse(c.colunas || '[]'); } catch { return []; } })();
 
@@ -44,6 +46,7 @@ export async function marcarRecebido(m, itemId, sim, extra = {}) {
   const reg = { ...(r || { id: idRec(m, itemId), mes: m, item_id: itemId, obs: null }), ...extra, recebido: !!sim,
     recebido_em: sim ? (r?.recebido && r.recebido_em ? r.recebido_em : new Date().toISOString()) : null,
     recebido_por: sim ? (r?.recebido && r.recebido_por ? r.recebido_por : (meuNome() || null)) : null };
+  if (!sim && r?.lancado) Object.assign(reg, { lancado: false, lancado_em: null, lancado_por: null }); // sem ficha não há lançamento
   return gravar('out_recebidos', reg);
 }
 export async function gravarObs(m, itemId, obs) {

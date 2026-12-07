@@ -123,7 +123,7 @@ export function abrirItens() {
   alvo.innerHTML = `
     <div class="barra" style="margin:0 0 12px"><button class="btn principal" type="button" id="oiNovo">+ Novo item</button></div>
     <div class="cb-rolagem"><table class="dc-planilha cb-tab ot-tab">
-      <thead><tr><th class="ce">Ordem</th><th>Nome no checklist</th><th>Tipo</th><th>Fazenda</th><th>Ficha de outorga ligada</th><th>Produtor</th><th></th></tr></thead>
+      <thead><tr><th class="ce">Ordem</th><th>Nome no checklist</th><th>Tipo</th><th>Fazenda</th><th>Ficha de outorga ligada</th><th>Produtor</th><th>A partir de</th><th></th></tr></thead>
       <tbody>${lista.map(i => `<tr class="${i.ativo === false ? 'cb-inativa' : ''}" data-item="${esc(i.id)}">
         <td class="ce"><input class="ot-obs" style="width:56px;min-width:0;text-align:center" type="number" data-c="ordem" value="${esc(i.ordem ?? '')}"></td>
         <td><input class="ot-obs" type="text" maxlength="120" data-c="nome" value="${esc(i.nome)}"></td>
@@ -131,8 +131,9 @@ export function abrirItens() {
         <td><select class="ot-obs" data-c="local_id">${optLocal(i.local_id)}</select></td>
         <td>${i.tipo === 'outorga' ? `<select class="ot-obs" data-c="controle_id">${optPonto(i.local_id, i.controle_id)}</select>` : '<span class="dc-sem">ficha de irrigação</span>'}</td>
         <td>${i.tipo === 'irrigacao' ? `<select class="ot-obs" data-c="produtor">${optProd(i.produtor)}</select>` : '<span class="dc-sem">—</span>'}</td>
+        <td><input class="ot-obs" style="min-width:130px" type="month" data-c="desde" value="${esc(i.desde || '')}"></td>
         <td><button class="btn mini" type="button" data-at="${esc(i.id)}">${i.ativo === false ? 'Reativar' : 'Desativar'}</button></td>
-      </tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhum item.</td></tr>'}</tbody>
+      </tr>`).join('') || '<tr><td colspan="8" class="vazio">Nenhum item.</td></tr>'}</tbody>
     </table></div>
     <p class="dc-sem" style="margin:8px 0 0">Cada item ativo é uma linha do Recebimento e um item do checklist "Recolhimento" no Rastro. Ligue a ficha de outorga para poder reimprimir a ficha certa direto do Recebimento.</p>`;
   const item = id => lista.find(x => x.id === id);
@@ -141,7 +142,7 @@ export function abrirItens() {
     let v = el.value;
     if (c === 'nome') { v = v.trim(); if (!v) { aviso('O nome não pode ficar vazio.', true); abrirItens(); return; } }
     if (c === 'ordem') v = Number(v) || 0;
-    if (c === 'local_id' || c === 'controle_id' || c === 'produtor') v = v || null;
+    if (c === 'local_id' || c === 'controle_id' || c === 'produtor' || c === 'desde') v = v || null;
     const reg = { ...i, [c]: v };
     if (c === 'local_id') reg.controle_id = null;
     if (c === 'tipo') { if (v === 'irrigacao') { reg.controle_id = null; reg.produtor = reg.produtor || 'SAKUMA'; } else reg.produtor = null; }
