@@ -1968,7 +1968,22 @@ const doHojeVale = i => i.sit !== 'bloqueado' && (i.sit !== 'feito' || (i.feitaE
 const rotinaDoDia = i => !i.auto && ['diaria', 'semanal'].includes(i.tarefa?.recorrencia) && i.data === hoje() && doHojeVale(i);
 const entraHoje = i => (i.focoEm && doHojeVale(i)) || rotinaDoDia(i);
 const horaDe = i => (!i.auto && i.tarefa?.lembrete_hora) ? horaCurta(i.tarefa.lembrete_hora) : '99';
-const ordemHoje = pos => (a, b) => ((a.prio === 'agora' ? 0 : 1) - (b.prio === 'agora' ? 0 : 1)) || horaDe(a).localeCompare(horaDe(b)) || rankPrio(a) - rankPrio(b) || ordemFoco(a, b, pos);
+/* Ordem manual do bloco "Hoje eu tenho que fazer" (07/12/2026, pedido dele:
+   "quero poder movimentar as tarefas de hoje para cima e para baixo"). Guardada
+   em cron_estado na chave 'ordem:hoje' (lista de chaves em checks), separada da
+   ordem do Foco do dia para uma não mexer na outra. A ordem montada à mão manda:
+   horário do lembrete e prioridade só decidem o que ele ainda não moveu, e esse
+   resto fica embaixo do que já foi posto no lugar. */
+const ORDEM_HOJE = 'ordem:hoje';
+const posHoje = () => { const l = estadoDe(ORDEM_HOJE)?.checks || []; return new Map(l.map((k, i) => [k, i])); };
+const ordemHoje = pos => {
+  const pf = posFoco();
+  return (a, b) => {
+    const pa = pos.has(a.chave) ? pos.get(a.chave) : 1e9, pb = pos.has(b.chave) ? pos.get(b.chave) : 1e9;
+    if (pa !== pb) return pa - pb;
+    return ((a.prio === 'agora' ? 0 : 1) - (b.prio === 'agora' ? 0 : 1)) || horaDe(a).localeCompare(horaDe(b)) || rankPrio(a) - rankPrio(b) || ordemFoco(a, b, pf);
+  };
+};
 /* ---------------- Pacote boletim (02/12/2026, pedido dele) ----------------
    Seg/qua/sex recolhem os boletins diários dos operadores. Matriz: o Lincoln
    faz tudo (recolhe, vê anomalias, lança e conclui). Quebra Cocão: a Laís
@@ -2141,6 +2156,7 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
     ${!feito ? (it.sit === 'bloqueado' ? `<span class="cr-h-bq" role="button" tabindex="0" title="Liberar (voltar para A fazer)" data-acao="liberar" data-alvo="${esc(it.chave)}">🔓 Liberar</span>`
       : `<span class="cr-h-bq" role="button" tabindex="0" title="Bloquear: depende de alguém ou de algo" data-acao="bloquear" data-alvo="${esc(it.chave)}">🔒 Bloquear</span>`) : ''}
     ${!lista && !feito && it.focoEm ? `<span class="cr-h-tira" role="button" tabindex="0" title="Tirar de hoje" data-acao="tirar" data-alvo="${esc(it.chave)}">↩</span>` : ''}
+    ${!lista && !feito ? `<span class="cr-mover"><span class="cr-mv" role="button" tabindex="0" data-acao="hsubir" data-alvo="${esc(it.chave)}" title="Subir">▲</span><span class="cr-mv" role="button" tabindex="0" data-acao="hdescer" data-alvo="${esc(it.chave)}" title="Descer">▼</span></span>` : ''}
   </div>`;
 }
 /* "Minha rotina de seg a sex" (02/12/2026, pedido dele: "o Vinícius senta,
@@ -2208,7 +2224,7 @@ function novaNoMes(n, pid) {
 function telaHoje() {
   // quem não é gerente abre já no próprio nome (uma vez; depois vale o que escolher)
   if (!est.pessoa && est.filtro !== 'minhas' && !acesso.admin && eu() && !est.hAuto) { est.hAuto = true; est.pessoa = eu().id; }
-  const pos = posFoco(), base = filtrados(), d7 = addDias(hoje(), 7), d30 = addDias(hoje(), 30);
+  const pos = posHoje(), base = filtrados(), d7 = addDias(hoje(), 7), d30 = addDias(hoje(), 30);
   const doDia = base.filter(entraHoje);
   const abertos = doDia.filter(i => i.sit !== 'feito').sort(ordemHoje(pos));
   const feitos = doDia.filter(i => i.sit === 'feito');
@@ -3266,6 +3282,26 @@ function guardarOrdemFoco(coluna, redesenhar = true) {
   if (redesenhar) p.then(recado);
   return p;
 }
+/* Grava a ordem do bloco de hoje: o que está na tela vem primeiro, na ordem
+   em que ficou; o que já tinha lugar guardado e não está nesta tela (outra
+   pessoa escolhida no filtro) mantém o lugar atrás. Chaves de tarefas que não
+   existem mais caem fora. */
+function guardarOrdemHoje(lista) {
+  const vivas = new Set(todosItens().map(it => it.chave));
+  const pos = posHoje(), naTela = new Set(lista);
+  const resto = [...pos.keys()].filter(k => !naTela.has(k) && vivas.has(k)).sort((a, b) => pos.get(a) - pos.get(b));
+  const e = estadoDe(ORDEM_HOJE);
+  return gravar('cron_estado', 'chave', { chave: ORDEM_HOJE, situacao: e?.situacao || 'afazer', checks: [...lista, ...resto] }).then(recado);
+}
+function moverNoHoje(chave, passo) {
+  const corpo = alvo?.querySelector(`.cr-h-lin[data-item="${CSS.escape(chave)}"]`)?.closest('.cr-h-corpo');
+  if (!corpo) return;
+  const lista = [...corpo.querySelectorAll('.cr-h-lin[data-item]:not(.feito)')].map(x => x.dataset.item);
+  const i = lista.indexOf(chave), j = i + passo;
+  if (i < 0 || j < 0 || j >= lista.length) return;
+  [lista[i], lista[j]] = [lista[j], lista[i]];
+  guardarOrdemHoje(lista);
+}
 function moverNoFoco(chave, passo) {
   const corpo = alvo?.querySelector(`.cr-card[data-item="${CSS.escape(chave)}"]`)?.closest('.cr-col-corpo');
   if (!corpo) return;
@@ -3294,6 +3330,8 @@ function acaoRapida(chave, acao) {
   // concluída fora do foco entra no foco de hoje como "Concluído hoje" (02/12/2026)
   if (acao === 'feito') return mudar(it, { sit: 'feito', foco: true });
   if (acao === 'pacpronto') return pacotePronto(it);
+  if (acao === 'hsubir') return moverNoHoje(chave, -1);
+  if (acao === 'hdescer') return moverNoHoje(chave, 1);
   if (acao === 'subir') return moverNoFoco(chave, -1);
   if (acao === 'descer') return moverNoFoco(chave, 1);
   return mudar(it, { sit: acao });
@@ -3966,6 +4004,7 @@ function abrirTarefa(chave) {
           <button type="button" class="cr-tk-ab" id="tkAddRep">🔁 Repetir</button>
           ${podePriv ? `<button type="button" class="cr-tk-ab priv${t.privada ? ' on' : ''}" id="tkPriv" aria-pressed="${!!t.privada}">👁 Só eu vejo${t.privada ? ' ✓' : ''}</button>` : ''}` : ''}
         <div class="cr-tk-rot">Ações</div>
+        ${it.sit !== 'feito' ? '<button type="button" class="cr-tk-ab ok" id="tkFeito">✓ Concluir</button>' : ''}
         ${it.sit !== 'feito' && it.sit !== 'bloqueado' ? `<button type="button" class="cr-tk-ab foco${it.focoEm ? ' on' : ''}" id="tkFoco">🎯 ${it.focoEm ? 'Tirar do foco' : 'Foco do dia'}</button>` : ''}
         ${it.sit === 'bloqueado' ? '<button type="button" class="cr-tk-ab" id="tkLiberar">🔓 Liberar</button>' : it.sit !== 'feito' ? '<button type="button" class="cr-tk-ab" id="tkBloq">🔒 Bloquear</button>' : ''}
         ${podeIr(it.ir) ? `<button type="button" class="cr-tk-ab" id="tkIr">↗ ${it.auto ? `Ir para ${esc(ORIGENS[it.origem]?.nome || 'a origem')}` : 'Abrir a tela no app'}</button>` : ''}
@@ -4122,6 +4161,9 @@ function abrirTarefa(chave) {
     if (s === 'feito') { d.close(); return; }
     reabrir();
   });
+  /* "✓ Concluir" na coluna Ações (07/12/2026, pedido dele): o mesmo que tocar
+     em "Concluído" na barra de Situação, mas à mão, junto das outras ações. */
+  if ($('tkFeito')) $('tkFeito').onclick = async () => { await mudar(it, { sit: 'feito' }); d.close(); };
   if ($('tkBloq')) $('tkBloq').onclick = () => abrirBloquear(it);
   if ($('tkBloqEd')) $('tkBloqEd').onclick = () => abrirBloquear(it);
   if ($('tkLiberar')) $('tkLiberar').onclick = async () => { await mudar(it, { sit: 'afazer' }); reabrir(); };

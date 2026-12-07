@@ -395,6 +395,8 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-tk-ab.foco{background:#84BD00;color:#fff}
 .cr-tk-ab.foco:hover{background:#76a900}
 .cr-tk-ab.foco.on{background:#EEF6DC;color:#3E5A00}
+.cr-tk-ab.ok{background:#5E8A00;color:#fff;border-color:#5E8A00}
+.cr-tk-ab.ok:hover{background:#4F7400}
 .cr-tk-ab.perigo{background:var(--papel);border-color:#f0c9c2;color:#9b2c1a}
 .cr-tk-ab.perigo:hover{background:#FBE9E5}
 .cr-tk-salvo{color:#5a8a00;font-size:11.5px;min-height:16px;margin-top:4px}
@@ -727,7 +729,12 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-h-q{font-size:11.5px;font-weight:700;background:var(--linha);border-radius:10px;padding:0 8px}
 .cr-h-sec.ruim .cr-h-q{background:#FCEBEB;color:#791F1F}
 .cr-h-sec[open]{display:flex;flex-direction:column;gap:6px}
-@media (max-width:520px){.cr-h-lin{gap:8px;padding:8px}.cr-h-ir{padding:5px 9px}.cr-h-bloco>header>span{margin-left:0}}
+/* No celular a linha quebra em duas: nome em cima, botões embaixo. Antes da
+   setinha ▲▼ (07/12/2026) a linha já cortava o "Bloquear" fora da tela quando
+   a tarefa tinha também o "Ir para". */
+@media (max-width:520px){.cr-h-lin{gap:8px;padding:8px;flex-wrap:wrap;row-gap:6px}.cr-h-ir{padding:5px 9px}.cr-h-bloco>header>span{margin-left:0}
+  .cr-h-lin>.cr-h-tit{flex:1 1 calc(100% - 34px)}
+  .cr-h-lin .cr-mover{margin-left:auto}.cr-h-lin .cr-mv{width:34px;height:28px}}
 .cr-h-tit small .hora{color:#185FA5;font-weight:700}
 .cr-h-sec.rot{border-left-color:#378ADD}
 .cr-rs-grade{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
