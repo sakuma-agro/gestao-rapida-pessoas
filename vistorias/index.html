@@ -1619,6 +1619,29 @@ body[data-aba="an"] #bt-salvar,body[data-aba="an"] #bt-pdf,body[data-aba="an"] .
 .anomalia{background:#C0392B}
 .an-pfotos figure.an-pf-ver{cursor:zoom-in}
 .an-ver-dlg{max-width:760px}
+/* enviar uma anomalia só no WhatsApp */
+.anp-btn.zap{border-color:var(--verde);color:var(--verde-esc)}
+.an-zap-img{background:var(--superficie-2);border-radius:var(--r);padding:10px;min-height:220px;display:flex;align-items:center;justify-content:center;text-align:center}
+.an-zap-img img{max-width:100%;max-height:60vh;display:block;border:1px solid var(--linha)}
+#an-zap-dlg .dlg-rodape{flex-wrap:wrap}
+@media (max-width:640px){ #an-zap-dlg .dlg-rodape .bt{flex:1 1 120px;justify-content:center} #an-zap-dlg .dlg-rodape .bt-forte{flex-basis:100%;order:-1} }
+.an-zap-aviso{margin:10px 0 0;font-size:13.5px;color:var(--texto-fraco)}
+.anr-uma{width:720px;box-sizing:border-box;padding:26px 28px 18px;font-size:18px}
+.anr-uma .anr-cab{margin-bottom:16px;padding-bottom:12px}
+.anr-uma .anr-cab h1{font-size:27px}
+.anr-uma .anr-cab p{font-size:17px}
+.anr-uma .anr-cab img{height:58px}
+.anr-uma h2{margin:0 0 14px;font-size:24px;line-height:1.3;color:#51534A}
+.anr-uma figure{margin:0 0 14px;border:1px solid #D5D8CB;background:#F4F5EE;text-align:center}
+.anr-uma figure img{display:block;margin:0 auto;max-width:100%;max-height:560px;width:auto;height:auto}
+.anr-uma figure span{display:block;padding:40px 0;color:#8A8C83}
+.anr-uma figcaption{font-size:14px;font-weight:bold;text-transform:uppercase;text-align:left;color:#fff;padding:5px 12px}
+.anr-uma .anr-tab{margin-bottom:16px}
+.anr-uma .anr-tab th,.anr-uma .anr-tab td{padding:9px 12px}
+.anr-uma .anr-tab th{width:180px;font-size:14px}
+.anr-uma .venc{color:#B3261E;font-weight:bold}
+.anr-uma .ok{color:#4F7300;font-weight:bold}
+.anr-uma .anr-rod,.anr-uma .anr-rod .doc-lop span{font-size:13px}
 .an-v-tit{margin:0 0 12px;font-size:18px;color:var(--cinza)}
 .an-v-fotos{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:14px}
 .an-v-fotos.duas{grid-template-columns:1fr 1fr}
@@ -8849,6 +8872,7 @@ function anRenderPlista(){
           :`<button class="anp-btn principal" type="button" data-an-concluir="${esc(rel.id)}|${esc(it.uid)}">✓ Concluir</button>`}
         <button class="anp-btn" type="button" data-an-visualizar="${esc(rel.id)}|${esc(it.uid)}">Visualizar</button>
         <button class="anp-btn" type="button" data-an-ver="${esc(rel.id)}">Relatório</button>
+        <button class="anp-btn zap" type="button" data-an-zap1="${esc(rel.id)}|${esc(it.uid)}" title="Enviar só esta anomalia no WhatsApp">WhatsApp</button>
       </div>
     </article>`;
   }).join("");
@@ -9269,6 +9293,94 @@ async function anEnviarPdf(bt){
   finally{ bt.disabled=false; bt.innerHTML=rot; }
 }
 
+/* ── Uma anomalia só no WhatsApp (07/12/2026, pedido dele) ──
+   Botão em cada cartão da lista: monta a ficha daquela anomalia como imagem,
+   mostra antes e só então envia. A imagem fica pronta antes do toque em
+   Enviar, porque o navegador só deixa compartilhar/copiar logo após o toque.
+   Celular: compartilhar do sistema. Computador: copia a imagem e abre o
+   WhatsApp Web para colar na conversa. */
+let anZap1=null;
+async function anMontarUma(rel,it,n){
+  const c=anConcluida(it), [fA,fC]=await Promise.all([anSrcDados(it.foto,it._fotoSrc),c?anSrcDados(it.fim_foto,it._fimSrc):""]);
+  const d=anDiasAte(it.prazo);
+  const sit=c?`Concluída${it.fim_data?" em "+anData(it.fim_data):""}`:d===null?"Aberta · sem prazo":d<0?`Vencida há ${-d} dia${d===-1?"":"s"}`:d===0?"Vence hoje":`Vence em ${d} dia${d===1?"":"s"}`;
+  const linha=(rot,val)=>`<tr><th>${rot}</th><td>${val||"—"}</td></tr>`;
+  return `<div class="anr-doc anr-uma">
+    <header class="anr-cab"><div><h1>Anomalia</h1><p>${esc([rel.codigo,"nº "+n,rel.local].filter(Boolean).join(" · "))}</p></div><img src="${LOGO}" alt="SAKUMA Agronegócios"></header>
+    <h2>${esc(it.problema||"—")}</h2>
+    ${fA||!fC?`<figure><figcaption class="anomalia">Anomalia</figcaption>${fA?`<img src="${esc(fA)}" alt="">`:`<span>Sem foto</span>`}</figure>`:""}
+    ${fC?`<figure><figcaption class="depois">Corrigido</figcaption><img src="${esc(fC)}" alt=""></figure>`:""}
+    <table class="anr-tab"><tbody>
+      ${linha("Plano de ação",anNl(it.plano))}
+      ${linha("Quem vai arrumar",esc(it.responsavel||""))}
+      ${linha("Prazo",esc(anData(it.prazo)))}
+      ${linha("Situação",`<span class="${c?"ok":d!==null&&d<0?"venc":""}">${esc(sit)}</span>`)}
+      ${c&&it.fim_obs?linha("O que foi feito",anNl(it.fim_obs)):""}
+    </tbody></table>
+    <footer class="anr-rod"><span>SAKUMA Agronegócios · ${esc(anData(anHoje()))}</span>${typeof docLop==="function"?docLop():""}</footer>
+  </div>`;
+}
+async function anImagemBlob(html){
+  if(!window.html2canvas)await anCarregarScript("../vendor/html2canvas.min.js");
+  const caixa=document.createElement("div");
+  caixa.style.cssText="position:fixed;left:-12000px;top:0;width:720px;background:#fff";
+  caixa.innerHTML=html; document.body.appendChild(caixa);
+  try{
+    await Promise.all([...caixa.querySelectorAll("img")].map(i=>i.complete&&i.naturalWidth?0
+      :new Promise(r=>{ i.onload=i.onerror=r; setTimeout(r,5000); })));
+    const cv=await html2canvas(caixa.firstElementChild,{scale:2,backgroundColor:"#ffffff",useCORS:true,logging:false,windowWidth:900});
+    return await new Promise((ok,erro)=>cv.toBlob(b=>b?ok(b):erro(new Error("imagem vazia")),"image/png"));
+  }finally{ caixa.remove(); }
+}
+function anZapCelular(){ return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1); }
+async function anZapUma(relId,uid){
+  const rel=anRels.find(x=>x.id===relId), its=rel?(rel.itens||[]):[], i=its.findIndex(x=>x.uid===uid), it=its[i]; if(!it)return;
+  let d=$("#an-zap-dlg");
+  if(!d){ d=document.createElement("dialog"); d.id="an-zap-dlg"; d.className="an-dlg"; document.body.appendChild(d);
+    d.addEventListener("close",()=>{ if(anZap1&&anZap1.url)URL.revokeObjectURL(anZap1.url); anZap1=null; });
+    d.addEventListener("click",ev=>{
+      if(ev.target===d||ev.target.closest("[data-an-z-fechar]")){ d.close(); return; }
+      if(ev.target.closest("[data-an-z-enviar]"))anZapEnviar();
+      if(ev.target.closest("[data-an-z-baixar]"))anZapBaixar();
+    }); }
+  const meu=anZap1={nome:[rel.codigo||"Anomalia","nº "+(i+1),rel.local].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g,"-")+".png"};
+  d.innerHTML=`<div class="dlg-topo"><h3>Enviar no WhatsApp · ${esc([rel.codigo,"nº "+(i+1)].filter(Boolean).join(" · "))}</h3><button class="x" type="button" data-an-z-fechar aria-label="Fechar">×</button></div>
+    <div class="dlg-corpo an-dlg-corpo"><div class="an-zap-img">Montando a imagem…</div>
+      <p class="an-zap-aviso" role="status">${anZapCelular()?"Toque em Enviar e escolha a conversa.":"Ao enviar, a imagem é copiada e o WhatsApp abre: escolha a conversa e cole com Ctrl+V."}</p></div>
+    <div class="dlg-rodape"><button class="bt bt-fantasma" type="button" data-an-z-fechar>Cancelar</button>
+      <button class="bt" type="button" data-an-z-baixar disabled>Baixar imagem</button>
+      <button class="bt bt-forte" type="button" data-an-z-enviar disabled>Enviar no WhatsApp</button></div>`;
+  d.showModal();
+  try{
+    const b=await anImagemBlob(await anMontarUma(rel,it,i+1));
+    if(anZap1!==meu)return;
+    meu.blob=b; meu.url=URL.createObjectURL(b);
+    d.querySelector(".an-zap-img").innerHTML=`<img src="${meu.url}" alt="Imagem que vai para o WhatsApp">`;
+    d.querySelectorAll(".dlg-rodape [disabled]").forEach(x=>{ x.disabled=false; });
+  }catch(e){ if(anZap1===meu)d.querySelector(".an-zap-img").textContent="Não consegui montar a imagem: "+String(e.message||e).slice(0,90); }
+}
+function anZapAviso(t){ const p=$("#an-zap-dlg .an-zap-aviso"); if(p)p.textContent=t; }
+function anZapBaixar(){
+  const z=anZap1; if(!z||!z.blob)return;
+  const a=document.createElement("a"); a.href=z.url; a.download=z.nome; document.body.appendChild(a); a.click(); a.remove();
+  anZapAviso("Imagem baixada. Anexe na conversa do WhatsApp.");
+}
+async function anZapEnviar(){
+  const z=anZap1; if(!z||!z.blob)return;
+  if(anZapCelular()){
+    const arq=new File([z.blob],z.nome,{type:"image/png"});
+    if(navigator.canShare&&navigator.canShare({files:[arq]})){
+      try{ await navigator.share({files:[arq]}); $("#an-zap-dlg").close(); return; }
+      catch(e){ if(e&&e.name==="AbortError")return; }
+    }
+    anZapBaixar(); return;
+  }
+  try{ await navigator.clipboard.write([new ClipboardItem({"image/png":z.blob})]); }
+  catch(e){ anZapBaixar(); return; }
+  anZapAviso("Imagem copiada. No WhatsApp, escolha a conversa e cole com Ctrl+V.");
+  window.open("https://web.whatsapp.com/","_blank","noopener");
+}
+
 /* ─────────── eventos ─────────── */
 $("#painel-an").addEventListener("click",ev=>{
   const t=ev.target, q=s=>t.closest(s);
@@ -9330,6 +9442,7 @@ $("#painel-an").addEventListener("click",ev=>{
   if(q("[data-an-previa-voltar]")){ anVista=anVoltar; anRender(); return; }
   if(q("[data-an-imprimir]")){ anImprimir(); return; }
   if(el=q("[data-an-zap]")){ anEnviarPdf(el); return; }
+  if(el=q("[data-an-zap1]")){ const [a,b]=el.dataset.anZap1.split("|"); anZapUma(a,b); return; }
 });
 $("#painel-an").addEventListener("input",ev=>{
   const t=ev.target;
