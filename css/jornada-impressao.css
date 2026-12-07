@@ -638,3 +638,21 @@
 
 /* Sem @media print aqui de propósito: a prévia na tela usa as mesmas medidas
    do papel, senão ele confere uma coisa e sai outra na impressora. */
+
+/* Cadastros › Relatórios › Funcionários por fazenda (07/12/2026): colunas com a
+   mesma largura em todos os blocos e o nome da fazenda preso à tabela dela. */
+.rel-tabela.rel-porfaz { table-layout: fixed; width: 100%; margin-bottom: 14px; }
+.rel-porfaz col:nth-child(1) { width: 27%; } .rel-porfaz col:nth-child(2) { width: 25%; }
+.rel-porfaz col:nth-child(5) { width: 9%; } .rel-porfaz col:nth-child(6) { width: 11%; }
+.rel-porfaz col:nth-child(7) { width: 8%; }
+.rel-tabela.rel-porfaz .rel-porfaz-nome th { background: #EEF5DC; color: #744F28; font-size: 13px; padding: 6px 8px; border-left: 4px solid #84BD00; }
+@media print {
+  .rel-tabela.rel-porfaz { break-inside: avoid; page-break-inside: avoid; margin-bottom: 10px; }
+  /* a margem da folha repete da 2ª página em diante */
+  .rel.rel-porfaz-folha { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+}
+.rel-porfaz-resumo { max-width: 120mm; break-inside: avoid; page-break-inside: avoid; }
+.cr-folha { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.cr-folha input { width: auto; margin: 0; accent-color: #84BD00; }
+/* a lista de fazendas abre por cima do corpo da tela, sem ser cortada */
+#telaCadRelatorios .jor-corpo { overflow: visible; }

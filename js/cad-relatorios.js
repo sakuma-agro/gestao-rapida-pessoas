@@ -53,6 +53,7 @@ const est = {
   empregador: '',
   fazendas: [],
   mes: new Date().getMonth(),
+  folhaPorFazenda: false,   // Funcionários por fazenda: cada fazenda em uma folha
 };
 
 const doFiltro = () => estado.funcionarios.filter(f =>
@@ -141,6 +142,65 @@ function lista() {
       corpo: tabela(cols.map(t => ({ t })), linhas.map(r => r.map(esc)), `${l.length} funcionário(s)`),
     }),
     csv: [cols, ...linhas],
+  };
+}
+
+/* Funcionários por fazenda (07/12/2026): pedido dele, no estilo dos relatórios
+   do DP — título no centro e um bloco por fazenda. Pode sair tudo seguido ou
+   uma fazenda por folha, para entregar separado. Quem não tem fazenda no
+   cadastro fica num bloco próprio, no fim. */
+function porFazenda() {
+  const l = doFiltro();
+  const semFazenda = 'SEM FAZENDA NO CADASTRO';
+  const mapa = new Map();
+  for (const f of l) {
+    const z = limpo(f.fazenda) || semFazenda;
+    if (!mapa.has(z)) mapa.set(z, []);
+    mapa.get(z).push(f);
+  }
+  const grupos = [...mapa].sort(([a], [b]) =>
+    (a === semFazenda) - (b === semFazenda) || a.localeCompare(b, 'pt-BR'));
+  const comSit = est.situacao !== 'ATIVO';   // só ativos: a coluna seria toda igual
+  const cols = ['Nome', 'Empregador', 'Setor', 'Cargo', 'Admissão', 'Tempo de casa', ...(comSit ? ['Situação'] : [])];
+  const linha = f => [f.nome, limpo(f.empregador), limpo(f.setor), limpo(f.cargo),
+    br(f.admissao), tempoCasa(f.admissao), ...(comSit ? [f.situacao || 'ATIVO'] : [])];
+  const conta = n => `${n} ${n === 1 ? 'funcionário' : 'funcionários'}`;
+
+  // O nome da fazenda vai dentro do cabeçalho da tabela: se ela passar de uma
+  // folha para outra, o nome repete no alto.
+  const bloco = ([z, gente]) => tabela(cols.map(t => ({ t })), gente.map(f => linha(f).map(v => esc(v) || '—')), conta(gente.length))
+    .replace('class="rel-tabela"', 'class="rel-tabela rel-porfaz"')
+    .replace('<thead>', () => `<colgroup>${cols.map(() => '<col>').join('')}</colgroup><thead><tr class="rel-porfaz-nome"><th colspan="${cols.length}">${esc(z.toLocaleUpperCase('pt-BR'))}</th></tr>`);
+  const resumo = grupos.length > 1 ? `
+    <div class="rel-porfaz-resumo">
+      <h2 class="rel-secao">Resumo por fazenda</h2>
+      ${tabela([{ t: 'Fazenda' }, { t: 'Funcionários', num: true }],
+        grupos.map(([z, g]) => [esc(z), String(g.length)]), `Total geral: ${conta(l.length)}`)}
+    </div>` : '';
+
+  const folha = (corpo, i, n) => `
+  <article class="rel rel-dp rel-paisagem rel-porfaz-folha${i ? ' folha2' : ''}">
+    <header class="rel-cabecalho rel-cab-dp">
+      <img src="img/sakuma-logo.png" alt="SAKUMA Agronegócios">
+      <div class="rel-titulo">
+        <h1>FUNCIONÁRIOS POR FAZENDA</h1>
+        <p>POSIÇÃO EM ${br(hoje())}</p>
+      </div>
+      <div class="rel-comp">${esc(est.empregador || 'todos os empregadores')}<br>${esc(rotSituacao())}${n > 1 ? `<br>folha ${i + 1} de ${n}` : ''}</div>
+    </header>
+    ${corpo}
+    <footer class="rel-rodape">
+      <img src="img/lop-marca.png" alt="LOP">
+      <span class="rel-lop">Inteligência para o agronegócio</span>
+    </footer>
+  </article>`;
+
+  const corpos = !grupos.length ? ['<p class="rel-vazio">Ninguém neste recorte.</p>']
+    : est.folhaPorFazenda ? [...grupos.map(bloco), ...(resumo ? [resumo] : [])]
+    : [grupos.map(bloco).join('') + resumo];
+  return {
+    html: corpos.map((c, i) => folha(c, i, corpos.length)).join(''),
+    csv: [['Fazenda', ...cols], ...grupos.flatMap(([z, g]) => g.map(f => [z, ...linha(f)]))],
   };
 }
 
@@ -234,7 +294,8 @@ const ABAS = [
 const RELS = {
   equipe: [
     { k: 'quadro', nome: 'Quadro de pessoal', desc: 'Composição do time: empregador, fazenda, setor, cargo, sexo, idade e tempo de casa', gerar: quadro, principal: true },
-    { k: 'lista', nome: 'Lista de funcionários', desc: 'Nome, empregador, fazenda, setor, cargo, admissão e tempo de casa', gerar: lista },
+    { k: 'lista', nome: 'Lista de funcionários', desc: 'Nome, empregador, fazenda, setor, cargo, admissão e tempo de casa', gerar: lista, fazenda: true },
+    { k: 'porfazenda', nome: 'Funcionários por fazenda', desc: 'Um bloco por fazenda, com o total de cada uma e o resumo no fim', gerar: porFazenda, fazenda: true, folha: true },
   ],
   contato: [
     { k: 'emergencia', nome: 'Contatos de emergência', desc: 'Telefone, recado e a quem avisar em caso de acidente', gerar: emergencia, principal: true },
@@ -289,6 +350,8 @@ export function desenharCadRelatorios() {
         ${RELS[est.aba].map(r => `<div class="rel-linha">
           <b>${esc(r.nome)}</b><span class="dc-sem">${esc(r.desc)}</span>
           <span class="rel-linha__acoes">
+            ${r.folha ? `<label class="cr-folha"><input type="checkbox" id="crFolha"${est.folhaPorFazenda ? ' checked' : ''}> Uma fazenda por folha</label>` : ''}
+            ${r.fazenda ? '<span data-cr-faz aria-label="Fazenda"></span>' : ''}
             <button class="btn${r.principal ? ' principal' : ''}" type="button" data-cr-ver="${r.k}">Visualizar</button>
             <button class="btn" type="button" data-cr-imp="${r.k}">Imprimir</button>
             <button class="btn mini" type="button" data-cr-csv="${r.k}">Excel</button>
@@ -301,11 +364,15 @@ export function desenharCadRelatorios() {
   $('crEmp').addEventListener('change', ev => { est.empregador = ev.target.value; fechar(); desenharCadRelatorios(); });
   $('crMes')?.addEventListener('change', ev => { est.mes = Number(ev.target.value); fechar(); desenharCadRelatorios(); });
   const semFaz = estado.funcionarios.some(f => !limpo(f.fazenda));
-  montarMulti($('crFaz'), {
-    opcoes: [...valores('fazenda').map(z => [z, z]), ...(semFaz ? [['-', 'Sem fazenda']] : [])],
-    marcados: est.fazendas, todas: 'Todas as fazendas', plural: 'fazendas',
+  // O mesmo filtro de fazenda no alto e na linha do relatório: mexeu num, vale no outro.
+  [$('crFaz'), ...alvo.querySelectorAll('[data-cr-faz]')].forEach(el => {
+    montarMulti(el, {
+      opcoes: [...valores('fazenda').map(z => [z, z]), ...(semFaz ? [['-', 'Sem fazenda']] : [])],
+      marcados: est.fazendas, todas: 'Todas as fazendas', plural: 'fazendas',
+    });
+    el.addEventListener('change', () => { est.fazendas = el.valores; fechar(); desenharCadRelatorios(); });
   });
-  $('crFaz').addEventListener('change', () => { est.fazendas = $('crFaz').valores; fechar(); desenharCadRelatorios(); });
+  $('crFolha')?.addEventListener('change', ev => { est.folhaPorFazenda = ev.target.checked; fechar(); });
   alvo.querySelectorAll('[data-cr-aba]').forEach(b => b.addEventListener('click', () => {
     est.aba = b.dataset.crAba; fechar(); desenharCadRelatorios();
   }));
