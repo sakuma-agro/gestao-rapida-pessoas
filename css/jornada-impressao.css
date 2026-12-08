@@ -645,10 +645,15 @@
 .rel-porfaz col:nth-child(1) { width: 31%; } .rel-porfaz col:nth-child(2) { width: 16%; } .rel-porfaz col:nth-child(3) { width: 13%; }
 .rel-porfaz col:nth-child(5) { width: 9%; } .rel-porfaz col:nth-child(6) { width: 11%; }
 .rel-porfaz col:nth-child(7) { width: 8%; }
-/* com a coluna CPF (2ª) */
-.rel-porfaz.com-cpf col:nth-child(1) { width: 27%; } .rel-porfaz.com-cpf col:nth-child(2) { width: 11%; } .rel-porfaz.com-cpf col:nth-child(3) { width: 14%; }
-.rel-porfaz.com-cpf col:nth-child(4) { width: 12%; } .rel-porfaz.com-cpf col:nth-child(5) { width: auto; } .rel-porfaz.com-cpf col:nth-child(6) { width: 8%; }
-.rel-porfaz.com-cpf col:nth-child(7) { width: 10%; } .rel-porfaz.com-cpf col:nth-child(8) { width: 7%; }
+/* com CPF: nome, CPF, nascimento, idade, função, admissão, tempo, situação */
+.rel-porfaz.com-cpf col:nth-child(1) { width: 29%; }
+.rel-porfaz.com-cpf col:nth-child(2) { width: 12%; }
+.rel-porfaz.com-cpf col:nth-child(3) { width: 13%; }
+.rel-porfaz.com-cpf col:nth-child(4) { width: 8%; }
+.rel-porfaz.com-cpf col:nth-child(5) { width: auto; }
+.rel-porfaz.com-cpf col:nth-child(6) { width: 9%; }
+.rel-porfaz.com-cpf col:nth-child(7) { width: 10%; }
+.rel-porfaz.com-cpf col:nth-child(8) { width: 7%; }
 .rel-tabela.rel-porfaz .rel-porfaz-nome th { background: #EEF5DC; color: #744F28; font-size: 13px; padding: 6px 8px; border-left: 4px solid #84BD00; }
 @media print {
   .rel-tabela.rel-porfaz { break-inside: avoid; page-break-inside: avoid; margin-bottom: 10px; }

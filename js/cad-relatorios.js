@@ -212,7 +212,8 @@ function painelEquipe(l) {
    do DP — um bloco por empregador + fazenda (FABIO — LOTE 35, MASSATO — LOTE 35).
    No lugar da coluna Empregador, nascimento e idade. Pode sair tudo seguido ou
    uma folha para cada bloco. Quem não tem fazenda no cadastro fica no fim. */
-// comCpf (08/12/2026): o mesmo relatório com a coluna CPF, como item separado.
+// comCpf (08/12/2026): o relatório com os dados do funcionário, como item separado —
+// CPF, data de nascimento e idade em colunas próprias, função e sem setor.
 function porFazenda(comCpf = false) {
   const l = doFiltro();
   const mapa = new Map();
@@ -225,11 +226,11 @@ function porFazenda(comCpf = false) {
   const grupos = [...mapa.values()].sort((a, b) =>
     a.sem - b.sem || a.emp.localeCompare(b.emp, 'pt-BR') || a.faz.localeCompare(b.faz, 'pt-BR'));
   const comSit = est.situacao !== 'ATIVO';   // só ativos: a coluna seria toda igual
-  const fim = f => [limpo(f.setor), limpo(f.cargo), br(f.admissao), tempoCasa(f.admissao), ...(comSit ? [f.situacao || 'ATIVO'] : [])];
-  const colsFim = ['Setor', 'Cargo', 'Admissão', 'Tempo de casa', ...(comSit ? ['Situação'] : [])];
+  const fim = f => [...(comCpf ? [] : [limpo(f.setor)]), limpo(f.cargo), br(f.admissao), tempoCasa(f.admissao), ...(comSit ? [f.situacao || 'ATIVO'] : [])];
+  const colsFim = [...(comCpf ? ['Função'] : ['Setor', 'Cargo']), 'Admissão', 'Tempo de casa', ...(comSit ? ['Situação'] : [])];
   const cpf = f => comCpf ? [cpfBR(f.cpf)] : [];
   const colCpf = comCpf ? ['CPF'] : [];
-  const cols = ['Nome', ...colCpf, 'Nascimento - Idade', ...colsFim];
+  const cols = ['Nome', ...colCpf, ...(comCpf ? ['Data de nascimento', 'Idade'] : ['Nascimento - Idade']), ...colsFim];
   const idade = f => anosDesde(f.nascimento);
   const nasc = f => !f.nascimento ? '' : br(f.nascimento) + (idade(f) == null ? '' : ` - ${idade(f)} ${idade(f) === 1 ? 'ano' : 'anos'}`);
   const conta = n => `${n} ${n === 1 ? 'funcionário' : 'funcionários'}`;
@@ -238,7 +239,7 @@ function porFazenda(comCpf = false) {
   // O título vai dentro do cabeçalho da tabela: se ela passar de uma folha
   // para outra, o nome repete no alto.
   const bloco = g => tabela(cols.map(t => ({ t })),
-    g.gente.map(f => [f.nome, ...cpf(f), nasc(f), ...fim(f)].map((v, i) => i ? esc(v) || '—' : comQuad(esc(v)))), conta(g.gente.length))
+    g.gente.map(f => [f.nome, ...cpf(f), ...(comCpf ? [br(f.nascimento), f.nascimento && idade(f) != null ? `${idade(f)} ${idade(f) === 1 ? 'ano' : 'anos'}` : ''] : [nasc(f)]), ...fim(f)].map((v, i) => i ? esc(v) || '—' : comQuad(esc(v)))), conta(g.gente.length))
     .replace('class="rel-tabela"', `class="rel-tabela rel-porfaz${comCpf ? ' com-cpf' : ''}"`)
     .replace('<thead>', () => `<colgroup>${cols.map(() => '<col>').join('')}</colgroup><thead><tr class="rel-porfaz-nome"><th colspan="${cols.length}">${esc(MAI(`${g.emp} — ${g.faz}`))}</th></tr>`);
   const folha = (corpo, i, n) => `
@@ -360,7 +361,7 @@ const RELS = {
     { k: 'quadro', nome: 'Quadro de pessoal', desc: 'Composição do time: empregador, fazenda, setor, cargo, sexo, idade e tempo de casa', gerar: quadro, principal: true },
     { k: 'lista', nome: 'Lista de funcionários', desc: 'Nome, empregador, fazenda, setor, cargo, admissão e tempo de casa', gerar: lista, fazenda: true },
     { k: 'porfazenda', nome: 'Funcionários por fazenda', desc: 'Painel da equipe no início e os funcionários separados por empregador e fazenda', gerar: () => porFazenda(), fazenda: true, folha: true },
-    { k: 'porfazendacpf', nome: 'Funcionários por fazenda com CPF', desc: 'O mesmo relatório, com o CPF ao lado do nome', gerar: () => porFazenda(true), fazenda: true, folha: true },
+    { k: 'porfazendacpf', nome: 'Funcionários por fazenda com CPF', desc: 'Nome, CPF, data de nascimento, idade, função, admissão e tempo de casa', gerar: () => porFazenda(true), fazenda: true, folha: true },
   ],
   contato: [
     { k: 'emergencia', nome: 'Contatos de emergência', desc: 'Telefone, recado e a quem avisar em caso de acidente', gerar: emergencia, principal: true },
