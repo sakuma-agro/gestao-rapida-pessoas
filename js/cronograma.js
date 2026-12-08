@@ -201,13 +201,13 @@ const sitCor = it => it.sit === 'afazer' && atrasado(it) ? 'atraso' : it.sit;
 /* ---------------- dados ---------------- */
 const dados = {
   pessoas: [], tarefas: [], estados: [], config: [], auto: [], numeros: {}, anom: [],
-  coment: [], adm: { itens: [], lanc: [] }, hor: [], out: { itens: [], rec: [] },
+  coment: [], foco: [], adm: { itens: [], lanc: [] }, hor: [], out: { itens: [], rec: [] },
   em: null, carregando: false, falhas: [],
 };
 (() => { const c = ler(CACHE, null); if (c) Object.assign(dados, c, { carregando: false, tarefas: lerTar(c.tarefas) }); })();
 const salvarCache = () => gravarLocal(CACHE, {
   pessoas: dados.pessoas, tarefas: dados.tarefas, estados: dados.estados,
-  config: dados.config, auto: dados.auto, numeros: dados.numeros, adm: dados.adm, hor: dados.hor, out: dados.out, em: dados.em, coment: dados.coment, anom: dados.anom,
+  config: dados.config, auto: dados.auto, numeros: dados.numeros, adm: dados.adm, hor: dados.hor, out: dados.out, em: dados.em, coment: dados.coment, foco: dados.foco, anom: dados.anom,
 });
 /* Custo Base › Adm mensais (09/11/2026, pedido dele): a tarefa mensal
    "Adm - mensais" (ir = 'admMes') tem o checklist montado do cadastro do
@@ -217,6 +217,9 @@ const salvarCache = () => gravarLocal(CACHE, {
 async function lerAdm(c) {
   const cm = await c.from('cron_comentarios').select('*').order('criado_em', { ascending: false }).limit(1000).then(x => x, e => ({ error: e }));
   if (!cm.error) dados.coment = cm.data || [];
+  // ▶ Focar (08/12/2026): blocos de foco feitos; o que está na fila sem internet continua à mostra
+  const fo = await c.from('cron_foco').select('id,chave,segundos,bloco,motivo,inicio').order('inicio', { ascending: false }).limit(1000).then(x => x, e => ({ error: e }));
+  if (!fo.error) { const l = fo.data || [], tem = new Set(l.map(x => x.id)); dados.foco = [...ler(FILA, []).filter(x => x.tabela === 'cron_foco' && !tem.has(x.item.id)).map(x => x.item), ...l]; }
   const de = (() => { const d = new Date(); d.setMonth(d.getMonth() - 7); return iso(d).slice(0, 7); })();
   const [it, la] = await Promise.all([
     c.from('cb_adm_itens').select('id,nome,grupo,ordem,ativo,periodicidade,mes_anual,valor_padrao').eq('ativo', true),
@@ -2442,6 +2445,7 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
   if (it.multi) meta.push(`<span class="cr-h-vp ${feito && !it.soMinha ? '' : 'ruim'}">${esc(textoParte(it))}</span>`);
   if (it.checklist) meta.push(seloCk(it));
   if (coDe(it).length) meta.push(seloCo(it));
+  if (seloFoco(it)) meta.push(seloFoco(it));
   if (it.acumuladas?.length && !feito) meta.push(`<span class="ruim">${it.acumuladas.length + 1} acumuladas</span>`);
   // nome escrito em vez das iniciais (02/12/2026, pedido dele)
   const nomes = it.resps.map(id => (pessoa(id)?.nome || '').split(' ')[0]).filter(Boolean);
@@ -2450,6 +2454,7 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
     <span class="cr-h-ck${pac && pac.etapa === 'conferir' && !feito ? ' pac' : ''}" role="button" tabindex="0" aria-label="${feito ? 'Desmarcar' : pac && pac.etapa === 'conferir' ? 'Conferido: passar para o Lincoln lançar' : 'Marcar como feito'}" title="${pac && pac.etapa === 'conferir' && !feito ? 'Conferido → passa para o Lincoln lançar' : ''}" data-acao="${feito ? 'afazer' : pac && pac.etapa === 'conferir' ? 'pacpronto' : 'feito'}" data-alvo="${esc(it.chave)}">${feito ? '✓' : ''}</span>
     <span class="cr-h-tit">${n ? `<i class="cr-h-n">${n}º</i>` : ''}${esc(it.titulo)}${meta.length ? `<small>${meta.join(' · ')}</small>` : ''}</span>
     ${botaoIr(it)}${quem}
+    ${focavel(it) && !focando(focoAgora()) ? `<span class="cr-fo-ir" role="button" tabindex="0" title="25 minutos só nesta tarefa" data-acao="focar" data-alvo="${esc(it.chave)}">▶ Focar</span>` : ''}
     ${lista && !feito ? `<span class="cr-h-ir" role="button" tabindex="0" data-acao="hoje" data-alvo="${esc(it.chave)}">→ Hoje</span>` : ''}
     ${!feito ? (it.sit === 'bloqueado' ? `<span class="cr-h-bq" role="button" tabindex="0" title="Liberar (voltar para A fazer)" data-acao="liberar" data-alvo="${esc(it.chave)}">🔓 Liberar</span>`
       : `<span class="cr-h-bq" role="button" tabindex="0" title="Bloquear: depende de alguém ou de algo" data-acao="bloquear" data-alvo="${esc(it.chave)}">🔒 Bloquear</span>`) : ''}
@@ -2558,7 +2563,7 @@ function telaHoje() {
         : `<div class="cr-foco-vazio"><b>Nenhuma tarefa encontrada para "${esc(est.busca)}".</b><p>Confira o número ou tente outra palavra. Se escolheu uma pessoa, toque em Todos para pesquisar em todas.</p></div>`}</div>`;
   }
   return `<div class="cr-hoje">
-    ${escolhaPessoa()}${caixa}
+    ${escolhaPessoa()}${painelFoco()}${caixa}
     ${!est.pessoa && est.filtro !== 'minhas' && acesso.admin ? painelEquipe() : ''}
     <section class="cr-h-bloco">
       <header><b>${nomeP === 'Eu' || est.pessoa ? 'Hoje eu tenho que fazer' : 'Hoje a equipe tem que fazer'}</b><span>${SEMANA[dataDe(hoje()).getDay()].slice(0, 3).toLowerCase()} ${brCurto(hoje())}${tot ? ` · <b>${ok} de ${tot}</b>` : ''}</span></header>
@@ -3503,6 +3508,7 @@ function ligarTela() {
     };
     b.onkeydown = ev => { if (ev.target.closest('[data-rotfoco], [data-rotok]')) return; if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abre(); } };
   });
+  r.querySelectorAll('[data-foco]').forEach(b => b.onclick = () => acaoFoco(b.dataset.foco));
   r.querySelectorAll('[data-colmob]').forEach(b => b.onclick = () => { est.colMob = b.dataset.colmob; desenhar(); });
   r.querySelectorAll('[data-colmobsit]').forEach(b => b.onclick = () => { est.colMobSit = b.dataset.colmobsit; desenhar(); });
   r.querySelectorAll('[data-item]').forEach(b => b.onclick = ev => {
@@ -3615,6 +3621,7 @@ function acaoRapida(chave, acao) {
   const it = todosItens().find(x => x.chave === chave);
   if (!it) return;
   if (acao === 'bloquear') return abrirBloquear(it);
+  if (acao === 'focar') return iniciarFoco(it);
   if (acao === 'liberar') return est.visao === 'foco' ? mudar(it, { sit: 'afazer', foco: true }) : mudar(it, { sit: 'afazer' });
   if (acao === 'foco') return mudar(it, { sit: it.sit === 'feito' ? 'afazer' : it.sit, foco: true });
   if (acao === 'cheio') return alert('As 2 vagas de "Fazer agora" já estão ocupadas. Conclua uma ou troque a prioridade dela antes.');
@@ -4234,6 +4241,158 @@ async function verificarAlarmes() {
   if (l.length) tocarAlarme(l);
 }
 setInterval(() => { verificarAlarmes().catch(() => {}); }, 20000);
+
+/* ---------------- ▶ Focar (08/12/2026, pedido dele) ----------------
+   Ciclo: 25 min de foco numa tarefa só → 5 min de recados (WhatsApp e
+   demandas pequenas) → a cada 4 blocos, 15 min de descanso. O foco seguinte
+   só começa no toque. Teste de duas semanas só com o Lincoln, nas tarefas de
+   concentração (FOCO_QUEM / FOCO_TAREFAS). O relógio fica neste aparelho
+   ('gr.foco'); o tempo feito e o motivo da parada vão para cron_foco. O fim
+   do foco e dos recados também vai para a fila de avisos do celular. */
+const FOCO_K = 'gr.foco', FOCO_MIN = 25, RECADO_MIN = 5, DESCANSO_MIN = 15, CICLO = 4;
+const FOCO_QUEM = ['reu-lincoln'];
+const FOCO_TAREFAS = /^lancamento boletins|^boletins matriz|controle colheita|rateio|hora homem/;
+const MOTIVOS_FOCO = ['Telefone ou WhatsApp', 'Alguém me chamou', 'Faltou informação', 'Outro motivo'];
+const podeFocar = () => FOCO_QUEM.includes(eu()?.id);
+const focoAgora = () => { const f = ler(FOCO_K, null); return f && f.pessoa === eu()?.id ? f : null; };
+const focando = f => f?.fase === 'foco' || f?.fase === 'parei';
+const focavel = it => podeFocar() && !it.auto && it.resps.includes(eu().id) && it.sit !== 'feito' && it.sit !== 'bloqueado'
+  && (it.tarefa.pacote ? it.tarefa.pacote.etapa !== 'conferir' : FOCO_TAREFAS.test(norm(it.titulo)));
+const mmssFoco = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+const nBlocos = n => `${n} ${n === 1 ? 'bloco' : 'blocos'}`;
+function seloFoco(it) {
+  const l = (dados.foco || []).filter(x => x.chave === it.chave);
+  if (!l.length) return '';
+  const n = l.filter(x => x.bloco).length, m = Math.round(l.reduce((s, x) => s + x.segundos, 0) / 60);
+  return `<span class="cr-fo-selo">🎯 ${n ? nBlocos(n) + ' · ' : ''}${m < 60 ? m + ' min' : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`}</span>`;
+}
+async function registrarFoco(f, fim, bloco, motivo = null) {
+  const segundos = Math.min(FOCO_MIN * 60, Math.max(0, Math.round((fim - f.inicio) / 1000)));
+  if (segundos < 30) return;   // toque por engano
+  const item = { id: f.id, chave: f.chave, tarefa_id: f.tarefaId, pessoa_id: f.pessoa, titulo: f.titulo, inicio: new Date(f.inicio).toISOString(), segundos, bloco, motivo };
+  if (!dados.foco.some(x => x.id === item.id)) dados.foco.unshift(item);
+  salvarCache();
+  const enfileirar = () => gravarLocal(FILA, [...ler(FILA, []), { tabela: 'cron_foco', chave: 'id', item }]);
+  if (!estado.cliente || !estado.sessao || !navigator.onLine) return enfileirar();
+  const { error } = await estado.cliente.from('cron_foco').upsert(item, { onConflict: 'id' }).then(x => x, e => ({ error: e }));
+  if (error) { console.warn('[Rastro] foco', error); if (!/permission|policy|violates/i.test(error.message || '')) enfileirar(); }
+}
+/* Avisos no celular: refaz a fila do ciclo. Entram também os do fim dos
+   recados, porque com o celular bloqueado o app não roda para agendar depois. */
+let focoAvT = Promise.resolve();
+function avisosFoco(f) {
+  if (!estado.cliente || !estado.sessao || !navigator.onLine) return;
+  const pid = eu()?.id, l = [];
+  const por = (n, em, titulo, corpo) => l.push({ id: `foco|${pid}|${n}`, chave: 'aviso-geral', tarefa_id: null, pessoa_id: pid, titulo, corpo,
+    quando: new Date(em).toISOString(), avisar_em: new Date(em).toISOString(), antes: 0, privada: false, enviado_em: null, resultado: null });
+  const volta = em => por(2, em, 'Bora voltar?', 'O tempo acabou. Toque para voltar ao foco.');
+  if (f?.fase === 'foco') {
+    const longa = f.blocos + 1 >= CICLO;
+    por(1, f.fimEm, longa ? 'Pausa merecida!' : 'Hora dos recados', longa ? `${CICLO} blocos feitos. Descanse ${DESCANSO_MIN} minutos.` : `${RECADO_MIN} minutos para o WhatsApp e o que é rápido.`);
+    volta(f.fimEm + (longa ? DESCANSO_MIN : RECADO_MIN) * 60000);
+  } else if (f?.fase === 'recados' || f?.fase === 'descanso') volta(f.fimEm);
+  const c = estado.cliente;
+  focoAvT = focoAvT.then(async () => {
+    await c.from('cron_lembretes').delete().in('id', [1, 2].map(n => `foco|${pid}|${n}`));
+    if (l.length) { const { error } = await c.from('cron_lembretes').upsert(l, { onConflict: 'id' }); if (error) console.warn('[Rastro] aviso do foco', error); }
+  }).catch(e => console.warn('[Rastro] aviso do foco', e));
+}
+/* Bloco terminado: recados ou, no 4º, descanso. */
+function fecharBloco(f, fim, concluida) {
+  registrarFoco(f, fim, true);
+  const blocos = f.blocos + 1, longa = blocos >= CICLO;
+  return { ...f, blocos, concluida, fase: longa ? 'descanso' : 'recados', inicio: fim, fimEm: fim + (longa ? DESCANSO_MIN : RECADO_MIN) * 60000 };
+}
+const guardarFoco = f => { gravarLocal(FOCO_K, f); avisar(); };
+async function iniciarFoco(it) {
+  const a = focoAgora();
+  if (!focavel(it) || focando(a)) return;
+  if (alarmeLigado()) destravarSom();
+  const agora = Date.now();
+  // os blocos continuam contando para o descanso se a parada foi curta
+  const blocos = a && a.fase !== 'descanso' && agora - (a.fimEm || 0) < 30 * 60000 ? a.blocos % CICLO : 0;
+  const f = { id: crypto.randomUUID(), pessoa: eu().id, chave: it.chave, tarefaId: it.tarefa.id, titulo: it.titulo, fase: 'foco', blocos, inicio: agora, fimEm: agora + FOCO_MIN * 60000 };
+  guardarFoco(f); avisosFoco(f);
+  alvo?.querySelector('.cr-fo')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  await mudar(it, { sit: 'fazendo', foco: true });
+}
+/* Tarefa concluída durante o foco (pelo painel ou pelo quadradinho): com 10
+   min ou mais conta como bloco e ganha os recados; menos que isso, só guarda o tempo. */
+function focoConcluido(f, fim) {
+  if (fim - f.inicio >= 10 * 60000) return fecharBloco(f, fim, true);
+  registrarFoco(f, fim, false);
+  return { ...f, fase: 'livre', fimEm: fim };
+}
+async function acaoFoco(ac) {
+  const f = focoAgora(), agora = Date.now();
+  if (!f) return;
+  const it = todosItens().find(x => x.chave === f.chave);
+  let n = f;
+  if (ac === 'parei') n = { ...f, fase: 'parei', pausaEm: agora };
+  else if (ac === 'continuar') { const p = agora - f.pausaEm; n = { ...f, fase: 'foco', inicio: f.inicio + p, fimEm: f.fimEm + p }; }
+  else if (ac.startsWith('motivo:')) { registrarFoco(f, f.pausaEm, false, MOTIVOS_FOCO[Number(ac.slice(7))]); n = { ...f, fase: 'livre', fimEm: agora }; }
+  else if (ac === 'encerrar') n = { ...f, fase: 'livre', fimEm: agora, blocos: f.fase === 'descanso' ? 0 : f.blocos };
+  else if (ac === 'tarefa') { abrirItem(null); return; }
+  else if (ac === 'voltar') { if (it && focavel(it)) return iniciarFoco(it); n = { ...f, concluida: true }; }
+  else if (ac === 'concluir') {
+    n = f.fase === 'foco' ? focoConcluido(f, agora) : { ...f, fase: 'livre', fimEm: agora };
+    guardarFoco(n); avisosFoco(n);
+    if (it && it.sit !== 'feito') await mudar(it, { sit: 'feito', foco: true, parte: eu()?.id });
+    return;
+  }
+  guardarFoco(n); avisosFoco(n);
+}
+function painelFoco() {
+  const f = focoAgora();
+  if (!podeFocar() || !f || f.fase === 'livre') return '';
+  const bol = /boletim|boletins/.test(norm(f.titulo)), falta = CICLO - f.blocos;
+  const bt = (ac, t, p) => `<button type="button" class="${p ? 'p' : ''}" data-foco="${ac}">${t}</button>`;
+  const voltar = t => f.concluida ? bt('encerrar', 'Escolher a próxima', 1) : bt('voltar', t, 1);
+  const T = {
+    foco: ['f', 'Foco total', `<b>${esc(f.titulo)}</b><br>Uma tarefa só. O WhatsApp espera.`, f.blocos ? `${nBlocos(f.blocos)} ${f.blocos === 1 ? 'feito' : 'feitos'} · agora o ${f.blocos + 1}º` : 'começando o 1º bloco', bt('parei', 'Parei') + bt('concluir', '✓ Concluí', 1)],
+    recados: ['r', 'Hora dos recados', 'Veja o WhatsApp e resolva o que é rápido.<br><b>Vai demorar? Lance como tarefa.</b>', `${nBlocos(f.blocos)} ${f.blocos === 1 ? 'feito' : 'feitos'}`, bt('tarefa', '+ Tarefa') + voltar('▶ Voltar ao foco')],
+    voltar: ['v', 'Bora voltar?', f.concluida ? 'Tarefa concluída!<br><b>Escolha a próxima e toque em ▶ Focar.</b>' : `O que ficou pendente já tem lugar no Rastro.<br><b>Agora é só você e ${bol ? 'os boletins' : 'a tarefa'}.</b>`,
+      f.blocos ? `${falta === 1 ? 'falta' : 'faltam'} ${nBlocos(falta)} para o descanso` : 'descanso feito, ciclo novo', f.concluida ? voltar() : bt('encerrar', 'Encerrar') + bt('concluir', '✓ Concluí') + voltar('▶ Mais 25 min')],
+    descanso: ['d', 'Pausa merecida!', `Foram ${CICLO} blocos de foco, ${esc((eu()?.nome || '').split(' ')[0])}.<br><b>Levante, tome uma água e um café.</b>`, `${nBlocos(CICLO)} feitos`, bt('encerrar', 'Encerrar') + (f.concluida ? '' : voltar('▶ Voltar ao foco'))],
+    parei: ['f', 'O que fez parar?', 'O tempo feito até aqui fica guardado.', '', MOTIVOS_FOCO.map((m, i) => bt('motivo:' + i, m)).join('') + bt('continuar', '▶ Continuar o foco', 1)],
+  }[f.fase];
+  if (!T) return '';
+  return `<section class="cr-fo ${T[0]}" aria-label="Foco"><h3>${T[1]}</h3>
+    ${f.fase === 'parei' ? '' : `<span class="cr-fo-t" role="timer">${mmssFoco(f.fase === 'voltar' ? 0 : f.fimEm - Date.now())}</span>`}
+    <p>${T[2]}</p>${f.fase === 'parei' ? '' : `<span class="cr-fo-q" aria-hidden="true">${Array.from({ length: CICLO }, (_, i) => `<i class="${i < f.blocos ? 'o' : ''}"></i>`).join('')}</span><em>${T[3]}</em>`}
+    <div class="cr-fo-b${f.fase === 'parei' ? ' col' : ''}">${T[4]}</div></section>`;
+}
+/* A cada segundo: anda o relógio e troca de fase na hora certa. Usa a hora
+   marcada, então funciona mesmo se a aba ficou parada ou o app foi reaberto. */
+let focoTit = null, focoTicN = 0;
+function ticFoco() {
+  let f = focoAgora();
+  const titulo = t => { if (alarmeAberto) return; if (t) { if (focoTit == null) focoTit = document.title; document.title = t; } else if (focoTit != null) { document.title = focoTit; focoTit = null; } };
+  if (!f || f.fase === 'livre' || !estado.sessao) return titulo(null);
+  const agora = Date.now(), antes = f.fase;
+  if (f.fase === 'foco' && agora < f.fimEm) {
+    // concluída ou bloqueada por outro botão enquanto o foco corria
+    const it = focoTicN++ % 5 ? null : todosItens().find(x => x.chave === f.chave);
+    if (it?.sit === 'feito' || it?.partes?.[f.pessoa]) f = focoConcluido(f, agora);
+    else if (it?.sit === 'bloqueado') { registrarFoco(f, agora, false, 'Tarefa bloqueada'); f = { ...f, fase: 'livre', fimEm: agora }; }
+    if (f.fase !== 'foco') { gravarLocal(FOCO_K, f); avisosFoco(f); avisar(); return; }
+  }
+  if (f.fase === 'foco' && agora >= f.fimEm) f = fecharBloco(f, f.fimEm, false);
+  if ((f.fase === 'recados' || f.fase === 'descanso') && agora >= f.fimEm) f = { ...f, blocos: f.fase === 'descanso' ? 0 : f.blocos, fase: 'voltar' };
+  if ((f.fase === 'voltar' && agora - f.fimEm > 2 * 3600000) || (f.fase === 'parei' && agora - f.pausaEm > 2 * 3600000)) {
+    if (f.fase === 'parei') registrarFoco(f, f.pausaEm, false, 'Não informado');
+    f = { ...f, fase: 'livre' };   // esquecido aberto
+  }
+  if (f.fase !== antes) {
+    gravarLocal(FOCO_K, f);
+    if (f.fase !== 'livre' && alarmeLigado()) { bip(); setTimeout(bip, 1200); }
+    avisar();
+  }
+  titulo(f.fase === 'foco' ? `${mmssFoco(f.fimEm - agora)} Foco total` : f.fase === 'recados' ? `${mmssFoco(f.fimEm - agora)} Recados` : f.fase === 'descanso' ? `${mmssFoco(f.fimEm - agora)} Descanso` : f.fase === 'voltar' ? 'Bora voltar?' : null);
+  const t = alvo?.querySelector('.cr-fo-t');
+  if (t && f.fase !== 'voltar') t.textContent = mmssFoco(f.fimEm - agora);
+}
+setInterval(() => { try { ticFoco(); } catch (e) { console.warn('[Rastro] foco', e); } }, 1000);
 
 /* ---------------- janela da tarefa estilo Trello (09/11/2026, pedido dele) ----------------
    Tudo à mostra e editável direto: nome (toca e escreve), chips de

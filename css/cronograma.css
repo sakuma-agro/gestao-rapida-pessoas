@@ -923,3 +923,18 @@ button.cr-tk-vmais{font-family:inherit;border-color:#84BD00;color:#4C7000;cursor
 .cr-co-c{background:#F6F6F2;border-left:4px solid #84BD00;border-radius:8px;padding:7px 11px;margin-bottom:6px;color:#51534A}.cr-co-c.bq{background:#FFF4D6;border-color:#BA7517}
 .cr-co-c small{font-size:12px;color:#6b6d63}.cr-co-c small b{color:#744F28}.cr-co-c p{margin:2px 0 0;font-size:14px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
 .cr-co-n{display:inline-block;font-size:11.5px;font-weight:700;color:#744F28;white-space:nowrap}
+/* ---- ▶ Focar (08/12/2026): 25 min de foco, 5 de recados, 15 de descanso ---- */
+.cr-fo-ir{flex:none;font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:8px;background:#84BD00;color:#1B232B;cursor:pointer;white-space:nowrap}
+.cr-fo-ir:hover,.cr-fo-ir:focus-visible{outline:2px solid #1B232B}
+.cr-fo-selo{font-weight:700;color:var(--verde-esc);white-space:nowrap}
+.cr-fo{border-radius:14px;padding:18px 16px;display:flex;flex-direction:column;gap:8px;text-align:center;align-items:center}
+.cr-fo.f{background:#1B232B;color:#fff}.cr-fo.r{background:#84BD00;color:#1B232B}.cr-fo.v{background:#fff;color:#1B232B;border:3px solid #84BD00}.cr-fo.d{background:#744F28;color:#fff}
+.cr-fo h3{margin:0;font-size:25px;line-height:1.15;color:inherit}
+.cr-fo-t{font-size:62px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}.cr-fo.f .cr-fo-t{color:#A3D626}
+.cr-fo p{margin:0;font-size:15.5px;line-height:1.4}.cr-fo em{font-style:normal;font-size:13px}
+.cr-fo-q{display:flex;gap:7px}.cr-fo-q i{width:34px;height:8px;border-radius:4px;border:1.5px solid currentColor}.cr-fo-q i.o{background:currentColor}
+.cr-fo-b{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:460px;margin-top:6px}
+.cr-fo-b.col{flex-direction:column}
+.cr-fo-b button{font:inherit;flex:1 1 auto;min-height:46px;padding:10px 12px;border-radius:9px;border:1.5px solid currentColor;background:transparent;color:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.cr-fo-b button.p{background:#84BD00;color:#1B232B;border-color:#84BD00}.cr-fo.r .p{background:#1B232B;color:#fff;border-color:#1B232B}.cr-fo.d .p{background:#fff;color:#744F28;border-color:#fff}
+@media print{.cr-fo{display:none}}
