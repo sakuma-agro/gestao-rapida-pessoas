@@ -212,7 +212,8 @@ function painelEquipe(l) {
    do DP — um bloco por empregador + fazenda (FABIO — LOTE 35, MASSATO — LOTE 35).
    No lugar da coluna Empregador, nascimento e idade. Pode sair tudo seguido ou
    uma folha para cada bloco. Quem não tem fazenda no cadastro fica no fim. */
-function porFazenda() {
+// comCpf (08/12/2026): o mesmo relatório com a coluna CPF, como item separado.
+function porFazenda(comCpf = false) {
   const l = doFiltro();
   const mapa = new Map();
   for (const f of l) {
@@ -226,7 +227,9 @@ function porFazenda() {
   const comSit = est.situacao !== 'ATIVO';   // só ativos: a coluna seria toda igual
   const fim = f => [limpo(f.setor), limpo(f.cargo), br(f.admissao), tempoCasa(f.admissao), ...(comSit ? [f.situacao || 'ATIVO'] : [])];
   const colsFim = ['Setor', 'Cargo', 'Admissão', 'Tempo de casa', ...(comSit ? ['Situação'] : [])];
-  const cols = ['Nome', 'Nascimento - Idade', ...colsFim];
+  const cpf = f => comCpf ? [cpfBR(f.cpf)] : [];
+  const colCpf = comCpf ? ['CPF'] : [];
+  const cols = ['Nome', ...colCpf, 'Nascimento - Idade', ...colsFim];
   const idade = f => anosDesde(f.nascimento);
   const nasc = f => !f.nascimento ? '' : br(f.nascimento) + (idade(f) == null ? '' : ` - ${idade(f)} ${idade(f) === 1 ? 'ano' : 'anos'}`);
   const conta = n => `${n} ${n === 1 ? 'funcionário' : 'funcionários'}`;
@@ -235,15 +238,15 @@ function porFazenda() {
   // O título vai dentro do cabeçalho da tabela: se ela passar de uma folha
   // para outra, o nome repete no alto.
   const bloco = g => tabela(cols.map(t => ({ t })),
-    g.gente.map(f => [f.nome, nasc(f), ...fim(f)].map((v, i) => i ? esc(v) || '—' : comQuad(esc(v)))), conta(g.gente.length))
-    .replace('class="rel-tabela"', 'class="rel-tabela rel-porfaz"')
+    g.gente.map(f => [f.nome, ...cpf(f), nasc(f), ...fim(f)].map((v, i) => i ? esc(v) || '—' : comQuad(esc(v)))), conta(g.gente.length))
+    .replace('class="rel-tabela"', `class="rel-tabela rel-porfaz${comCpf ? ' com-cpf' : ''}"`)
     .replace('<thead>', () => `<colgroup>${cols.map(() => '<col>').join('')}</colgroup><thead><tr class="rel-porfaz-nome"><th colspan="${cols.length}">${esc(MAI(`${g.emp} — ${g.faz}`))}</th></tr>`);
   const folha = (corpo, i, n) => `
   <article class="rel rel-dp rel-paisagem rel-porfaz-folha${i ? ' folha2' : ''}">
     <header class="rel-cabecalho rel-cab-dp">
       <img src="img/sakuma-logo.png" alt="SAKUMA Agronegócios">
       <div class="rel-titulo">
-        <h1>FUNCIONÁRIOS POR FAZENDA</h1>
+        <h1>FUNCIONÁRIOS POR FAZENDA${comCpf ? ' — COM CPF' : ''}</h1>
         <p>POSIÇÃO EM ${br(hoje())}</p>
       </div>
       <div class="rel-comp">${esc(est.empregador || 'todos os empregadores')}<br>${esc(rotSituacao())}${n > 1 ? `<br>folha ${i + 1} de ${n}` : ''}</div>
@@ -260,8 +263,8 @@ function porFazenda() {
     : [painelEquipe(l) + grupos.map(bloco).join('')];
   return {
     html: corpos.map((c, i) => folha(c, i, corpos.length)).join(''),
-    csv: [['Empregador', 'Fazenda', 'Nome', 'Nascimento', 'Idade', ...colsFim],
-      ...grupos.flatMap(g => g.gente.map(f => [g.emp, g.faz, f.nome, br(f.nascimento), idade(f) ?? '', ...fim(f)]))],
+    csv: [['Empregador', 'Fazenda', 'Nome', ...colCpf, 'Nascimento', 'Idade', ...colsFim],
+      ...grupos.flatMap(g => g.gente.map(f => [g.emp, g.faz, f.nome, ...cpf(f), br(f.nascimento), idade(f) ?? '', ...fim(f)]))],
   };
 }
 
@@ -356,7 +359,8 @@ const RELS = {
   equipe: [
     { k: 'quadro', nome: 'Quadro de pessoal', desc: 'Composição do time: empregador, fazenda, setor, cargo, sexo, idade e tempo de casa', gerar: quadro, principal: true },
     { k: 'lista', nome: 'Lista de funcionários', desc: 'Nome, empregador, fazenda, setor, cargo, admissão e tempo de casa', gerar: lista, fazenda: true },
-    { k: 'porfazenda', nome: 'Funcionários por fazenda', desc: 'Painel da equipe no início e os funcionários separados por empregador e fazenda', gerar: porFazenda, fazenda: true, folha: true },
+    { k: 'porfazenda', nome: 'Funcionários por fazenda', desc: 'Painel da equipe no início e os funcionários separados por empregador e fazenda', gerar: () => porFazenda(), fazenda: true, folha: true },
+    { k: 'porfazendacpf', nome: 'Funcionários por fazenda com CPF', desc: 'O mesmo relatório, com o CPF ao lado do nome', gerar: () => porFazenda(true), fazenda: true, folha: true },
   ],
   contato: [
     { k: 'emergencia', nome: 'Contatos de emergência', desc: 'Telefone, recado e a quem avisar em caso de acidente', gerar: emergencia, principal: true },
@@ -413,7 +417,7 @@ export function desenharCadRelatorios() {
           <b>${esc(r.nome)}</b><span class="dc-sem">${esc(r.desc)}</span>
           <span class="rel-linha__acoes">
             ${r.fazenda ? `<label class="cr-folha"><input type="checkbox" data-cr-quad${est.quadradinho ? ' checked' : ''}> Com quadradinho para marcar</label>` : ''}
-            ${r.folha ? `<label class="cr-folha"><input type="checkbox" id="crFolha"${est.folhaPorFazenda ? ' checked' : ''}> Uma folha para cada</label>` : ''}
+            ${r.folha ? `<label class="cr-folha"><input type="checkbox" data-cr-folha${est.folhaPorFazenda ? ' checked' : ''}> Uma folha para cada</label>` : ''}
             ${r.fazenda ? '<span data-cr-faz aria-label="Fazenda"></span>' : ''}
             <button class="btn${r.principal ? ' principal' : ''}" type="button" data-cr-ver="${r.k}">Visualizar</button>
             <button class="btn" type="button" data-cr-imp="${r.k}">Imprimir</button>
@@ -438,7 +442,9 @@ export function desenharCadRelatorios() {
   alvo.querySelectorAll('[data-cr-quad]').forEach(c => c.addEventListener('change', () => {
     est.quadradinho = c.checked; fechar(); desenharCadRelatorios();
   }));
-  $('crFolha')?.addEventListener('change', ev => { est.folhaPorFazenda = ev.target.checked; fechar(); });
+  alvo.querySelectorAll('[data-cr-folha]').forEach(c => c.addEventListener('change', () => {
+    est.folhaPorFazenda = c.checked; fechar(); desenharCadRelatorios();
+  }));
   alvo.querySelectorAll('[data-cr-aba]').forEach(b => b.addEventListener('click', () => {
     est.aba = b.dataset.crAba; fechar(); desenharCadRelatorios();
   }));
