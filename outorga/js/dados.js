@@ -41,6 +41,11 @@ export const colunasDe = c => Array.isArray(c && c.colunas) ? c.colunas : (() =>
 export const idRec = (m, itemId) => m + ':' + itemId;
 export const recDe = (m, itemId) => todos('out_recebidos').find(r => r.id === idRec(m, itemId)) || null;
 export const recebido = (m, itemId) => !!recDe(m, itemId)?.recebido;
+/* "Não teve leitura" no mês (09/12/2026): a bomba não rodou / não houve
+   marcação, então a ficha não precisa ser entregue nem lançada. Marca-se no
+   Rastro › Irrigação (✎ da ficha); aqui ela aparece, mas não conta. */
+export const semLeitura = (m, itemId) => !!recDe(m, itemId)?.sem_leitura;
+export const itensContam = m => itensDo(m).filter(i => !semLeitura(m, i.id));
 export async function marcarRecebido(m, itemId, sim, extra = {}) {
   const r = recDe(m, itemId);
   const reg = { ...(r || { id: idRec(m, itemId), mes: m, item_id: itemId, obs: null }), ...extra, recebido: !!sim,

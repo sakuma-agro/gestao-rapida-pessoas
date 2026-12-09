@@ -173,10 +173,13 @@ body.embutido .abas{padding-top:4px}
 .ot-tag.ok{background:var(--tagA-bg);color:var(--tagA-tx)}
 .ot-tag.falta{background:rgba(201,138,0,.18);color:#8a5f00}
 .ot-tag.semficha{background:var(--tagI-bg);color:var(--tagI-tx);font-weight:600}
+.ot-tag.semleitura{background:rgba(0,0,0,.08);color:#5F5E5A;font-weight:600}
+.ot-sl td{background:rgba(0,0,0,.035);color:var(--suave)}
 .ot-hist td.ce{min-width:38px;font-weight:700;font-size:12px}
 .ot-hist .s{background:var(--tagA-bg) !important;color:var(--tagA-tx)}
 .ot-hist .n{background:rgba(201,138,0,.20) !important;color:#8a5f00}
 .ot-hist .f{color:var(--suave);font-weight:400}
+.ot-hist .sl{color:var(--suave);font-weight:400}
 .ot-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
 .ot-chip{font:inherit;font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:999px;border:1px solid var(--linha);background:var(--papel);color:var(--suave);cursor:pointer}
 .ot-chip.on{background:var(--verde);border-color:var(--verde);color:#fff}

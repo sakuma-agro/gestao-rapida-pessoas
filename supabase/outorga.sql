@@ -100,3 +100,11 @@ alter table public.out_recebidos add column if not exists lancado_por text;
 
 -- Responsável da ficha: recolhe e lança (07/12/2026); vazio = padrão.
 alter table public.out_itens add column if not exists responsavel text references public.reu_pessoas(id);
+
+-- Mês sem leitura (09/12/2026, pedido dele): a bomba não rodou / não houve
+-- marcação no mês, então essa ficha não precisa ser entregue nem lançada.
+-- Sai da conta do mês, da cobrança e do checklist do Rastro. O motivo fica
+-- no campo obs que já existe.
+alter table public.out_recebidos add column if not exists sem_leitura boolean not null default false;
+alter table public.out_recebidos add column if not exists sem_leitura_em timestamptz;
+alter table public.out_recebidos add column if not exists sem_leitura_por text;

@@ -233,7 +233,7 @@ async function lerAdm(c) {
   const de2 = (new Date().getFullYear() - 1) + '-01';   // aba Irrigação: ano atual e o anterior
   const [oi, orc, olo] = await Promise.all([
     c.from('out_itens').select('*').eq('ativo', true),
-    c.from('out_recebidos').select('id,mes,item_id,recebido,recebido_em,recebido_por,obs,lancado,lancado_em,lancado_por').gte('mes', de2).limit(5000),
+    c.from('out_recebidos').select('id,mes,item_id,recebido,recebido_em,recebido_por,obs,lancado,lancado_em,lancado_por,sem_leitura,sem_leitura_em,sem_leitura_por').gte('mes', de2).limit(5000),
     c.from('out_locais').select('id,nome,ordem,ativo'),
   ].map(q => q.then(x => x, e => ({ error: e }))));
   if (!oi.error && !orc.error) dados.out = { itens: oi.data || [], rec: orc.data || [], locais: olo.data || dados.out?.locais || [] };
@@ -255,7 +255,8 @@ const OUT_LANC = 'outLanc';
    dessa pessoa (ir = 'outResp', com Entregue e Lançado). */
 const OUT_RESP = 'outResp', OUT_RECOLHE = 'reu-vinicius', OUT_LANCA = { irrigacao: 'reu-lincoln', outorga: 'reu-vinicius' };
 function ckOut(mes, t, e) {
-  const its = (dados.out?.itens || []).filter(i => !i.desde || i.desde <= mes).sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
+  const semL = new Set((dados.out?.rec || []).filter(r => r.mes === mes && r.sem_leitura).map(r => r.item_id));
+  const its = (dados.out?.itens || []).filter(i => (!i.desde || i.desde <= mes) && !semL.has(i.id)).sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
   if (!its.length) return null;
   const nomeL = i => i.nome + (i.produtor && !/\((sk|g8)\)/i.test(i.nome) ? ` (${i.produtor})` : '');
   const padrao = its.filter(i => !i.responsavel), meus = its.filter(i => i.responsavel && i.responsavel === t.responsavel_id);
@@ -2255,6 +2256,10 @@ const nomeMesIrr = m => `${MES_IRR[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4
 const recIrr = (m, id) => (dados.out?.rec || []).find(r => r.mes === m && r.item_id === id);
 /* Com mês: só as fichas que já existiam nele (out_itens.desde = 'AAAA-MM'). */
 const itensIrr = m => (dados.out?.itens || []).filter(i => !m || !i.desde || i.desde <= m).sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
+/* "Não teve leitura" no mês (09/12/2026, pedido dele: a bomba não rodou, não
+   houve marcação): a ficha continua aparecendo, mas não conta em lugar nenhum. */
+const semLeit = (m, id) => !!recIrr(m, id)?.sem_leitura;
+const itensConta = m => itensIrr(m).filter(i => !semLeit(m, i.id));
 const fazIrr = i => (dados.out?.locais || []).find(l => l.id === i.local_id)?.nome || 'Sem fazenda';
 /* A coluna já diz a fazenda e o grupo já diz o tipo: "Outorga - Faz. Faca B1" → "B1" */
 function nomeIrr(i) {
@@ -2267,7 +2272,7 @@ function nomeIrr(i) {
 function painelIrrigacao() {
   const atual = hoje().slice(0, 7), venc = mesAntes(hoje());
   if (!itensIrr().length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nada para mostrar. Peça ao Guilherme para liberar a área Outorga e Irrigação para você.'}</p>`;
-  const m = est.irrMes || (est.irrMes = venc), l = itensIrr(m), anoI = m.slice(0, 4), tot = x => itensIrr(x).length, n = x => itensIrr(x).filter(i => recIrr(x, i.id)?.recebido).length, nl = x => itensIrr(x).filter(i => recIrr(x, i.id)?.lancado).length;
+  const m = est.irrMes || (est.irrMes = venc), l = itensIrr(m), lc = itensConta(m), anoI = m.slice(0, 4), tot = x => itensConta(x).length, n = x => itensConta(x).filter(i => recIrr(x, i.id)?.recebido).length, nl = x => itensConta(x).filter(i => recIrr(x, i.id)?.lancado).length;
   const meses = Array.from({ length: 12 }, (_, k) => `${anoI}-${String(k + 1).padStart(2, '0')}`);
   const chip = x => {
     const q = n(x), sem = x < IRR_INICIO && !q, fut = x > atual;
@@ -2276,16 +2281,18 @@ function painelIrrigacao() {
   };
   const quando = (d, p) => `${esc(brCurto(iso(new Date(d || Date.now()))))}${p ? ' · ' + esc(p.split(' ')[0]) : ''}`;
   const linha = i => {
-    const r = recIrr(m, i.id), ok = !!r?.recebido, la = ok && !!r.lancado, nm = esc(i.nome);
-    const st = la ? `✓ lançado ${quando(r.lancado_em, r.lancado_por)}` : ok ? `falta lançar · ${esc(primNome(i.responsavel || OUT_LANCA[i.tipo]))}` : `não entregue${i.responsavel ? ' · ' + esc(primNome(i.responsavel)) : ''}`;
-    return `<div class="cr-irr-l${la ? ' ok' : ok ? ' ent' : ''}"><span class="cr-irr-n"${ok ? ` title="Entregue ${quando(r.recebido_em, r.recebido_por)}"` : ''}>${esc(nomeIrr(i))}<small>${st}</small></span>
-      <label title="Entregue"><input type="checkbox" data-irck="${esc(i.id)}" ${ok ? 'checked' : ''} aria-label="${nm}: entregue"></label>
-      <label title="${ok ? 'Lançado' : 'Marque Entregue primeiro'}"><input type="checkbox" data-irla="${esc(i.id)}" ${la ? 'checked' : ''} ${ok ? '' : 'disabled'} aria-label="${nm}: lançado"></label>
+    const r = recIrr(m, i.id), sl = !!r?.sem_leitura, ok = !sl && !!r?.recebido, la = ok && !!r.lancado, nm = esc(i.nome);
+    const st = sl ? `— não teve leitura${r.sem_leitura_por ? ' · ' + esc(r.sem_leitura_por.split(' ')[0]) : ''}`
+      : la ? `✓ lançado ${quando(r.lancado_em, r.lancado_por)}` : ok ? `falta lançar · ${esc(primNome(i.responsavel || OUT_LANCA[i.tipo]))}` : `não entregue${i.responsavel ? ' · ' + esc(primNome(i.responsavel)) : ''}`;
+    return `<div class="cr-irr-l${sl ? ' nao' : la ? ' ok' : ok ? ' ent' : ''}"><span class="cr-irr-n"${ok ? ` title="Entregue ${quando(r.recebido_em, r.recebido_por)}"` : ''}>${esc(nomeIrr(i))}<small>${st}</small></span>
+      <label title="${sl ? 'Não teve leitura neste mês' : 'Entregue'}"><input type="checkbox" data-irck="${esc(i.id)}" ${ok ? 'checked' : ''} ${sl ? 'disabled' : ''} aria-label="${nm}: entregue"></label>
+      <label title="${sl ? 'Não teve leitura neste mês' : ok ? 'Lançado' : 'Marque Entregue primeiro'}"><input type="checkbox" data-irla="${esc(i.id)}" ${la ? 'checked' : ''} ${ok ? '' : 'disabled'} aria-label="${nm}: lançado"></label>
       <button type="button" class="cr-irr-ob" data-irobs="${esc(i.id)}" title="Responsável e observação" aria-label="Responsável e observação de ${nm}">✎</button>${r?.obs ? `<p>${esc(r.obs)}</p>` : ''}</div>`;
   };
   const coluna = f => {
-    const li = l.filter(i => fazIrr(i) === f), q = li.filter(i => recIrr(m, i.id)?.recebido).length, p = li.filter(i => recIrr(m, i.id)?.lancado).length;
-    return `<section class="cr-pc-col" style="--pcc:${p === li.length ? '#639922' : q ? '#EF9F27' : '#E24B4A'}"><h3>${esc(f)}<small>${p} de ${li.length} pronta${li.length === 1 ? '' : 's'}</small></h3>
+    const li = l.filter(i => fazIrr(i) === f), lcf = li.filter(i => !semLeit(m, i.id));
+    const q = lcf.filter(i => recIrr(m, i.id)?.recebido).length, p = lcf.filter(i => recIrr(m, i.id)?.lancado).length;
+    return `<section class="cr-pc-col" style="--pcc:${p === lcf.length ? '#639922' : q ? '#EF9F27' : '#E24B4A'}"><h3>${esc(f)}<small>${p} de ${lcf.length} pronta${lcf.length === 1 ? '' : 's'}</small></h3>
       ${[['irrigacao', '💧 Irrigação'], ['outorga', '📄 Outorga']].map(([t, nm]) => { const g = li.filter(i => i.tipo === t); return g.length ? `<div class="cr-irr-g"><b>${nm}</b><span>Entregue</span><span>Lançado</span></div>${g.map(linha).join('')}` : ''; }).join('')}</section>`;
   };
   const fazs = [...new Set(l.map(fazIrr))], q = n(m), la = nl(m);
@@ -2293,8 +2300,8 @@ function painelIrrigacao() {
     <div class="cr-irr-ano"><button type="button" class="btn mini" data-irano="-1" aria-label="Ano anterior" ${Number(anoI) < Number(atual.slice(0, 4)) ? 'disabled' : ''}>‹</button><b>${anoI}</b><button type="button" class="btn mini" data-irano="1" aria-label="Ano seguinte" ${anoI >= atual.slice(0, 4) ? 'disabled' : ''}>›</button></div>
     <div class="cr-irr-meses">${meses.map(chip).join('')}</div>
     <div class="cr-pc-cab"><h3 class="cr-irr-tit">Fichas de ${esc(nomeMesIrr(m).toLowerCase())}</h3>
-      <div class="cr-pc-kpis"><div><small>Entregues</small><b>${q} de ${l.length}</b></div><div><small>Lançadas</small><b>${la} de ${l.length}</b></div><div class="${l.length - q ? 'r' : ''}"><small>Falta entregar</small><b>${l.length - q}</b></div><div class="${q - la ? 'am' : ''}"><small>Falta lançar</small><b>${q - la}</b></div></div>
-      <button type="button" class="btn" id="irZap" ${q === l.length ? 'disabled' : ''}>Cobrar o que falta (WhatsApp)</button>
+      <div class="cr-pc-kpis"><div><small>Entregues</small><b>${q} de ${lc.length}</b></div><div><small>Lançadas</small><b>${la} de ${lc.length}</b></div><div class="${lc.length - q ? 'r' : ''}"><small>Falta entregar</small><b>${lc.length - q}</b></div><div class="${q - la ? 'am' : ''}"><small>Falta lançar</small><b>${q - la}</b></div>${l.length - lc.length ? `<div class="cz"><small>Sem leitura</small><b>${l.length - lc.length}</b></div>` : ''}</div>
+      <button type="button" class="btn" id="irZap" ${q === lc.length ? 'disabled' : ''}>Cobrar o que falta (WhatsApp)</button>
       <button type="button" class="btn principal" id="irNova">+ Ficha</button></div>
     <div class="cr-pc-board cr-irr-board">${fazs.map(coluna).join('')}</div></div>`;
 }
@@ -2351,15 +2358,18 @@ function abrirNovaFicha() {
 }
 /* ✎ da ficha: quem é o responsável (da ficha ou da fazenda toda) e a observação do mês. */
 function abrirFichaIrr(id) {
-  const d = dialogo(), i = itensIrr().find(x => x.id === id), m = est.irrMes, o = recIrr(m, id)?.obs || ''; if (!i) return;
+  const d = dialogo(), i = itensIrr().find(x => x.id === id), m = est.irrMes, r0 = recIrr(m, id), o = r0?.obs || '', sl0 = !!r0?.sem_leitura; if (!i) return;
   const irmas = itensIrr().filter(x => x.local_id === i.local_id), pad = i.tipo === 'irrigacao' ? 'Vinícius recolhe, Lincoln lança' : 'Vinícius recolhe e lança';
   d.innerHTML = `<form method="dialog" id="fiForm"><h3>✎ ${esc(fazIrr(i))} · ${esc(nomeIrr(i))}</h3>
     <label class="campo">Responsável (recolhe e lança)<select id="fiResp"><option value="">Padrão — ${pad}</option>${pessoasAtivas().map(p => `<option value="${esc(p.id)}" ${p.id === i.responsavel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
     ${irmas.length > 1 ? `<label class="cr-fi-t"><input type="checkbox" id="fiTodas"> Usar para as ${irmas.length} fichas da ${esc(fazIrr(i))}</label>` : ''}
-    <label class="campo">Observação de ${esc(nomeMesIrr(m).toLowerCase())}<input type="text" id="fiObs" maxlength="200" value="${esc(o)}" placeholder="Ex.: não teve irrigação no mês"></label>
+    <label class="cr-fi-t cr-fi-sem"><input type="checkbox" id="fiSem" ${sl0 ? 'checked' : ''}><span>Não teve leitura em ${esc(nomeMesIrr(m).toLowerCase())}<small>A ficha sai da conta do mês, da cobrança no WhatsApp e das tarefas do Rastro.</small></span></label>
+    <label class="campo">Motivo / observação<input type="text" id="fiObs" maxlength="200" value="${esc(o)}" placeholder="Ex.: a bomba não rodou no mês"></label>
     <div class="barra fim"><button class="btn" value="x">Cancelar</button><button type="button" class="btn principal" id="fiOk">Salvar</button></div></form>`;
   $('fiOk').onclick = async () => {
     const resp = $('fiResp').value || null, obs = limpo($('fiObs').value) || null, alvos = ($('fiTodas')?.checked ? irmas : [i]).filter(x => (x.responsavel || null) !== resp);
+    const sl = !!$('fiSem').checked;
+    if (sl && !sl0 && (r0?.recebido || r0?.lancado) && !confirm('Esta ficha está marcada como entregue. Marcar "não teve leitura" vai desmarcar a entrega e o lançamento.')) return;
     $('fiOk').disabled = true;
     if (alvos.length) {
       const semRede = !estado.cliente || !navigator.onLine;
@@ -2367,7 +2377,13 @@ function abrirFichaIrr(id) {
       if (error) { console.warn('[Rastro] responsável da ficha', error); alert(semRede ? 'Sem internet agora. Tente quando a conexão voltar.' : 'Não consegui salvar. Tente de novo.'); $('fiOk').disabled = false; return; }
       alvos.forEach(x => { x.responsavel = resp; }); salvarCache();
     }
-    if (obs !== (o || null) && !await gravarOutReg(m, id, { obs })) { $('fiOk').disabled = false; return; }
+    if (sl !== sl0) {
+      const ag = new Date().toISOString(), eu = acesso.nome || acesso.email || null;
+      const campos = sl ? { sem_leitura: true, sem_leitura_em: ag, sem_leitura_por: eu, recebido: false, recebido_em: null, recebido_por: null, lancado: false, lancado_em: null, lancado_por: null }
+        : { sem_leitura: false, sem_leitura_em: null, sem_leitura_por: null };
+      if (obs !== (o || null)) campos.obs = obs;
+      if (!await gravarOutReg(m, id, campos)) { $('fiOk').disabled = false; return; }
+    } else if (obs !== (o || null) && !await gravarOutReg(m, id, { obs })) { $('fiOk').disabled = false; return; }
     d.close(); desenhar();
   };
   $('fiForm').onsubmit = ev => { if (ev.submitter?.value !== 'x') { ev.preventDefault(); $('fiOk').click(); } };
@@ -2387,7 +2403,7 @@ function ligarIrrigacao() {
     c.disabled = true; await gravarOut(est.irrMes, c.dataset.irck, c.checked); desenhar(); });
   r.querySelectorAll('[data-irobs]').forEach(b => b.onclick = () => abrirFichaIrr(b.dataset.irobs));
   if ($('irZap')) $('irZap').onclick = () => {
-    const f = itensIrr(est.irrMes).filter(i => !recIrr(est.irrMes, i.id)?.recebido);
+    const f = itensConta(est.irrMes).filter(i => !recIrr(est.irrMes, i.id)?.recebido);
     const t = `*Fichas de irrigação e outorga — ${nomeMesIrr(est.irrMes)}*\nAinda faltam ${f.length}:` +
       [...new Set(f.map(fazIrr))].map(z => `\n\n*${z}*\n` + f.filter(i => fazIrr(i) === z).map(i => `• ${i.nome}`).join('\n')).join('');
     window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
