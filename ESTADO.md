@@ -16,7 +16,7 @@ Cada login vê só as áreas liberadas para ele (área **LOP - Principal → Usu
 | Compras | Pedir compra · Meus pedidos · Quadro do comprador (QR code na parede) |
 | Evento Cultura | Fotos e vídeos dos eventos de cultura, por ano |
 | Pessoas | Cadastros de funcionários · RH · DP (jornada, boletins, férias, empréstimos, holerites, ticket, folha de ponto) |
-| SST | EPIs e ficha de EPI · Exames · Treinamentos · Brigada · NRs · Campanhas · Acidentes |
+| SST | EPIs e ficha de EPI · Armários dos vestiários · Exames · Treinamentos · Brigada · NRs · Campanhas · Acidentes |
 | Máquinas e Patrimônio | Máquinas · Patrimônio · Vencimentos · Ordens de serviço · Check list |
 | Certificação | IFA · GRASP · Rainforest · SMETA: listas, cronograma e caderno de campo |
 | Vistorias e Segurança | Vistorias · Checklists · Anomalias · Extintores |

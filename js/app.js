@@ -25,6 +25,7 @@ import { abrirCalendarioSst } from './sst-calendario.js';
 import { abrirCampanhas, limparCampanhas, TELAS_CAMPANHAS } from './sst-campanhas.js';
 import { abrirBrigada, limparBrigada, ligarBrigada, avisoDesligamentoBrigada, TELAS_BRIGADA } from './sst-brigada.js';
 import { abrirNrs, limparNrs } from './sst-nrs.js';
+import { abrirArmarios, limparArmarios, TELAS_ARMARIOS } from './sst-armarios.js';
 import { abrirEpiCrono, limparEpiCrono, ligarEpiCrono, redesenharEpiCrono } from './sst-epi-crono.js';
 import { abrirEpiMov, TELAS_EPI_MOV } from './sst-epi-mov.js';
 import { abrirEpiLavagem } from './sst-epi-lavagem.js';
@@ -268,6 +269,9 @@ function abrirAba(nome) {
   // SST › Brigada e primeiros socorros (22/10/2026) — js/sst-brigada.js
   for (const t of TELAS_BRIGADA) $('tela' + t[0].toUpperCase() + t.slice(1)).hidden = nome !== t;
   if (TELAS_BRIGADA.includes(nome)) abrirBrigada(nome);
+  // SST › Armários (09/12/2026) — js/sst-armarios.js, tabela sst_armarios
+  for (const t of TELAS_ARMARIOS) $('tela' + t[0].toUpperCase() + t.slice(1)).hidden = nome !== t;
+  if (TELAS_ARMARIOS.includes(nome)) abrirArmarios(nome);
   // SST › NRs (29/10/2026) — js/sst-nrs.js; funciona sem internet (só o botão do portal precisa)
   $('telaSstNrs').hidden = nome !== 'sstNrs';
   if (nome === 'sstNrs') abrirNrs();
@@ -401,7 +405,7 @@ $('bCancelarNovaSenha').addEventListener('click', () => {
 $('btnSair').addEventListener('click', async () => {
   await db.sair();
   marcados.clear(); rascunhos.clear(); limparAtalhos();
-  limparAreas(); limparDisc(); limparAcesso(); limparJornada(); limparSst(); limparAcidentes(); limparCampanhas(); limparBrigada(); limparNrs(); limparEpiCrono(); limparCertificacao(); limparCaderno(); limparFauna(); limparEnergia(); limparResiduos(); limparGrasp(); limparImpressoes(); limparBanho(); limparChecklist(); limparCertVistorias(); limparCroqui(); limparFornecedores(); limparMelhorias(); limparBalanco(); limparRh(); limparOrganograma(); limparIndicadores(); limparSalarios(); limparEnquadra(); limparSalarioDigno(); limparReuniao(); limparTarefas();
+  limparAreas(); limparDisc(); limparAcesso(); limparJornada(); limparSst(); limparAcidentes(); limparCampanhas(); limparBrigada(); limparNrs(); limparArmarios(); limparEpiCrono(); limparCertificacao(); limparCaderno(); limparFauna(); limparEnergia(); limparResiduos(); limparGrasp(); limparImpressoes(); limparBanho(); limparChecklist(); limparCertVistorias(); limparCroqui(); limparFornecedores(); limparMelhorias(); limparBalanco(); limparRh(); limparOrganograma(); limparIndicadores(); limparSalarios(); limparEnquadra(); limparSalarioDigno(); limparReuniao(); limparTarefas();
   mostrar('login');
 });
 

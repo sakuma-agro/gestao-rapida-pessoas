@@ -3228,3 +3228,60 @@ select.epm-ca-ruim{color:#a5342a;border-color:#a5342a}
 .epm-sr-conta b{font-size:18px;color:#744F28}
 .epm-sr-tab td{vertical-align:top}
 .epm-sr-nome{font:inherit;font-weight:700;background:none;border:0;padding:0;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted}
+
+/* =========================================================
+   SST › Armários › Mapa dos armários (09/12/2026)
+   A parede do vestiário: uma porta por armário, em fileiras.
+   As cores são as da prévia que ele aprovou: ocupado (verde),
+   livre (cinza tracejado), reserva (amarelo), quebrado (vermelho).
+   ========================================================= */
+.arm-cards{display:flex;flex-wrap:wrap;gap:8px}
+.arm-card{flex:1 1 110px;border:1px solid var(--linha);border-left:4px solid var(--linha);
+  border-radius:10px;padding:8px 10px;background:var(--fundo);display:flex;flex-direction:column;gap:2px}
+.arm-card span{font-size:12px;color:var(--suave)}
+.arm-card strong{font-size:20px;line-height:1}
+.arm-card.arm-ocupado{border-left-color:var(--verde)}
+.arm-card.arm-livre{border-left-color:var(--suave)}
+.arm-card.arm-reserva{border-left-color:var(--alerta)}
+.arm-card.arm-quebrado{border-left-color:var(--erro)}
+
+.arm-fileira-nome{font-size:12px;color:var(--suave);margin:12px 0 6px}
+.arm-fileira-nome:first-child{margin-top:0}
+.arm-parede{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.arm-porta{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;
+  padding:10px 12px;border:1px solid var(--linha);border-radius:10px;cursor:pointer;
+  background:var(--fundo);color:var(--texto);font:inherit;min-height:64px}
+.arm-porta:hover{border-color:var(--verde)}
+.arm-num{font-size:19px;font-weight:600;line-height:1.1}
+.arm-nome{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+.arm-obs{font-size:11px;color:var(--suave);overflow-wrap:anywhere}
+.arm-porta.arm-ocupado{background:var(--verde-fundo);border-color:var(--verde)}
+.arm-porta.arm-livre{border-style:dashed}
+.arm-porta.arm-livre .arm-nome{color:var(--suave)}
+.arm-porta.arm-reserva{background:rgba(201,138,0,.14);border-color:var(--alerta)}
+.arm-porta.arm-quebrado{background:rgba(192,57,43,.12);border-color:var(--erro)}
+.arm-porta.arm-achado{outline:2px solid var(--verde);outline-offset:2px}
+
+.arm-legenda{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;padding-top:10px;
+  border-top:1px solid var(--linha);font-size:12px;color:var(--suave)}
+.arm-legenda span{display:inline-flex;align-items:center;gap:6px}
+.arm-bola{width:11px;height:11px;border-radius:3px;border:1px solid var(--linha);display:inline-block}
+.arm-bola.arm-ocupado{background:var(--verde-fundo);border-color:var(--verde)}
+.arm-bola.arm-livre{border-style:dashed}
+.arm-bola.arm-reserva{background:rgba(201,138,0,.14);border-color:var(--alerta)}
+.arm-bola.arm-quebrado{background:rgba(192,57,43,.12);border-color:var(--erro)}
+
+/* a folha para pendurar no vestiário (dentro de .rel) */
+.arm-folha-fileira{margin:6px 0 10px;break-inside:avoid}
+.arm-folha-nome{font-size:9pt;color:#555;margin:0 0 3px}
+.arm-folha-parede{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.arm-folha-porta{border:1px solid #000;border-radius:3px;padding:5px 7px;min-height:17mm;
+  display:flex;flex-direction:column;gap:2px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.arm-folha-porta .arm-num{font-size:15pt}
+.arm-folha-porta .arm-nome{font-size:8.5pt;color:#000}
+.arm-folha-porta.arm-ocupado{background:#eef6dc}
+.arm-folha-porta.arm-livre{border-style:dashed;color:#555}
+.arm-folha-porta.arm-livre .arm-nome{color:#555}
+.arm-folha-porta.arm-reserva{background:#fbf0d8}
+.arm-folha-porta.arm-quebrado{background:#f8e2df}
+.arm-folha-porta .arm-obs{font-size:7.5pt;color:#555}
