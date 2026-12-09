@@ -293,6 +293,24 @@ const gravarLanc = (mes, itemId, sim) => {
 };
 const gravarOut = (mes, itemId, sim) => gravarOutReg(mes, itemId, { recebido: !!sim, ...(sim ? {} : { lancado: false, lancado_em: null, lancado_por: null }),
   recebido_em: sim ? new Date().toISOString() : null, recebido_por: sim ? (acesso.nome || acesso.email || null) : null });
+/* Vistorias (09/12/2026, pedido dele): marcar o item no checklist do cartão
+   encerra a anomalia lá (sem foto); desmarcar reabre. Sem internet não grava. */
+async function gravarVist(itemId, feito) {
+  if (!estado.cliente || !navigator.onLine) { alert('Sem internet agora. Não ficou gravado em Vistorias — marque de novo quando a conexão voltar.'); return false; }
+  const campos = feito
+    ? { status: 'Concluído', encerrado_em: new Date().toISOString(), encerrado_obs: `Concluído pelo Rastro${acesso.nome ? ' — ' + acesso.nome : ''}` }
+    : { status: 'Aberto', encerrado_em: null, encerrado_obs: null };
+  const { error } = await estado.cliente.schema('vistorias').from('itens').update(campos).eq('id', itemId).then(x => x, e => ({ error: e }));
+  if (error) { console.warn('[Rastro] não gravei em Vistorias', error); alert('Não consegui gravar em Vistorias. Tente de novo.'); return false; }
+  return true;
+}
+/* Concluir o cartão inteiro: encerra todas as anomalias abertas dele. */
+async function fecharVistTodos(it) {
+  const ab = (it.checklist?.[0]?.i || []).filter(x => x.vist && !(it.checks || []).includes(`${it.checklist[0].g}|${x.t}`));
+  for (const x of ab) if (!(await gravarVist(x.id, true))) return false;
+  it.checks = it.checklist[0].i.map(x => `${it.checklist[0].g}|${x.t}`);
+  return true;
+}
 /* Tarefa "Conferência de horímetros" (dia 10, ir = 'hzConf'): a do dia 10 de
    novembro confere o mês anterior (outubro). Com PDF importado → Em andamento;
    sem diferença pendente → Concluída. */
@@ -547,33 +565,43 @@ const FONTES = [
     return out;
   }],
   /* Anomalias das vistorias. Desde 09/12/2026 (pedido do Guilherme): UM cartão
-     por relatório (vistoria), com os itens abertos na lista de detalhes. Data =
-     prazo mais antigo; o número cai sozinho conforme os itens são encerrados. */
+     por relatório (vistoria). Os itens viram CHECKLIST: marcar aqui encerra o
+     item em Vistorias (status Concluído, sem foto — decisão dele), desmarcar
+     reabre. Itens já encerrados do mesmo relatório entram marcados (progresso).
+     Data = prazo mais antigo dos abertos; o cartão some quando não sobra aberto. */
   ['vist-pend', async () => {
-    const ps = (await pegar(cli().schema('vistorias').from('pendencias')
-      .select('id,vistoria_id,vistoria_codigo,vistoria_motivo,ordem,titulo,local,unidade,status,prazo_data,responsavel,designado_nome,acao')))
-      .filter(p => !resolvido(p.status) && naJanela(p.prazo_data));
+    const todas = await pegar(cli().schema('vistorias').from('pendencias')
+      .select('id,vistoria_id,vistoria_codigo,vistoria_motivo,ordem,titulo,local,unidade,status,prazo_data,responsavel,designado_nome,acao'));
     const porVist = new Map();
-    for (const p of ps) {
+    for (const p of todas) {
       const k = p.vistoria_id || p.vistoria_codigo || p.id;
       if (!porVist.has(k)) porVist.set(k, []);
       porVist.get(k).push(p);
     }
-    const ddmm = d => d ? d.split('-').reverse().slice(0, 2).join('/') : '—';
-    return [...porVist.entries()].map(([k, l]) => {
-      l.sort((x, y) => (x.prazo_data || '').localeCompare(y.prazo_data || '') || (x.ordem || 0) - (y.ordem || 0));
-      const p0 = l[0], data = p0.prazo_data;
+    const out = [];
+    for (const [k, l0] of porVist) {
+      const abertas = l0.filter(p => !resolvido(p.status) && naJanela(p.prazo_data));
+      if (!abertas.length) continue;
+      abertas.sort((x, y) => (x.prazo_data || '').localeCompare(y.prazo_data || ''));
+      const l = [...l0].sort((x, y) => (x.ordem || 0) - (y.ordem || 0) || String(x.titulo || '').localeCompare(String(y.titulo || ''), 'pt-BR', { numeric: true }));
+      const p0 = abertas[0], data = p0.prazo_data;
       const onde = (p0.local || p0.unidade || '').trim();
-      const resps = [...new Set(l.map(p => p.designado_nome || p.responsavel).filter(Boolean))];
-      const titulo = l.length === 1
+      const resps = [...new Set(abertas.map(p => p.designado_nome || p.responsavel).filter(Boolean))];
+      const titulo = abertas.length === 1
         ? `Anomalia: ${p0.titulo || 'sem título'}${onde ? ' — ' + onde : ''}`
-        : `${p0.vistoria_codigo || 'Vistoria'}${p0.vistoria_motivo ? ' · ' + p0.vistoria_motivo : ''}${onde ? ' — ' + onde : ''} · ${l.length} anomalias`;
-      return { chave: `vist-pend:${k}:${data}`, origem: 'vist-pend', data, titulo,
-        texto: l.length === 1 ? p0.acao : 'Tratar e encerrar os itens em Vistorias › Anomalias em aberto',
+        : `${p0.vistoria_codigo || 'Vistoria'}${p0.vistoria_motivo ? ' · ' + p0.vistoria_motivo : ''}${onde ? ' — ' + onde : ''} · ${abertas.length} anomalias`;
+      const G = 'Anomalias', usados = new Map();
+      const its = l.map(p => {   // texto único: dois itens com o mesmo nome não podem dividir a marca
+        let t = p.titulo || 'sem título'; const n = (usados.get(t) || 0) + 1; usados.set(t, n);
+        if (n > 1) t += ` (${n})`;
+        return { t, id: p.id, vist: true, feito: resolvido(p.status) };
+      });
+      out.push({ chave: `vist-pend:${k}:${data}`, origem: 'vist-pend', data, titulo,
+        texto: abertas.length === 1 ? (p0.acao || null) : null,
         respTexto: resps.length === 1 ? resps[0] : null,
-        detalhes: l.length > 1 ? l.map(p => `${p.titulo || 'sem título'}${p.prazo_data !== data ? ' (prazo ' + ddmm(p.prazo_data) + ')' : ''}`) : undefined,
-        detRot: ['anomalia', 'anomalias'] };
-    });
+        checklist: [{ g: G, i: its }], checks: its.filter(x => x.feito).map(x => `${G}|${x.t}`), ckVist: true });
+    }
+    return out;
   }],
   ['cert-req', async () => (await pegar(cli().from('cert_requisitos').select('id,titulo,status,responsavel,prazo')))
     .filter(r => naJanela(r.prazo) && !/conforme|n[aã]o se aplica/i.test(r.status || ''))
@@ -1267,6 +1295,8 @@ function todosItens() {
     // preventivas ficam com o Vinícius/Laís; check list, corretiva e garantia não)
     const resps = explicito ? [explicito] : padrao[a.origem] ? [padrao[a.origem]] : a.semResp ? [] : respsDaArea(o.area, a.unid);
     let sit = e?.situacao || (a.feitoNaOrigem ? 'feito' : 'afazer');
+    // vistoria: o cartão só existe com anomalia aberta — "feito" velho não esconde
+    if (a.ckVist && sit === 'feito') sit = 'fazendo';
     itens.push({ ...a, ir: a.ir || o.ir || null, area: o.area, origemNome: o.nome + (a.unid ? ' · ' + a.unid : ''), auto: true,
       resp: resps[0] || null, resps, explicito, sit, feitaEm: e?.feita_em || null, ...bloqDe(e) });
   }
@@ -3739,6 +3769,11 @@ function camposSit(it, novaSit, bloq, foco, prio) {
   return extra;
 }
 async function mudar(it, { sit, resp, bloq, foco, prio, parte, todos }) {
+  if (it.ckVist && sit === 'feito' && it.sit !== 'feito') {
+    const ab = (it.checklist?.[0]?.i || []).filter(x => !(it.checks || []).includes(`${it.checklist[0].g}|${x.t}`)).length;
+    if (ab && !confirm(`Concluir encerra também em Vistorias as ${ab} anomalia(s) em aberto deste relatório. Confirmar?`)) return;
+    if (!(await fecharVistTodos(it))) return;
+  }
   if (it.multi && sit === 'feito' && it.sit !== 'feito') {
     const quem = todos ? faltaParte(it) : [parte || quemParte(it)].filter(p => p && !it.partes[p]);
     if (!quem.length) {
@@ -3947,6 +3982,7 @@ function blocoCk(it) {
     <div class="cr-ckcab"><b>☑ Checklist</b>
       <span class="cr-ckbts"><button type="button" class="cr-ckocultar" id="crCkOcultar">${ocultarMarcados ? 'Mostrar marcados' : 'Ocultar marcados'}</button></span></div>
     ${it.ckDoApp ? `<p class="dc-sem" style="margin:2px 0 6px">Itens do cadastro de Custo Base › Adm mensais (${esc(it.mesAdm.slice(5, 7) + '/' + it.mesAdm.slice(0, 4))}). Marcar aqui marca "Lançado" lá; para incluir ou tirar um item, use o cadastro.</p>` : ''}
+    ${it.ckVist ? `<p class="dc-sem" style="margin:2px 0 6px">Anomalias do relatório de vistoria. Marcar aqui encerra o item em Vistorias (sem foto); desmarcar reabre.</p>` : ''}
     ${it.ckOut ? `<p class="dc-sem" style="margin:2px 0 6px">Fichas de ${esc(it.mesOut.slice(5, 7) + '/' + it.mesOut.slice(0, 4))} da aba Irrigação. Marcar aqui marca lá também; para incluir ou tirar uma ficha, use Cadastros › Itens do recolhimento.</p>` : ''}
     <div class="cr-ckprog"><span id="crCkPct">${pct}%</span><span class="cr-ckbar g${pct === 100 ? ' ok' : ''}"><i id="crCkBar" style="width:${pct}%"></i></span><span id="crCkCont">${feitos}/${tot}</span></div>
     ${it.checklist.map((g, gi) => { const sem = umGrupo && (norm(g.g) === norm(it.titulo) || norm(g.g) === 'checklist'); return `<fieldset class="cr-ckg">${sem && !edita ? '' : `<legend>${sem ? '' : esc(g.g)}${edita ? ` <button type="button" class="cr-ckexc" data-ckexc="${gi}">Excluir</button>` : ''}</legend>`}
@@ -4019,6 +4055,13 @@ function ligarCk(d, it) {
       const [gi, xi] = x.dataset.ck.split(':').map(Number);
       marcados.push(chaveCk(it.checklist[gi].g, it.checklist[gi].i[xi]));
     });
+    if (it.ckVist) {
+      const [gi, xi] = c.dataset.ck.split(':').map(Number), x = it.checklist[gi].i[xi];
+      c.disabled = true;
+      const ok = x?.vist ? await gravarVist(x.id, c.checked) : true;
+      c.disabled = false;
+      if (!ok) { c.checked = !c.checked; return; }
+    }
     it.checks = marcados;
     if (it.ckDoApp) { const [gi, xi] = c.dataset.ck.split(':').map(Number); gravarAdm(it.mesAdm, it.checklist[gi].i[xi].id, c.checked); }
     if (it.ckOut) { const [gi, xi] = c.dataset.ck.split(':').map(Number), x = it.checklist[gi].i[xi]; if (x?.out) (x.lanc ? gravarLanc : gravarOut)(it.mesOut, x.id, c.checked); }
@@ -4036,7 +4079,7 @@ function ligarCk(d, it) {
     const feita = sit === 'feito' ? (it.feitaEm || hoje()) : null;
     const extra = { ...camposSit(it, sit), checks: marcados };
     const rep = it.tarefa?.recorrencia && it.tarefa.recorrencia !== 'nenhuma';
-    const r = rep
+    const r = rep || it.auto
       ? await gravar('cron_estado', 'chave', { chave: it.chave, situacao: sit, feita_em: feita, responsavel_id: it.explicito, ...extra })
       : await gravar('cron_tarefas', 'id', { ...it.tarefa, situacao: sit, feita_em: feita, ...extra });
     it.sit = sit; it.feitaEm = feita;
