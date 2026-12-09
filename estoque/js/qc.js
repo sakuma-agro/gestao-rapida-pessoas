@@ -340,7 +340,7 @@ const r3 = v => Math.round((Number(v) || 0) * 1000) / 1000;
 
 function dadosRelatorio(o) {
   const mvs = movimentos();
-  const doGrupo = i => !o.grupo || (i.grupo || 'Outros') === o.grupo;
+  const doGrupo = i => !(o.grupos || []).length || o.grupos.includes(i.grupo || 'Outros');   // 09/12/2026: várias categorias juntas
   const cuTodos = custos();
   const valorDe = m => { const c = cuTodos.mov.get(m.id); return c && c.total !== null ? c.total : 0; };
   if (o.tipo === 'consumo') {
@@ -384,7 +384,7 @@ function dadosRelatorio(o) {
 
 function abrirRelatorio() {
   const hoje = hojeISO();
-  if (!relOpc) relOpc = { tipo: 'resumo', de: hoje.slice(0, 8) + '01', ate: hoje, grupo: grupoVisao || '', zerados: false, semValor: false };
+  if (!relOpc) relOpc = { tipo: 'resumo', de: hoje.slice(0, 8) + '01', ate: hoje, grupos: grupoVisao ? [grupoVisao] : [], zerados: false, semValor: false };
   const grupos = [...new Set(itensOrdenados().map(i => i.grupo || 'Outros'))];
   window.abrirModal('Emitir relatório do estoque', `
     <div class="qc-tipos">
@@ -394,9 +394,11 @@ function abrirRelatorio() {
     <div class="grade">
       <label class="campo rel-per">De <input type="date" id="relDe" value="${esc(relOpc.de)}" max="${hoje}"></label>
       <label class="campo"><span id="relRotAte">Até</span> <input type="date" id="relAte" value="${esc(relOpc.ate)}" max="${hoje}"></label>
-      <label class="campo">Categoria <select id="relGrupo"><option value="">Todas</option>
-        ${grupos.map(g => `<option${relOpc.grupo === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>
     </div>
+    <div class="campo">Categorias <small>(marque uma ou mais; nenhuma = todas)</small>
+      <div style="display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:4px">
+        ${grupos.map(g => `<label class="es-check"><input type="checkbox" class="relGrp" value="${esc(g)}"${(relOpc.grupos || []).includes(g) ? ' checked' : ''}> ${esc(g)}</label>`).join('')}
+      </div></div>
     <label class="es-check"><input type="checkbox" id="relZer"${relOpc.zerados ? ' checked' : ''}> incluir produtos sem movimento / zerados</label>
     <label class="es-check"><input type="checkbox" id="relSemV"${relOpc.semValor ? ' checked' : ''}> só quantidades (sem valores em R$)</label>
     <p class="dica" id="relDica"></p>
@@ -406,7 +408,7 @@ function abrirRelatorio() {
     </div>`, corpo => {
     const ler = () => {
       relOpc = { tipo: corpo.querySelector('[name=relTipo]:checked').value, de: $('relDe').value, ate: $('relAte').value,
-        grupo: $('relGrupo').value, zerados: $('relZer').checked, semValor: $('relSemV').checked };
+        grupos: [...corpo.querySelectorAll('.relGrp:checked')].map(c => c.value), zerados: $('relZer').checked, semValor: $('relSemV').checked };
       corpo.querySelectorAll('.rel-per').forEach(el => { el.hidden = relOpc.tipo === 'posicao'; });
       $('relRotAte').textContent = relOpc.tipo === 'posicao' ? 'Posição em' : 'Até';
       $('relDica').textContent = relOpc.tipo === 'resumo' ? 'Por produto: estoque no início do período, entradas, saídas e estoque no fim — como a aba ESTOQUE das planilhas — com o valor das saídas e o valor no fim (custo médio).'
@@ -425,7 +427,7 @@ function abrirRelatorio() {
 /* O C.A sai junto do nome do produto, sem coluna nova, para a folha não encher. */
 const caTab = i => rotuloCa(i) ? ` <small>${esc(rotuloCa(i))}</small>` : '';
 const tituloRel = o => o.tipo === 'resumo' ? 'Entradas e Saídas do Estoque' : o.tipo === 'consumo' ? 'Consumo por Direcionador' : 'Posição do Estoque';
-const subRel = o => [o.tipo === 'posicao' ? 'posição em ' + dataBR(o.ate) : dataBR(o.de) + ' a ' + dataBR(o.ate), o.grupo || 'todas as categorias']
+const subRel = o => [o.tipo === 'posicao' ? 'posição em ' + dataBR(o.ate) : dataBR(o.de) + ' a ' + dataBR(o.ate), (o.grupos || []).length ? o.grupos.join(', ') : 'todas as categorias']
   .join(' · ') + ' · emitido em ' + new Date().toLocaleDateString('pt-BR');
 
 function montarRelatorio(o) {
