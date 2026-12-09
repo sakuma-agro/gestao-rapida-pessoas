@@ -25,6 +25,7 @@
 import { estado } from './store.js';
 import * as jd from './jornada-dados.js';
 import { podeTela } from './acesso.js';
+import { carregarMapaArmarios, textoArmario } from './sst-armarios.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
@@ -118,6 +119,8 @@ async function garantir() {
   }
   try { await lerDoBanco(); T.carregado = true; }
   catch (e) { avisar('Sem conexão: mostrando o que ficou guardado neste aparelho.'); }
+  /* o mapa dos armários (09/12/2026): a tarefa do armário mostra qual é o dele */
+  try { await carregarMapaArmarios(); } catch (e) { /* sem banco: a tarefa fica sem o número */ }
 }
 
 /* ===================================================================
@@ -223,8 +226,12 @@ function linhaTarefa(t, pode) {
     : `<button class="btn mini" type="button" data-tf-marca="${esc(t.chave)}" data-sit="pendente" title="Voltar para pendente">Desfazer</button>`;
   const ir = t.acao && ACOES[t.acao] && t.situacao === 'pendente'
     ? `<button class="btn mini" type="button" data-tf-acao="${esc(t.acao)}" data-f="${esc(t.funcionario_id)}" title="Abre ${esc(ACOES[t.acao])} já com a pessoa">Abrir ›</button>` : '';
+  /* Tarefa de armário (etiqueta na admissão, liberar na demissão): mostra qual
+     é o armário da pessoa no mapa, para ninguém ter de procurar. */
+  const arm = normal(t.titulo).includes('armario')
+    ? (textoArmario(t.funcionario_id) || 'sem armário no mapa') : '';
   return `<tr class="${t.situacao !== 'pendente' ? 'tf-feita' : ''}">
-    <td><span class="tf-tit">${esc(t.titulo)}</span>${t.feita_por && t.situacao !== 'pendente' ? `<br><span class="dc-sem">${esc(t.feita_por)}</span>` : ''}</td>
+    <td><span class="tf-tit">${esc(t.titulo)}</span>${arm ? `<br><span class="dc-sem">Armário ${esc(arm)}</span>` : ''}${t.feita_por && t.situacao !== 'pendente' ? `<br><span class="dc-sem">${esc(t.feita_por)}</span>` : ''}</td>
     <td class="tf-sit">${sit}</td>
     <td class="tf-bt">${ir} ${botoes}</td></tr>`;
 }

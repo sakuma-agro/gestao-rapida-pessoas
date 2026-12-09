@@ -97,6 +97,26 @@ const casa = (a, b) => {
   return [a.numero, nomeNaPorta(a)].some(v => String(v || '').toLowerCase().includes(t));
 };
 
+/* O mapa visto de fora (etiqueta de armário e tarefas do desligamento):
+   lê uma vez e responde qual é o armário da pessoa. Sem banco, devolve nada
+   em vez de dar erro — quem chama continua funcionando como antes. */
+export async function carregarMapaArmarios() {
+  if (!A.carregado) await carregar();
+  return A.lista;
+}
+
+export function armarioDe(funcionarioId) {
+  if (!funcionarioId) return null;
+  return A.lista.find(a => String(a.funcionario_id) === String(funcionarioId)) || null;
+}
+
+/** "nº 79 · FAZ. FACA · Único", ou '' quando a pessoa não tem armário. */
+export function textoArmario(funcionarioId) {
+  const a = armarioDe(funcionarioId);
+  if (!a) return '';
+  return `nº ${a.numero} · ${[so(a.fazenda), so(a.vestiario) || 'Único'].filter(Boolean).join(' · ')}`;
+}
+
 /* ===================================================================
    GRAVAR
    =================================================================== */

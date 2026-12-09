@@ -18,6 +18,7 @@
 
 import { estado } from './store.js';
 import { mostrar, imprimir } from './jornada-relatorios.js';
+import { carregarMapaArmarios, armarioDe } from './sst-armarios.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
@@ -62,7 +63,11 @@ const pessoas = () => estado.funcionarios
   .filter(f => !est.busca || [f.nome, f.cadastro].some(v => String(v || '').toLowerCase().includes(est.busca.toLowerCase())))
   .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
-const numDe = f => (String(f.id) in est.num) ? est.num[f.id] : limpo(f.cadastro);
+/* O número da etiqueta (09/12/2026): primeiro o que ele trocou à mão nesta
+   tela, depois o armário da pessoa no mapa (SST › Armários) e, se ela ainda
+   não tiver armário, o nº de cadastro, como era antes do mapa existir. */
+const numDe = f => (String(f.id) in est.num) ? est.num[f.id]
+  : (armarioDe(f.id)?.numero || limpo(f.cadastro));
 const nomeDe = f => limpo(est.nome[f.id]) || limpo(f.nome);
 
 /* As etiquetas que vão sair, na ordem: funcionários marcados (por número,
@@ -82,7 +87,12 @@ const fazendas = () => [...new Set(estado.funcionarios.map(f => limpo(f.fazenda)
   .sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
 /* ---------------- a tela ---------------- */
-export function abrirEtiquetas() { desenhar(); }
+export function abrirEtiquetas() {
+  desenhar();
+  /* o mapa dos armários chega depois; quando chega, redesenha com os números certos */
+  carregarMapaArmarios().then(() => { if ($('telaEtqArmarios') && !$('telaEtqArmarios').hidden) desenhar(); })
+    .catch(() => { /* sem banco: fica o nº de cadastro */ });
+}
 
 function desenhar() {
   const alvo = $('telaEtqArmarios');
@@ -127,7 +137,8 @@ function desenhar() {
       </div>
 
       <div class="et-lista">
-        <div class="et-linha et-cab"><span></span><span>Nº</span><span>Nome na etiqueta</span><span>Fazenda</span></div>
+        <p class="dc-sem jor-nota">O número vem do <b>mapa dos armários</b> (SST › Armários). Quem ainda não tem armário no mapa sai com o nº de cadastro. Dá para trocar aqui sem mexer no mapa.</p>
+      <div class="et-linha et-cab"><span></span><span>Nº</span><span>Nome na etiqueta</span><span>Fazenda</span></div>
         ${lista.map(f => `<div class="et-linha">
           <input type="checkbox" data-et-f="${esc(f.id)}"${marc.has(String(f.id)) ? ' checked' : ''}>
           <input class="et-num" type="text" inputmode="numeric" data-et-num="${esc(f.id)}" value="${esc(numDe(f))}" placeholder="—">

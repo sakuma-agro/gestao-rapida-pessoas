@@ -1,11 +1,13 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/jornada-marca.css"><link rel="stylesheet" href="css/jornada.css"><link rel="stylesheet" href="css/jornada-impressao.css"></head>
 <body><main style="padding:16px;max-width:1100px;margin:0 auto">
 <section class="tela" id="telaArmMapa"></section>
+<section class="tela" id="telaEtqArmarios" style="margin-top:24px"></section>
 <div id="jorImpressao" hidden></div>
 </main>
 <script type="module">
 import { estado } from './js/store.js';
 import { abrirArmarios } from './js/sst-armarios.js';
+import { abrirEtiquetas } from './js/etiquetas.js';
 
 estado.funcionarios = [
   { id: 'f1', nome: 'ARMANDO MENDES DE FREITAS', cadastro: '114', fazenda: 'FAZ. FACA', situacao: 'ATIVO' },
@@ -26,7 +28,7 @@ const banco = [
   { id: 'a3', fazenda: 'FAZ. FACA', vestiario: 'Masculino', numero: '50', ordem: 50, fileira: 1, situacao: 'ocupado', funcionario_id: 'f3', nome_livre: null, observacao: null },
   { id: 'a4', fazenda: 'FAZ. FACA', vestiario: 'Masculino', numero: '79', ordem: 79, fileira: 1, situacao: 'ocupado', funcionario_id: 'f4', nome_livre: null, observacao: 'chave com o encarregado' },
   { id: 'a5', fazenda: 'FAZ. FACA', vestiario: 'Masculino', numero: '94', ordem: 94, fileira: 2, situacao: 'ocupado', funcionario_id: 'f7', nome_livre: null, observacao: null },
-  { id: 'a6', fazenda: 'FAZ. FACA', vestiario: 'Masculino', numero: '114', ordem: 114, fileira: 2, situacao: 'ocupado', funcionario_id: 'f1', nome_livre: null, observacao: null },
+  { id: 'a6', fazenda: 'FAZ. FACA', vestiario: 'Masculino', numero: '5', ordem: 5, fileira: 2, situacao: 'ocupado', funcionario_id: 'f1', nome_livre: null, observacao: null },
   { id: 'a7', fazenda: 'FAZ. FACA', vestiario: 'Masculino', numero: '7', ordem: 7, fileira: 2, situacao: 'livre', funcionario_id: null, nome_livre: null, observacao: null },
   { id: 'a8', fazenda: 'FAZ. FACA', vestiario: 'Masculino', numero: '8', ordem: 8, fileira: 2, situacao: 'reserva', funcionario_id: null, nome_livre: 'visitante', observacao: null },
   { id: 'a9', fazenda: 'FAZ. FACA', vestiario: 'Masculino', numero: '9', ordem: 9, fileira: 3, situacao: 'quebrado', funcionario_id: null, nome_livre: null, observacao: 'fechadura arrebentada' },
@@ -53,4 +55,5 @@ estado.cliente = { from: () => ({
 
 window.banco = banco;
 await abrirArmarios('armMapa');
+abrirEtiquetas();
 </script></body></html>
