@@ -384,7 +384,7 @@ function dadosRelatorio(o) {
 
 function abrirRelatorio() {
   const hoje = hojeISO();
-  if (!relOpc) relOpc = { tipo: 'resumo', de: hoje.slice(0, 8) + '01', ate: hoje, grupo: grupoVisao || '', zerados: false };
+  if (!relOpc) relOpc = { tipo: 'resumo', de: hoje.slice(0, 8) + '01', ate: hoje, grupo: grupoVisao || '', zerados: false, semValor: false };
   const grupos = [...new Set(itensOrdenados().map(i => i.grupo || 'Outros'))];
   window.abrirModal('Emitir relatório do estoque', `
     <div class="qc-tipos">
@@ -398,6 +398,7 @@ function abrirRelatorio() {
         ${grupos.map(g => `<option${relOpc.grupo === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>
     </div>
     <label class="es-check"><input type="checkbox" id="relZer"${relOpc.zerados ? ' checked' : ''}> incluir produtos sem movimento / zerados</label>
+    <label class="es-check"><input type="checkbox" id="relSemV"${relOpc.semValor ? ' checked' : ''}> só quantidades (sem valores em R$)</label>
     <p class="dica" id="relDica"></p>
     <div class="barra fim">
       <button class="btn" type="button" id="relCsv">Baixar planilha</button>
@@ -405,7 +406,7 @@ function abrirRelatorio() {
     </div>`, corpo => {
     const ler = () => {
       relOpc = { tipo: corpo.querySelector('[name=relTipo]:checked').value, de: $('relDe').value, ate: $('relAte').value,
-        grupo: $('relGrupo').value, zerados: $('relZer').checked };
+        grupo: $('relGrupo').value, zerados: $('relZer').checked, semValor: $('relSemV').checked };
       corpo.querySelectorAll('.rel-per').forEach(el => { el.hidden = relOpc.tipo === 'posicao'; });
       $('relRotAte').textContent = relOpc.tipo === 'posicao' ? 'Posição em' : 'Até';
       $('relDica').textContent = relOpc.tipo === 'resumo' ? 'Por produto: estoque no início do período, entradas, saídas e estoque no fim — como a aba ESTOQUE das planilhas — com o valor das saídas e o valor no fim (custo médio).'
@@ -430,8 +431,15 @@ const subRel = o => [o.tipo === 'posicao' ? 'posição em ' + dataBR(o.ate) : da
 function montarRelatorio(o) {
   const d = dadosRelatorio(o);
   const n = v => esc(mostrarNumero(v));
+  const sv = !!o.semValor;   // 09/12/2026: pedido dele — relatório só com as quantidades
   let corpo = '';
-  if (o.tipo === 'consumo') {
+  if (o.tipo === 'consumo' && sv) {
+    corpo = d.length ? `<div class="rel-kpis" style="grid-template-columns:repeat(2,1fr)"><div><span>Direcionadores</span><b>${d.length}</b></div>
+        <div><span>Produtos usados</span><b>${new Set(d.flatMap(g => g.linhas.map(l => l.i.id))).size}</b></div></div>` + d.map(g => `<h3 class="rel-secao">${esc(g.dir)}</h3>
+      <table class="rel-tab"><thead><tr><th>Produto</th><th class="ce">Categoria</th><th class="ce">Quantidade</th><th class="ce">Unid.</th></tr></thead>
+      <tbody>${g.linhas.map(l => `<tr><td>${esc(l.i.nome)}${caTab(l.i)}</td><td class="ce">${esc(l.i.grupo || '')}</td><td class="ce">${n(l.q)}</td><td class="ce">${esc(l.i.unidade || '')}</td></tr>`).join('')}</tbody></table>`).join('')
+      : '<p>Nenhuma saída de uso no período.</p>';
+  } else if (o.tipo === 'consumo') {
     const totalGeral = d.reduce((t, g) => t + g.v, 0);
     corpo = d.length ? `<div class="rel-kpis" style="grid-template-columns:repeat(2,1fr)"><div><span>Direcionadores</span><b>${d.length}</b></div>
         <div><span>Valor consumido</span><b>${esc(brl(totalGeral))}</b></div></div>` + d.map(g => `<h3 class="rel-secao">${esc(g.dir)}</h3>
@@ -444,6 +452,18 @@ function montarRelatorio(o) {
     for (const l of d) { let g = grupos[grupos.length - 1]; if (!g || g.nome !== (l.i.grupo || 'Outros')) grupos.push(g = { nome: l.i.grupo || 'Outros', linhas: [] }); g.linhas.push(l); }
     const res = o.tipo === 'resumo';
     const soma = (ls, k) => ls.reduce((t, l) => t + (l[k] || 0), 0);
+    if (sv) {
+      const conta = f => d.filter(f).length;
+      corpo = (res ? `<div class="rel-kpis" style="grid-template-columns:repeat(4,1fr)"><div><span>Produtos</span><b>${d.length}</b></div>
+          <div><span>Com entrada</span><b>${conta(l => l.ent)}</b></div><div><span>Com saída</span><b>${conta(l => l.sai)}</b></div>
+          <div><span>Com saldo no fim</span><b>${conta(l => l.fim > 0.0005)}</b></div></div>`
+        : `<div class="rel-kpis" style="grid-template-columns:repeat(2,1fr)"><div><span>Produtos</span><b>${d.length}</b></div>
+          <div><span>Com saldo em ${esc(dataBR(o.ate))}</span><b>${conta(l => l.fim > 0.0005)}</b></div></div>`)
+        + (grupos.map(g => `<h3 class="rel-secao">${esc(g.nome)}</h3>
+      <table class="rel-tab"><thead><tr><th>Produto</th><th class="ce">Unid.</th>${res ? '<th class="ce">Estoque inicial</th><th class="ce">Entradas</th><th class="ce">Saídas</th><th class="ce">Estoque final</th>' : '<th class="ce">Saldo</th>'}</tr></thead>
+      <tbody>${g.linhas.map(l => `<tr><td>${esc(l.i.nome)}${caTab(l.i)}</td><td class="ce">${esc(l.i.unidade || '')}</td>${res
+        ? `<td class="ce">${n(l.ini)}</td><td class="ce">${l.ent ? n(l.ent) : '—'}</td><td class="ce">${l.sai ? n(l.sai) : '—'}</td>` : ''}<td class="ce"><b${l.fim < 0 ? ' style="color:#B23B2E"' : ''}>${n(l.fim)}</b></td></tr>`).join('')}</tbody></table>`).join('') || '<p>Nada nesse filtro.</p>');
+    } else
     corpo = (res ? `<div class="rel-kpis" style="grid-template-columns:repeat(4,1fr)"><div><span>Produtos</span><b>${d.length}</b></div>
         <div><span>Valor das entradas</span><b>${esc(brl(soma(d, 'vEnt')))}</b></div><div><span>Valor das saídas</span><b>${esc(brl(soma(d, 'vSai')))}</b></div>
         <div><span>Valor no fim do período</span><b>${esc(brl(soma(d, 'vFim')))}</b></div></div>`
@@ -471,7 +491,18 @@ function baixarRelatorio(o) {
   const rs = v => v == null || !isFinite(v) ? '' : (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   let linhas;
-  if (o.tipo === 'consumo') {
+  if (o.semValor) {
+    if (o.tipo === 'consumo') {
+      linhas = [['Direcionador', 'Produto', 'C.A', 'Categoria', 'Quantidade', 'Unidade']];
+      d.forEach(g => g.linhas.forEach(l => linhas.push([g.dir, l.i.nome, l.i.ca || '', l.i.grupo || '', num(l.q), l.i.unidade || ''])));
+    } else if (o.tipo === 'resumo') {
+      linhas = [['Categoria', 'Produto', 'C.A', 'Unidade', 'Estoque inicial', 'Entradas', 'Saídas', 'Estoque final']];
+      d.forEach(l => linhas.push([l.i.grupo || '', l.i.nome, l.i.ca || '', l.i.unidade || '', num(l.ini), num(l.ent), num(l.sai), num(l.fim)]));
+    } else {
+      linhas = [['Categoria', 'Produto', 'C.A', 'Unidade', 'Saldo']];
+      d.forEach(l => linhas.push([l.i.grupo || '', l.i.nome, l.i.ca || '', l.i.unidade || '', num(l.fim)]));
+    }
+  } else if (o.tipo === 'consumo') {
     linhas = [['Direcionador', 'Produto', 'C.A', 'Categoria', 'Quantidade', 'Unidade', 'Valor (R$)']];
     d.forEach(g => g.linhas.forEach(l => linhas.push([g.dir, l.i.nome, l.i.ca || '', l.i.grupo || '', num(l.q), l.i.unidade || '', rs(l.v)])));
   } else if (o.tipo === 'resumo') {
@@ -484,7 +515,7 @@ function baixarRelatorio(o) {
   const csv = '\ufeff' + [[tituloRel(o) + ' — ' + nomeLocal()], [subRel(o)], [], ...linhas].map(r => r.map(q).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `Estoque QC - ${tituloRel(o)} - ${o.tipo === 'posicao' ? o.ate : o.de + ' a ' + o.ate}.csv`;
+  a.download = `Estoque QC - ${tituloRel(o)}${o.semValor ? ' (quantidades)' : ''} - ${o.tipo === 'posicao' ? o.ate : o.de + ' a ' + o.ate}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
