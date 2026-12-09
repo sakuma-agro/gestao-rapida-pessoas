@@ -2356,21 +2356,43 @@ function abrirNovaFicha() {
   $('nfForm').onsubmit = ev => { if (ev.submitter?.value !== 'x') { ev.preventDefault(); $('nfOk').click(); } };
   d.showModal();
 }
-/* ✎ da ficha: quem é o responsável (da ficha ou da fazenda toda) e a observação do mês. */
+/* O caminho de volta do nomeIrr: o nome curto que ele digita vira o nome
+   guardado, com o tipo e a fazenda na frente — o mesmo padrão do "+ Ficha". */
+const nomeCheioIrr = (i, curto) => {
+  // "Padap" o nomeIrr tira da fazenda: deixar no nome faria sobrar na tela
+  if (i.tipo !== 'irrigacao') return `Outorga - ${fazIrr(i).replace(/\s*padap$/i, '')} ${curto}`;
+  const faz = fazIrr(i).replace(/^faz\.\s*/i, '').replace(/\s*padap$/i, '');
+  // o produtor a tela já mostra sozinho: "Irrigação Faca (G8)" vira só "G8"
+  return i.produtor && norm(curto) === norm(i.produtor) ? `Irrigação ${faz} (${i.produtor})` : `Irrigação ${faz} - ${curto}`;
+};
+/* ✎ da ficha: o nome, quem é o responsável (da ficha ou da fazenda toda), se
+   não teve leitura no mês e a observação. */
 function abrirFichaIrr(id) {
   const d = dialogo(), i = itensIrr().find(x => x.id === id), m = est.irrMes, r0 = recIrr(m, id), o = r0?.obs || '', sl0 = !!r0?.sem_leitura; if (!i) return;
   const irmas = itensIrr().filter(x => x.local_id === i.local_id), pad = i.tipo === 'irrigacao' ? 'Vinícius recolhe, Lincoln lança' : 'Vinícius recolhe e lança';
+  const curto0 = nomeIrr(i);
   d.innerHTML = `<form method="dialog" id="fiForm"><h3>✎ ${esc(fazIrr(i))} · ${esc(nomeIrr(i))}</h3>
+    <label class="campo">Nome da ficha<input type="text" id="fiNome" maxlength="60" value="${esc(curto0)}"></label>
+    <p class="dc-sem" id="fiNomeDica" style="margin:-8px 0 12px">Guardado como “${esc(i.nome)}”.</p>
     <label class="campo">Responsável (recolhe e lança)<select id="fiResp"><option value="">Padrão — ${pad}</option>${pessoasAtivas().map(p => `<option value="${esc(p.id)}" ${p.id === i.responsavel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
     ${irmas.length > 1 ? `<label class="cr-fi-t"><input type="checkbox" id="fiTodas"> Usar para as ${irmas.length} fichas da ${esc(fazIrr(i))}</label>` : ''}
     <label class="cr-fi-t cr-fi-sem"><input type="checkbox" id="fiSem" ${sl0 ? 'checked' : ''}><span>Não teve leitura em ${esc(nomeMesIrr(m).toLowerCase())}<small>A ficha sai da conta do mês, da cobrança no WhatsApp e das tarefas do Rastro.</small></span></label>
     <label class="campo">Motivo / observação<input type="text" id="fiObs" maxlength="200" value="${esc(o)}" placeholder="Ex.: a bomba não rodou no mês"></label>
     <div class="barra fim"><button class="btn" value="x">Cancelar</button><button type="button" class="btn principal" id="fiOk">Salvar</button></div></form>`;
+  $('fiNome').oninput = () => { const c = limpo($('fiNome').value); $('fiNomeDica').textContent = !c ? 'Escreva o nome da ficha.' : `Guardado como “${c === curto0 ? i.nome : nomeCheioIrr(i, c)}”.`; };
   $('fiOk').onclick = async () => {
     const resp = $('fiResp').value || null, obs = limpo($('fiObs').value) || null, alvos = ($('fiTodas')?.checked ? irmas : [i]).filter(x => (x.responsavel || null) !== resp);
-    const sl = !!$('fiSem').checked;
+    const sl = !!$('fiSem').checked, curto = limpo($('fiNome').value), mudouNome = curto !== curto0, nomeNovo = mudouNome ? nomeCheioIrr(i, curto) : i.nome;
+    if (!curto) { alert('Escreva o nome da ficha.'); $('fiNome').focus(); return; }
+    if (mudouNome && itensIrr().some(x => x !== i && norm(x.nome) === norm(nomeNovo) && (x.produtor || null) === (i.produtor || null))) { alert('Já existe uma ficha com esse nome.'); return; }
     if (sl && !sl0 && (r0?.recebido || r0?.lancado) && !confirm('Esta ficha está marcada como entregue. Marcar "não teve leitura" vai desmarcar a entrega e o lançamento.')) return;
     $('fiOk').disabled = true;
+    if (mudouNome) {
+      const semRede = !estado.cliente || !navigator.onLine;
+      const { error } = semRede ? { error: 'sem internet' } : await estado.cliente.from('out_itens').update({ nome: nomeNovo }).eq('id', i.id).then(x => x, e => ({ error: e }));
+      if (error) { console.warn('[Rastro] nome da ficha', error); alert(semRede ? 'Sem internet agora. Tente quando a conexão voltar.' : 'Não consegui salvar o nome. Tente de novo.'); $('fiOk').disabled = false; return; }
+      i.nome = nomeNovo; salvarCache();
+    }
     if (alvos.length) {
       const semRede = !estado.cliente || !navigator.onLine;
       const { error } = semRede ? { error: 'sem internet' } : await estado.cliente.from('out_itens').update({ responsavel: resp }).in('id', alvos.map(x => x.id)).then(x => x, e => ({ error: e }));
