@@ -546,12 +546,35 @@ const FONTES = [
     }
     return out;
   }],
-  ['vist-pend', async () => (await pegar(cli().schema('vistorias').from('pendencias')
-      .select('id,titulo,local,unidade,status,prazo_data,responsavel,designado_nome,acao')))
-    .filter(p => !resolvido(p.status) && naJanela(p.prazo_data))
-    .map(p => ({ chave: `vist-pend:${p.id}:${p.prazo_data}`, origem: 'vist-pend', data: p.prazo_data,
-      titulo: `Anomalia: ${p.titulo || 'sem título'}${p.local || p.unidade ? ' — ' + (p.local || p.unidade) : ''}`,
-      texto: p.acao, respTexto: p.designado_nome || p.responsavel }))],
+  /* Anomalias das vistorias. Desde 09/12/2026 (pedido do Guilherme): UM cartão
+     por relatório (vistoria), com os itens abertos na lista de detalhes. Data =
+     prazo mais antigo; o número cai sozinho conforme os itens são encerrados. */
+  ['vist-pend', async () => {
+    const ps = (await pegar(cli().schema('vistorias').from('pendencias')
+      .select('id,vistoria_id,vistoria_codigo,vistoria_motivo,ordem,titulo,local,unidade,status,prazo_data,responsavel,designado_nome,acao')))
+      .filter(p => !resolvido(p.status) && naJanela(p.prazo_data));
+    const porVist = new Map();
+    for (const p of ps) {
+      const k = p.vistoria_id || p.vistoria_codigo || p.id;
+      if (!porVist.has(k)) porVist.set(k, []);
+      porVist.get(k).push(p);
+    }
+    const ddmm = d => d ? d.split('-').reverse().slice(0, 2).join('/') : '—';
+    return [...porVist.entries()].map(([k, l]) => {
+      l.sort((x, y) => (x.prazo_data || '').localeCompare(y.prazo_data || '') || (x.ordem || 0) - (y.ordem || 0));
+      const p0 = l[0], data = p0.prazo_data;
+      const onde = (p0.local || p0.unidade || '').trim();
+      const resps = [...new Set(l.map(p => p.designado_nome || p.responsavel).filter(Boolean))];
+      const titulo = l.length === 1
+        ? `Anomalia: ${p0.titulo || 'sem título'}${onde ? ' — ' + onde : ''}`
+        : `${p0.vistoria_codigo || 'Vistoria'}${p0.vistoria_motivo ? ' · ' + p0.vistoria_motivo : ''}${onde ? ' — ' + onde : ''} · ${l.length} anomalias`;
+      return { chave: `vist-pend:${k}:${data}`, origem: 'vist-pend', data, titulo,
+        texto: l.length === 1 ? p0.acao : 'Tratar e encerrar os itens em Vistorias › Anomalias em aberto',
+        respTexto: resps.length === 1 ? resps[0] : null,
+        detalhes: l.length > 1 ? l.map(p => `${p.titulo || 'sem título'}${p.prazo_data !== data ? ' (prazo ' + ddmm(p.prazo_data) + ')' : ''}`) : undefined,
+        detRot: ['anomalia', 'anomalias'] };
+    });
+  }],
   ['cert-req', async () => (await pegar(cli().from('cert_requisitos').select('id,titulo,status,responsavel,prazo')))
     .filter(r => naJanela(r.prazo) && !/conforme|n[aã]o se aplica/i.test(r.status || ''))
     .map(r => ({ chave: `cert-req:${r.id}:${r.prazo}`, origem: 'cert-req', data: r.prazo,
