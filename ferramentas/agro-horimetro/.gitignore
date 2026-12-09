@@ -1,0 +1,5 @@
+# Os arquivos gerados NÃO vão para o repositório: ele é público e eles
+# têm dado de operação (horímetro, documento, número de máquina).
+saida/
+*.log
+bens.txt

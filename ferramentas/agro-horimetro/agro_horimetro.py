@@ -1,0 +1,336 @@
+# -*- coding: utf-8 -*-
+"""
+Horímetro: Agro -> LOP Gestão Rápida
+====================================
+
+Lê os lançamentos de operação mecanizada direto do banco do Sistema Agro
+(Firebird) e grava um arquivo no MESMO formato do relatório "Operações
+Mecanizadas Analítico" que a Realtec exporta — aquele que a tela
+Manutenções > Horímetro > Importar já sabe ler desde 28/10/2026.
+
+Por que no formato do relatório, e não numa tabela simples:
+o app guarda um mapa de colunas de importações antigas
+(parametros.mapa_realtec). Num arquivo de tabela simples esse mapa antigo
+seria usado e apontaria para as colunas erradas, sem avisar. No formato do
+relatório o app ignora o mapa salvo e monta as colunas sozinho. É o mesmo
+caminho de código que já foi testado com o arquivo de outubro.
+
+O que este programa NÃO faz, de propósito: ele não grava no Supabase.
+A conferência antes de gravar (leitura que andou para trás, código que o
+cadastro não conhece) é a proteção do contador acumulado — e a regra 6 do
+importador diz que, em contador acumulado, erro não se corrige sozinho.
+Então o arquivo sai pronto e a gravação continua sendo um clique com os
+olhos de alguém em cima.
+
+Leitura apenas. Nada é escrito no banco do Agro.
+"""
+
+import csv
+import datetime as dt
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+# O Agendador de Tarefas e o console do Windows nem sempre falam UTF-8.
+# Sem isto, "lançamento" sai quebrado no log.
+for _fluxo in (sys.stdout, sys.stderr):
+    try:
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+# --------------------------------------------------------------- configuração
+
+ISQL = r"C:\Program Files\Firebird\Firebird_4_0\isql.exe"
+BANCO = r"C:\Realtec\Agro\Dados\AGRO.FDB"
+
+# A pasta de saída fica sempre ao lado deste arquivo, onde quer que ele esteja.
+SAIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "saida")
+
+# Quantos dias para trás buscar quando ninguém disser o período.
+# 45 dias cobre lançamento atrasado sem deixar o arquivo gigante.
+DIAS_PADRAO = 45
+
+SEP = "~|~"          # separador interno, não aparece no arquivo final
+COLUNAS = 20         # o relatório da Realtec é largo; o app lê as colunas 0,4,9,14,18,19
+
+
+# --------------------------------------------------------------- banco
+
+def consultar(sql: str) -> list[list[str]]:
+    """Roda uma consulta no Agro e devolve as linhas já separadas.
+
+    Usa o isql em modo local (embedded). O servidor do Agro está em
+    SuperClassic, então ler assim não atrapalha quem está usando o sistema.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        arq_sql = os.path.join(tmp, "consulta.sql")
+        arq_out = os.path.join(tmp, "saida.txt")
+        with open(arq_sql, "w", encoding="cp1252") as f:
+            f.write("SET HEADING OFF;\n")
+            f.write("SET BLOBDISPLAY OFF;\n")
+            f.write(f"OUTPUT '{arq_out}';\n")
+            f.write(sql.strip().rstrip(";") + ";\n")
+            f.write("OUTPUT;\n")
+
+        r = subprocess.run(
+            [ISQL, "-u", "SYSDBA", "-ch", "WIN1252", "-i", arq_sql, BANCO],
+            capture_output=True, text=True, encoding="cp1252", errors="replace",
+        )
+        erro = (r.stdout or "") + (r.stderr or "")
+        if "Statement failed" in erro or "SQLSTATE" in erro:
+            raise RuntimeError("o Agro recusou a consulta:\n" + erro.strip())
+
+        if not os.path.exists(arq_out):
+            return []
+        with open(arq_out, "r", encoding="cp1252", errors="replace") as f:
+            bruto = f.read()
+
+    linhas = []
+    for linha in bruto.splitlines():
+        linha = linha.rstrip()
+        if not linha.strip():
+            continue
+        linhas.append([c.strip() for c in linha.split(SEP)])
+    return linhas
+
+
+def sql_lancamentos(ini: str, fim: str) -> str:
+    """Um registro por uso de máquina: bem, data, documento, início, fim, quantidade."""
+    return f"""
+SELECT
+  CAST(ci.CUSTOIMCONTROLE AS VARCHAR(12)) || '{SEP}' ||
+  CAST(COALESCE(bm.BEMIDENTIFICACAO, '') AS VARCHAR(20)) || '{SEP}' ||
+  CAST(COALESCE(bm.BEMDESCRICAO, '') AS VARCHAR(200)) || '{SEP}' ||
+  LPAD(EXTRACT(DAY   FROM g.CUSTOGDATA), 2, '0') || '/' ||
+  LPAD(EXTRACT(MONTH FROM g.CUSTOGDATA), 2, '0') || '/' ||
+  CAST(EXTRACT(YEAR  FROM g.CUSTOGDATA) AS VARCHAR(4)) || '{SEP}' ||
+  CAST(COALESCE(g.CUSTOGDOCUMENTO, '') AS VARCHAR(50)) || '{SEP}' ||
+  COALESCE(CAST(ii.CUSTOIIINICIO AS VARCHAR(30)), '') || '{SEP}' ||
+  COALESCE(CAST(ii.CUSTOIIFIM    AS VARCHAR(30)), '') || '{SEP}' ||
+  COALESCE(CAST(ci.CUSTOIMQTDE   AS VARCHAR(30)), '') || '{SEP}' ||
+  COALESCE(CAST(ii.MANUTINDCODIGO AS VARCHAR(4)), '')
+FROM CUSTOIMOBILIZADO ci
+JOIN CUSTOGRUPO g
+  ON g.CUSTOGCODIGO = ci.CUSTOGCODIGO AND g.EMPCODIGO = ci.EMPCODIGO
+JOIN BEM bm
+  ON bm.BEMCODIGO = ci.BEMCODIGO AND bm.EMPCODIGO = ci.EMPCODIGO
+LEFT JOIN CUSTOIMOBILIZADOINDICADOR ii
+  ON ii.CUSTOIMCONTROLE = ci.CUSTOIMCONTROLE AND ii.EMPCODIGO = ci.EMPCODIGO
+WHERE g.CUSTOGDATA BETWEEN '{ini}' AND '{fim}'
+ORDER BY bm.BEMIDENTIFICACAO, g.CUSTOGDATA, ci.CUSTOIMCONTROLE
+"""
+
+
+def sql_implementos(ini: str, fim: str) -> str:
+    """Os implementos puxados em cada uso. Um lançamento pode ter mais de um."""
+    return f"""
+SELECT
+  CAST(m.CUSTOIMCONTROLE AS VARCHAR(12)) || '{SEP}' ||
+  CAST(COALESCE(bi.BEMIDENTIFICACAO, '') AS VARCHAR(20)) || '{SEP}' ||
+  CAST(COALESCE(bi.BEMDESCRICAO, '') AS VARCHAR(200))
+FROM CUSTOIMOBILIZADOMAQUINA m
+JOIN CUSTOIMOBILIZADO ci
+  ON ci.CUSTOIMCONTROLE = m.CUSTOIMCONTROLE AND ci.EMPCODIGO = m.EMPCODIGO
+JOIN CUSTOGRUPO g
+  ON g.CUSTOGCODIGO = ci.CUSTOGCODIGO AND g.EMPCODIGO = ci.EMPCODIGO
+JOIN BEM bi
+  ON bi.BEMCODIGO = m.BEMCODIGOIMPLEMENTO AND bi.EMPCODIGO = m.EMPCODIGO
+WHERE g.CUSTOGDATA BETWEEN '{ini}' AND '{fim}'
+ORDER BY m.CUSTOIMCONTROLE, m.CUSTOIMMCONTADOR
+"""
+
+
+# --------------------------------------------------------------- montagem do arquivo
+
+def linha_vazia() -> list[str]:
+    return [""] * COLUNAS
+
+
+def montar(lancamentos, implementos) -> tuple[list[list[str]], dict]:
+    """Monta as linhas no formato do relatório da Realtec.
+
+    Layout que a tela de importação do LOP espera encontrar:
+      coluna 0  = "Bem: T.01 - Trator ..." abre o bloco da máquina
+      coluna 0  vazia + coluna 4 com a data  = linha do lançamento
+        coluna 4  data (dd/mm/aaaa)
+        coluna 9  documento
+        coluna 14 início
+        coluna 18 fim
+        coluna 19 quantidade
+      coluna 0  = "S.26 - Bico/Riscador"  = implemento daquele lançamento
+      coluna 0  = "Total geral"  fecha o bloco
+    """
+    por_controle = {}
+    for c, ident, desc in implementos:
+        por_controle.setdefault(c, []).append((ident, desc))
+
+    linhas = []
+    resumo = {
+        "lancamentos": 0, "maquinas": set(), "implementos": 0,
+        "sem_identificacao": set(), "implementos_descartados": 0,
+        "lanc_com_4_ou_mais": 0, "datas": [],
+    }
+
+    bem_atual = None
+    for reg in lancamentos:
+        controle, ident, desc, data, documento, inicio, fim, qtde, _ind = reg
+
+        if not ident:
+            # Bem sem o código "T.01" preenchido no Agro: o LOP não tem
+            # como casar, então fica de fora e entra no aviso do final.
+            resumo["sem_identificacao"].add(desc or ("bem " + controle))
+            continue
+
+        if ident != bem_atual:
+            if bem_atual is not None:
+                l = linha_vazia(); l[0] = "Total geral"; linhas.append(l)
+            l = linha_vazia()
+            l[0] = f"Bem: {desc or ident}"
+            linhas.append(l)
+            bem_atual = ident
+
+        l = linha_vazia()
+        l[4] = data
+        l[9] = documento
+        l[14] = inicio
+        l[18] = fim
+        l[19] = qtde
+        linhas.append(l)
+
+        resumo["lancamentos"] += 1
+        resumo["maquinas"].add(ident)
+        if data:
+            resumo["datas"].append(data)
+
+        imps = por_controle.get(controle, [])
+        if len(imps) > 3:
+            # O importador do LOP guarda no máximo 3 implementos por
+            # lançamento. Os demais são contados aqui para aparecer no aviso.
+            resumo["lanc_com_4_ou_mais"] += 1
+            resumo["implementos_descartados"] += len(imps) - 3
+        for i_ident, i_desc in imps[:3]:
+            if not i_ident:
+                continue
+            l = linha_vazia()
+            l[0] = i_desc or i_ident
+            linhas.append(l)
+            resumo["implementos"] += 1
+
+    if bem_atual is not None:
+        l = linha_vazia(); l[0] = "Total geral"; linhas.append(l)
+
+    return linhas, resumo
+
+
+def limpar_antigos(pasta, manter_dias=30):
+    """Apaga arquivos gerados há mais de 30 dias, para a pasta não crescer sem fim."""
+    if not os.path.isdir(pasta):
+        return 0
+    limite = dt.datetime.now().timestamp() - manter_dias * 86400
+    apagados = 0
+    for nome in os.listdir(pasta):
+        caminho = os.path.join(pasta, nome)
+        if not nome.lower().endswith(".csv") or not os.path.isfile(caminho):
+            continue
+        if os.path.getmtime(caminho) < limite:
+            try:
+                os.remove(caminho)
+                apagados += 1
+            except OSError:
+                pass
+    return apagados
+
+
+def gravar_csv(linhas, caminho):
+    os.makedirs(os.path.dirname(caminho), exist_ok=True)
+    # utf-8-sig: o app tira o BOM sozinho e os acentos chegam certos.
+    with open(caminho, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f, delimiter=";", quoting=csv.QUOTE_MINIMAL,
+                       lineterminator="\r\n")
+        w.writerows(linhas)
+
+
+# --------------------------------------------------------------- programa
+
+def periodo(args) -> tuple[str, str]:
+    hoje = dt.date.today()
+    if len(args) >= 2:
+        return args[0], args[1]
+    if len(args) == 1 and args[0].isdigit():
+        return str(hoje - dt.timedelta(days=int(args[0]))), str(hoje)
+    return str(hoje - dt.timedelta(days=DIAS_PADRAO)), str(hoje)
+
+
+def main(argv):
+    simular = "--simular" in argv
+    args = [a for a in argv if not a.startswith("--")]
+    ini, fim = periodo(args)
+
+    for caminho, oque in ((ISQL, "o isql do Firebird"), (BANCO, "o banco do Agro")):
+        if not os.path.exists(caminho):
+            print(f"ERRO: não encontrei {oque} em {caminho}")
+            return 2
+
+    print(f"Lendo o Agro de {ini} a {fim}...")
+    lancamentos = consultar(sql_lancamentos(ini, fim))
+    implementos = consultar(sql_implementos(ini, fim))
+    print(f"  {len(lancamentos)} usos de máquina, {len(implementos)} de implemento")
+
+    linhas, r = montar(lancamentos, implementos)
+
+    # Ordena pela data de verdade: "31/08" é texto maior que "25/10".
+    datas = sorted(
+        (d for d in r["datas"] if re.match(r"^\d{2}/\d{2}/\d{4}$", d)),
+        key=lambda d: (d[6:], d[3:5], d[:2]),
+    )
+    nome = f"horimetros {dt.date.today():%Y-%m-%d}.csv"
+    caminho = os.path.join(SAIDA, nome)
+
+    print()
+    print(f"  lançamentos no arquivo .... {r['lancamentos']}")
+    print(f"  máquinas .................. {len(r['maquinas'])}")
+    print(f"  usos de implemento ........ {r['implementos']}")
+    print(f"  período ................... {datas[0] if datas else '—'} a {datas[-1] if datas else '—'}")
+
+    if r["lanc_com_4_ou_mais"]:
+        print()
+        print(f"  AVISO: {r['lanc_com_4_ou_mais']} lançamento(s) têm mais de 3 implementos.")
+        print(f"         {r['implementos_descartados']} uso(s) ficaram de fora — a tela de")
+        print(f"         importação do LOP só aceita 3 por lançamento.")
+    if r["sem_identificacao"]:
+        print()
+        print(f"  AVISO: {len(r['sem_identificacao'])} bem(ns) sem o código de identificação")
+        print(f"         preenchido no Agro ficaram de fora. Sem o código (T.01, P.25) o")
+        print(f"         LOP não tem como saber de que máquina se trata:")
+        for d in sorted(r["sem_identificacao"])[:10]:
+            print(f"           - {d}")
+
+    if simular:
+        print()
+        print("Simulação: nenhum arquivo foi gravado.")
+        return 0
+
+    if not r["lancamentos"]:
+        print()
+        print("Nada no período. Arquivo não gerado.")
+        return 0
+
+    gravar_csv(linhas, caminho)
+    apagados = limpar_antigos(SAIDA)
+    print()
+    if apagados:
+        print(f"({apagados} arquivo(s) com mais de 30 dias foram apagados)")
+    print(f"Arquivo pronto: {caminho}")
+    print("Importe em: Manutenções > Horímetro > Importar relatório.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as e:
+        print(f"ERRO: {e}")
+        sys.exit(1)
