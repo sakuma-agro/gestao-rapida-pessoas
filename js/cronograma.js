@@ -470,9 +470,10 @@ const FONTES = [
         titulo: `OS ${o.numero || ''}${o.tipo === 'PREVENTIVA' ? ' preventiva' : o.tipo === 'CORRETIVA' ? ' corretiva' : ''} — ${nomeEq(o.equipamento_id) || 'equipamento'}`, unid: unidEq(o.equipamento_id),
         texto: [o.status === 'EM_EXECUCAO' ? 'Em execução' : 'Aberta', o.descricao].filter(Boolean).join(' · ') }));
   }],
-  /* Preventivas sem OS (02/12/2026): uma tarefa por máquina com troca vencida
-     (ou vencendo pela data nos próximos 7 dias). Some sozinha quando a troca
-     é registrada em Manutenções › Preventivas. */
+  /* Preventivas sem OS (02/12/2026). Desde 09/12/2026 (pedido do Guilherme:
+     "está poluindo muito"): UM cartão por unidade (Matriz → Vinícius, QC → Laís)
+     com as máquinas na lista de detalhes, só na QUARTA da semana. Chave muda a
+     cada semana; o número cai sozinho quando a troca é registrada. */
   ['maq-prev', async () => {
     const sc = cli().schema('manutencao');
     const [pl, eq, tm] = await Promise.all([
@@ -496,9 +497,23 @@ const FONTES = [
       if (!g.data || d < g.data) g.data = d;
       if (!g.ref || (p.ultima_troca_data || '0') < g.ref) g.ref = p.ultima_troca_data || '0';
     }
-    return [...porMaq.values()].map(g => ({ chave: `maq-prev:${g.e.id}:${g.ref}`, origem: 'maq-prev', data: g.data, unid: unidEq(g.e.id),
-      titulo: `Troca preventiva — ${[g.e.codigo, g.e.apelido || g.e.descricao].filter(Boolean).join(' · ')}`,
-      texto: g.itens.join(' · ') + ' · registrar em Manutenções › Preventivas' }));
+    const dow = new Date(h + 'T12:00:00').getDay();
+    const quarta = addDias(h, 3 - dow); // domingo → quarta seguinte; qui–sáb → quarta que passou
+    const porUnid = new Map();
+    for (const g of porMaq.values()) {
+      const u = unidEq(g.e.id) || 'Matriz';
+      if (!porUnid.has(u)) porUnid.set(u, []);
+      porUnid.get(u).push(g);
+    }
+    return [...porUnid.entries()].map(([u, gs]) => {
+      gs.sort((a, b) => (a.data || '').localeCompare(b.data || '') || String(a.e.codigo || '').localeCompare(String(b.e.codigo || ''), 'pt-BR', { numeric: true }));
+      const maisAntiga = gs[0].data;
+      return { chave: `maq-prev:${u}:${quarta}`, origem: 'maq-prev', data: quarta, unid: u,
+        titulo: `Preventivas vencidas — ${u} · ${gs.length} máquina${gs.length === 1 ? '' : 's'}`,
+        texto: `Mais antiga: ${maisAntiga ? maisAntiga.split('-').reverse().slice(0, 2).join('/') : '—'} · registrar as trocas em Manutenções › Preventivas`,
+        detalhes: gs.map(g => `${[g.e.codigo, g.e.apelido || g.e.descricao].filter(Boolean).join(' · ')} — ${g.itens.join(', ')}`),
+        detRot: ['máquina', 'máquinas'] };
+    });
   }],
   ['maq-ck', async () => {
     const sc = cli().schema('manutencao');
