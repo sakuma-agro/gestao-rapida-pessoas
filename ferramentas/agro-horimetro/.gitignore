@@ -3,3 +3,4 @@
 saida/
 *.log
 bens.txt
+__pycache__/

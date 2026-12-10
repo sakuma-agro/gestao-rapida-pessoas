@@ -64,6 +64,19 @@ conferência, não atrapalha a importação de verdade.
     python agro_horimetro.py 2026-01-01 2026-12-31  período escolhido
     python agro_horimetro.py --simular              só mostra, não grava
 
+## O aviso de atraso
+
+O arquivo só pode trazer o que foi lançado no Agro. Se ninguém lançou a
+operação de ontem, não existe horímetro de ontem — e a rotina rodar sem
+reclamar daria a impressão errada de que está tudo em dia.
+
+Por isso, quando o lançamento mais recente do Agro tiver **mais de 3 dias**,
+o resumo sai com um aviso em destaque. O arquivo é gerado normalmente; o
+aviso é só para você saber que o atraso está no lançamento, não aqui.
+
+Para mudar esse prazo, é a linha `DIAS_AVISO_ATRASO` no começo do
+`agro_horimetro.py`.
+
 ## Detalhes que importam
 
 - **Só leitura.** Nada é escrito no banco do Agro. A leitura é local

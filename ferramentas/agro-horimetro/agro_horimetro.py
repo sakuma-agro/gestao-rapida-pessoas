@@ -53,6 +53,11 @@ SAIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "saida")
 # 45 dias cobre lançamento atrasado sem deixar o arquivo gigante.
 DIAS_PADRAO = 45
 
+# Com quantos dias sem lançamento no Agro o programa passa a avisar.
+# O arquivo só pode trazer o que foi lançado: se o Agro está parado, a
+# rotina rodar bonitinho não significa que o horímetro está em dia.
+DIAS_AVISO_ATRASO = 3
+
 SEP = "~|~"          # separador interno, não aparece no arquivo final
 COLUNAS = 20         # o relatório da Realtec é largo; o app lê as colunas 0,4,9,14,18,19
 
@@ -253,6 +258,57 @@ def gravar_csv(linhas, caminho):
         w.writerows(linhas)
 
 
+# --------------------------------------------------------------- atraso
+
+def ultimo_lancamento_no_agro():
+    """A data do lançamento de operação mecanizada mais recente do Agro.
+
+    Sem limite de período, de propósito: se o Agro estiver parado há mais
+    tempo que a janela de busca, o arquivo sai vazio e é justamente aí que
+    o aviso mais importa.
+    """
+    linhas = consultar(
+        "SELECT CAST(MAX(g.CUSTOGDATA) AS VARCHAR(12)) FROM CUSTOGRUPO g "
+        "JOIN CUSTOIMOBILIZADO ci ON ci.CUSTOGCODIGO = g.CUSTOGCODIGO "
+        "AND ci.EMPCODIGO = g.EMPCODIGO"
+    )
+    for linha in linhas:
+        texto = (linha[0] if linha else "").strip()
+        if re.match(r"^\d{4}-\d{2}-\d{2}$", texto):
+            return dt.date.fromisoformat(texto)
+    return None
+
+
+def aviso_atraso(ultimo, vazio=False):
+    """As linhas do aviso, ou lista vazia quando o Agro está em dia."""
+    risco = "  " + "=" * 66
+    if ultimo is None:
+        return [risco,
+                "  ATENÇÃO: não achei nenhum lançamento de operação mecanizada",
+                "  no Agro. Confira se o banco é o certo.",
+                risco]
+
+    dias = (dt.date.today() - ultimo).days
+    if dias <= DIAS_AVISO_ATRASO and not vazio:
+        return []
+
+    linhas = [risco]
+    if dias <= 0:
+        linhas.append("  ATENÇÃO: nada foi lançado no Agro no período pedido.")
+    else:
+        linhas.append(f"  ATENÇÃO: o Agro está {dias} dia(s) sem lançamento.")
+    linhas += [
+        f"  O lançamento de operação mecanizada mais recente é de {ultimo:%d/%m/%Y}.",
+        "",
+        "  Este arquivo só traz o que foi lançado. Não existe horímetro de um",
+        "  dia que ninguém lançou no Agro — então a rotina rodar não quer dizer",
+        "  que o horímetro está em dia.",
+        "  Vale conferir com quem faz o lançamento.",
+        risco,
+    ]
+    return linhas
+
+
 # --------------------------------------------------------------- programa
 
 def periodo(args) -> tuple[str, str]:
@@ -278,6 +334,7 @@ def main(argv):
     lancamentos = consultar(sql_lancamentos(ini, fim))
     implementos = consultar(sql_implementos(ini, fim))
     print(f"  {len(lancamentos)} usos de máquina, {len(implementos)} de implemento")
+    ultimo = ultimo_lancamento_no_agro()
 
     linhas, r = montar(lancamentos, implementos)
 
@@ -294,6 +351,14 @@ def main(argv):
     print(f"  máquinas .................. {len(r['maquinas'])}")
     print(f"  usos de implemento ........ {r['implementos']}")
     print(f"  período ................... {datas[0] if datas else '—'} a {datas[-1] if datas else '—'}")
+    if ultimo:
+        print(f"  último lançamento no Agro . {ultimo:%d/%m/%Y}")
+
+    atraso = aviso_atraso(ultimo, vazio=not r["lancamentos"])
+    if atraso:
+        print()
+        for linha in atraso:
+            print(linha)
 
     if r["lanc_com_4_ou_mais"]:
         print()
