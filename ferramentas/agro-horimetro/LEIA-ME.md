@@ -1,8 +1,8 @@
 # Horímetro do Agro para o LOP
 
 Tira do Sistema Agro, sozinho, todo dia, os horímetros e os usos de implemento,
-e deixa um arquivo pronto para importar no LOP — Manutenções > Horímetro >
-Importar relatório.
+e deixa um arquivo pronto para importar no LOP — Máquinas e Patrimônio >
+Manutenções > Horímetros > Matriz.
 
 Antes era preciso entrar no Agro, tirar o relatório "Operações Mecanizadas
 Analítico" na mão e salvar. Era isso que vinha sendo feito: a última vez foi em
@@ -23,9 +23,16 @@ O que aconteceu na última vez fica em `ultima-execucao.log`.
 
 ## O que você faz
 
-1. Abre o LOP > Manutenções > Horímetro > Importar relatório.
-2. Escolhe o arquivo mais novo da pasta `saida`.
-3. Confere a tela e clica em gravar.
+1. No LOP: **Máquinas e Patrimônio > Manutenções > Horímetros**, no menu da
+   esquerda. Escolhe a fazenda **Matriz** (Quebra Cocão é lançada à mão).
+2. **📎 Escolher o arquivo** e pega o mais novo da pasta `saida`.
+3. Confere a lista do que vai mudar e toca em **Gravar**.
+
+Só o administrador importa o arquivo; quem não é vê um aviso.
+
+Nessa mesma tela fica o painel de último horímetro por máquina, com a data e
+há quantos dias — amarelo a partir de 7 dias, vermelho a partir de 30. É onde
+se vê rápido se o lançamento no Agro está atrasado.
 
 **A conferência continua sendo sua, de propósito.** O contador de implemento é
 acumulado: se entrar errado, não se corrige sozinho. A tela mostra antes de

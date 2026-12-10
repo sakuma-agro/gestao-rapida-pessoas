@@ -6,7 +6,7 @@ Horímetro: Agro -> LOP Gestão Rápida
 Lê os lançamentos de operação mecanizada direto do banco do Sistema Agro
 (Firebird) e grava um arquivo no MESMO formato do relatório "Operações
 Mecanizadas Analítico" que a Realtec exporta — aquele que a tela
-Manutenções > Horímetro > Importar já sabe ler desde 28/10/2026.
+Horímetros > Matriz do LOP já sabe ler desde 28/10/2026.
 
 Por que no formato do relatório, e não numa tabela simples:
 o app guarda um mapa de colunas de importações antigas
@@ -389,7 +389,7 @@ def main(argv):
     if apagados:
         print(f"({apagados} arquivo(s) com mais de 30 dias foram apagados)")
     print(f"Arquivo pronto: {caminho}")
-    print("Importe em: Manutenções > Horímetro > Importar relatório.")
+    print("Importe no LOP em: Horímetros > Matriz > Escolher o arquivo.")
     return 0
 
 
