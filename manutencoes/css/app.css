@@ -1477,6 +1477,11 @@ button.pv-cod:hover,.pv-abre:hover{color:var(--verde-escuro)}
 .ir-arq{display:inline-flex;align-items:center;min-height:var(--toque);border:2px dashed var(--cinza-claro);border-radius:10px;padding:0 18px;cursor:pointer;background:var(--branco);font-size:15px}
 .ir-arq input{display:none}
 .ir-faz-ok{background:#F3F8E8;border-left:4px solid var(--verde);padding:8px 12px;margin:8px 0}
+/* Botão "Buscar do Agro" na tela Horímetros > Matriz (11/12/2026). */
+.ah-agro-sub{margin:6px 0 0;font-size:13px;color:var(--cinza-claro)}
+.ah-agro-ou{margin:12px 0 8px;font-size:13px;color:var(--cinza-claro)}
+.ah-agro-atraso{background:#FFF8E1;border-left:4px solid #F2A623;padding:8px 12px;
+  margin:10px 0 0;font-size:14px;color:var(--grafite)}
 tr.ir-volta td{color:var(--cinza-claro)}
 /* 28/10/2026: Atualizar horímetros — Matriz pelo arquivo, Quebra Cocão à mão */
 .ah-faz{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0 16px}

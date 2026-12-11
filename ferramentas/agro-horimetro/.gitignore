@@ -4,3 +4,4 @@ saida/
 *.log
 bens.txt
 __pycache__/
+token.txt

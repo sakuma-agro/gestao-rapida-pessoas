@@ -27,11 +27,15 @@ Leitura apenas. Nada é escrito no banco do Agro.
 
 import csv
 import datetime as dt
+import io
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 
 # O Agendador de Tarefas e o console do Windows nem sempre falam UTF-8.
 # Sem isto, "lançamento" sai quebrado no log.
@@ -57,6 +61,13 @@ DIAS_PADRAO = 45
 # O arquivo só pode trazer o que foi lançado: se o Agro está parado, a
 # rotina rodar bonitinho não significa que o horímetro está em dia.
 DIAS_AVISO_ATRASO = 3
+
+# Depois de gerar, manda o arquivo para o LOP. É isso que faz aparecer o
+# botão "Buscar do Agro" na tela Horímetros > Matriz, de qualquer aparelho.
+# O token fica no token.txt, ao lado deste arquivo, e NÃO vai para o git.
+# Sem token, ou sem internet, o arquivo é gerado do mesmo jeito.
+FUNCAO = "https://ysvmfmnwbcxgsrjewwsy.supabase.co/functions/v1/agro-horimetro"
+TOKEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "token.txt")
 
 SEP = "~|~"          # separador interno, não aparece no arquivo final
 COLUNAS = 20         # o relatório da Realtec é largo; o app lê as colunas 0,4,9,14,18,19
@@ -258,6 +269,53 @@ def gravar_csv(linhas, caminho):
         w.writerows(linhas)
 
 
+# --------------------------------------------------------------- mandar
+
+def mandar_para_o_lop(caminho, dados):
+    """Manda o arquivo para o LOP. Nunca derruba a rotina: se falhar, avisa
+    e pronto — o arquivo continua na pasta para importar na mão."""
+    if not os.path.exists(TOKEN):
+        print("  (sem token.txt: não mandei para o LOP, só gerei o arquivo)")
+        return False
+    with io.open(TOKEN, encoding="utf-8") as f:
+        token = f.read().strip()
+    if not token:
+        print("  (token.txt vazio: não mandei para o LOP)")
+        return False
+
+    with io.open(caminho, encoding="utf-8-sig") as f:
+        conteudo = f.read()
+
+    corpo = json.dumps({
+        "nome": os.path.basename(caminho),
+        "conteudo": conteudo,
+        "gerado_em": dt.datetime.now().astimezone().isoformat(),
+        **dados,
+    }, ensure_ascii=False).encode("utf-8")
+
+    pedido = urllib.request.Request(
+        FUNCAO, data=corpo, method="POST",
+        headers={"Content-Type": "application/json; charset=utf-8",
+                 "x-sync-token": token},
+    )
+    try:
+        with urllib.request.urlopen(pedido, timeout=120) as r:
+            resposta = json.loads(r.read().decode("utf-8"))
+        if resposta.get("ok"):
+            print(f"  Mandado para o LOP ({resposta.get('bytes', 0):,} bytes)."
+                  .replace(",", "."))
+            print("  O botão \"Buscar do Agro\" já mostra este arquivo.")
+            return True
+        print(f"  AVISO: o LOP recusou o arquivo: {resposta}")
+    except urllib.error.HTTPError as e:
+        detalhe = e.read().decode("utf-8", "replace")[:200]
+        print(f"  AVISO: não consegui mandar para o LOP (HTTP {e.code}): {detalhe}")
+    except Exception as e:
+        print(f"  AVISO: não consegui mandar para o LOP: {e}")
+    print("  O arquivo está na pasta e pode ser importado na mão.")
+    return False
+
+
 # --------------------------------------------------------------- atraso
 
 def ultimo_lancamento_no_agro():
@@ -389,6 +447,14 @@ def main(argv):
     if apagados:
         print(f"({apagados} arquivo(s) com mais de 30 dias foram apagados)")
     print(f"Arquivo pronto: {caminho}")
+
+    mandar_para_o_lop(caminho, {
+        "lancamentos": r["lancamentos"],
+        "maquinas": len(r["maquinas"]),
+        "primeira_data": datas[0] if datas else None,
+        "ultima_data": datas[-1] if datas else None,
+        "ultimo_lancamento": ultimo.isoformat() if ultimo else None,
+    })
     print("Importe no LOP em: Horímetros > Matriz > Escolher o arquivo.")
     return 0
 

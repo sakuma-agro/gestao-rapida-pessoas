@@ -54,7 +54,8 @@ function horimetroArquivo(corpo, local) {
     .map(e => e.leitura_data).filter(Boolean).sort().pop();
   corpo.innerHTML = `
     <div class="ah-cartao">
-      <div class="ir-passo"><b>1</b> Anexe o relatório da Realtec <small>(Operações mecanizadas analítico, CSV ou Excel)</small></div>
+      <div class="ir-passo" id="ah-passo1"><b>1</b> Anexe o relatório da Realtec <small>(Operações mecanizadas analítico, CSV ou Excel)</small></div>
+      <div id="ah-agro"></div>
       <label class="ir-arq">📎 Escolher o arquivo<input type="file" id="ah-arq" accept=".csv,.txt,.xlsx,.xls"></label>
       <p class="ajuda">${ult ? 'Última leitura na Matriz: ' + formatarData(ult) + '. ' : ''}Precisa de internet. Importar o mesmo arquivo de novo não soma duas vezes.</p>
       <div class="ir-passo"><b>2</b> Confira a lista e toque em <em>Gravar</em></div>
@@ -67,6 +68,79 @@ function horimetroArquivo(corpo, local) {
     if (!ehAdmin()) { ev.target.value = ''; return aviso('Só o administrador importa o arquivo.', true); }
     corpo.querySelector('.ir-arq').firstChild.textContent = '📎 ' + arq.name;
     importarHorimetrosArquivo(arq, corpo.querySelector('#ir-passo'), local.id);
+  };
+  ofereceOAgro(corpo, local);
+}
+
+/* Botão "Buscar do Agro" (11/12/2026).
+
+   O arquivo é gerado todo dia às 5h30 no sakumasrv (ferramentas/agro-horimetro),
+   que o manda para a função "agro-horimetro". Aqui só se lê a última linha de
+   manutencao.agro_arquivo — por isso funciona de qualquer aparelho, celular
+   incluído.
+
+   Antes tentamos o caminho direto, a página falando com um programinha da
+   própria máquina. O Chrome barra site publicado de alcançar a máquina: ele
+   abre a conexão e não manda o pedido. Por isso o arquivo passa pelo Supabase.
+
+   O conteúdo (~60 KB) só é baixado no clique; a lista inicial traz só o resumo. */
+function diasDesde(dataISO) {
+  if (!dataISO) return null;
+  const d = new Date(dataISO + 'T00:00:00');
+  if (isNaN(d)) return null;
+  return Math.floor((new Date().setHours(0, 0, 0, 0) - d.getTime()) / 86400000);
+}
+
+async function ofereceOAgro(corpo, local) {
+  const caixa = corpo.querySelector('#ah-agro');
+  if (!caixa || !ehAdmin()) return;   // só o administrador importa
+
+  let a = null;
+  try {
+    const { data } = await App.sb.from('agro_arquivo')
+      .select('id,nome,lancamentos,maquinas,primeira_data,ultima_data,ultimo_lancamento,gerado_em')
+      .order('gerado_em', { ascending: false }).limit(1);
+    a = data && data[0];
+  } catch (e) { return; }
+  if (!a) return;                     // nunca chegou arquivo: tela fica como era
+
+  const passo1 = corpo.querySelector('#ah-passo1');
+  if (passo1) passo1.innerHTML = '<b>1</b> De onde vem o relatório?';
+
+  const quando = a.gerado_em ? new Date(a.gerado_em).toLocaleString('pt-BR',
+    { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const periodo = a.primeira_data && a.ultima_data
+    ? ` · ${formatarData(a.primeira_data)} a ${formatarData(a.ultima_data)}` : '';
+
+  const atraso = diasDesde(a.ultimo_lancamento);
+  const alerta = atraso !== null && atraso > 3
+    ? `<p class="ah-agro-atraso">O Agro está ${atraso} dias sem lançamento — o mais recente é de
+       ${formatarData(a.ultimo_lancamento)}. Este arquivo só traz o que foi lançado.</p>` : '';
+
+  caixa.innerHTML = `
+    <button type="button" class="btn" id="ah-agro-btn">Buscar do Agro</button>
+    <p class="ah-agro-sub">Arquivo de ${esc(quando)} · ${a.lancamentos || 0} lançamentos ·
+      ${a.maquinas || 0} máquinas${periodo}</p>
+    ${alerta}
+    <p class="ah-agro-ou">ou</p>`;
+
+  caixa.querySelector('#ah-agro-btn').onclick = async ev => {
+    const botao = ev.currentTarget, dizia = botao.textContent;
+    botao.disabled = true;
+    botao.textContent = 'Buscando…';
+    try {
+      const { data, error } = await App.sb.from('agro_arquivo')
+        .select('nome,conteudo').eq('id', a.id).single();
+      if (error || !data || !data.conteudo) throw new Error('arquivo não veio');
+      const arq = new File([data.conteudo], data.nome || a.nome, { type: 'text/csv' });
+      corpo.querySelector('.ir-arq').firstChild.textContent = '📎 ' + arq.name;
+      importarHorimetrosArquivo(arq, corpo.querySelector('#ir-passo'), local.id);
+    } catch (e) {
+      aviso('Não consegui buscar o arquivo do Agro. Anexe na mão.', true);
+    } finally {
+      botao.disabled = false;
+      botao.textContent = dizia;
+    }
   };
 }
 

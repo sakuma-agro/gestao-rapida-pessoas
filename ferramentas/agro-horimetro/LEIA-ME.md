@@ -25,8 +25,12 @@ O que aconteceu na última vez fica em `ultima-execucao.log`.
 
 1. No LOP: **Máquinas e Patrimônio > Manutenções > Horímetros**, no menu da
    esquerda. Escolhe a fazenda **Matriz** (Quebra Cocão é lançada à mão).
-2. **📎 Escolher o arquivo** e pega o mais novo da pasta `saida`.
+2. Toca em **Buscar do Agro**. O botão já mostra a data do arquivo, quantos
+   lançamentos e quantas máquinas vêm nele.
 3. Confere a lista do que vai mudar e toca em **Gravar**.
+
+O **📎 Escolher o arquivo** continua ali para quando você quiser importar algo
+na mão, ou se o envio do dia tiver falhado.
 
 Só o administrador importa o arquivo; quem não é vê um aviso.
 
@@ -70,6 +74,30 @@ conferência, não atrapalha a importação de verdade.
     python agro_horimetro.py 90                     90 dias para trás
     python agro_horimetro.py 2026-01-01 2026-12-31  período escolhido
     python agro_horimetro.py --simular              só mostra, não grava
+
+## O botão "Buscar do Agro"
+
+Depois de gerar o arquivo, a rotina manda uma cópia dele para o Supabase, e é
+de lá que o botão lê. Por isso ele funciona de qualquer aparelho — celular
+incluído — e não só no computador da fazenda.
+
+Antes tentamos o caminho direto, a página do LOP conversando com um
+programinha aqui na máquina. **Não funciona:** o Chrome barra uma página
+publicada de alcançar a própria máquina. Ele abre a conexão e não manda o
+pedido, sem erro nenhum na tela. Testado nos dois endereços: travou no
+publicado e funcionou no local.
+
+Como é a ligação:
+
+- o token fica em `token.txt`, ao lado deste arquivo, e **não vai para o git**
+  (o banco guarda só o sha-256 dele, em `public.sync_tokens`)
+- quem recebe é a função `agro-horimetro`, que só escreve
+- quem lê é o app, direto na tabela `manutencao.agro_arquivo`, que só deixa
+  quem está logado ler
+- ficam guardados os **últimos 10 dias**; o resto a própria função apaga
+
+Sem token, ou sem internet, o arquivo é gerado do mesmo jeito e fica na pasta
+`saida` para importar na mão. A rotina avisa no log quando não conseguiu mandar.
 
 ## O aviso de atraso
 
