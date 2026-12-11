@@ -1,0 +1,8 @@
+# O repositório é público e estes não são código.
+
+# 70 MB de dependências; o configurar-agendamento-agrofit.ps1 recria.
+.venv/
+__pycache__/
+
+# O log tem caminhos e horários de operação.
+*.log
