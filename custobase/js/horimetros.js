@@ -7,7 +7,7 @@
 // O PDF é lido no próprio aparelho (pdf.js em ../vendor/pdfjs/).
 // A tarefa mensal do Rastro (dia 10) lê esta conferência: Em andamento quando
 // existe, Concluída quando não sobra diferença pendente.
-import { $, esc, pronto, carregando, todos, gravar, aviso, nomeMes, mesAtual, mesAnterior, meuNome } from './dados.js';
+import { $, esc, pronto, carregando, todos, gravar, aviso, nomeMes, mesAtual, mesAnterior, meuNome, sb } from './dados.js';
 
 /* ================= núcleo de leitura (igual ao HTML, validado na Realtec) ================= */
 function linhasDosItens(items) {
@@ -36,6 +36,47 @@ export function lerRelatorio(lines) {
   }
   return segs;
 }
+/* ====== leitura do arquivo do Agro (11/12/2026) ======
+
+   A rotina das 5h30 sobe dois arquivos. Este lê o largo (tipo
+   'conferencia'), que tem o mesmo alcance do PDF que se usava à mão.
+
+   Os números precisam sair no formato do PDF ("1.136,6000"): a chave da
+   marca de corrigido é montada com esse texto, e se saísse diferente as
+   marcas já feitas deixariam de casar — o trabalho de quem conferiu
+   sumiria da tela sem apagar nada do banco. */
+const brTxt = v => {
+  const [ia, dec] = String(v).trim().split('.');
+  return ia.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + (dec || '').padEnd(4, '0').slice(0, 4);
+};
+
+export function lerCsvAgro(texto) {
+  const segs = [];
+  let atual = null;
+  for (const bruta of String(texto).replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (!bruta.trim()) continue;
+    const col = bruta.split(';');
+    const c0 = (col[0] || '').trim();
+    if (/^Bem:/.test(c0)) {
+      atual = { machine: c0.replace(/^Bem:\s*/, '').trim(), rows: [] };
+      segs.push(atual);
+      continue;
+    }
+    if (/^Total geral/i.test(c0)) { atual = null; continue; }
+    if (!atual) continue;
+    const data = (col[4] || '').trim();
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(data)) continue;
+    const ini = parseFloat(col[14]), fim = parseFloat(col[18]);
+    if (!isFinite(ini) || !isFinite(fim)) continue;
+    atual.rows.push({
+      data, doc: (col[9] || '').trim(),
+      inicio: ini, fim,
+      inicioTxt: brTxt(col[14]), fimTxt: brTxt(col[18]),
+    });
+  }
+  return segs.filter(s => s.rows.length);
+}
+
 const r4 = n => Math.round(n * 10000) / 10000;
 function tipoDif(diff, ini) {
   if (ini === 0) return 'Indicador zerado';
@@ -130,6 +171,88 @@ async function importar(files) {
   desenhar();
 }
 
+const dataHora = v => {
+  const d = new Date(v);
+  return isNaN(d) ? '—' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+};
+
+/* Busca o arquivo que a rotina das 5h30 já subiu, em vez de pedir o PDF. */
+async function importarDoAgro() {
+  const cliente = sb();
+  if (!cliente) { est.erro = 'Não consegui falar com o banco. Recarregue a página.'; desenhar(); return; }
+  const mes = est.mes;
+
+  est.erro = '';
+  est.lendo = { txt: 'Buscando o arquivo do Agro…', pct: 15 };
+  desenhar();
+
+  let a = null;
+  try {
+    const { data, error } = await cliente.from('agro_arquivo')
+      .select('nome,conteudo,gerado_em,lancamentos,maquinas,primeira_data,ultima_data,fora_sem_codigo')
+      .eq('tipo', 'conferencia')
+      .order('gerado_em', { ascending: false }).limit(1);
+    if (error) throw error;
+    a = data && data[0];
+  } catch (e) {
+    est.lendo = null;
+    est.erro = 'Não consegui buscar o arquivo do Agro. Detalhe técnico: ' + esc(e?.message || e);
+    desenhar(); return;
+  }
+  if (!a || !a.conteudo) {
+    est.lendo = null;
+    est.erro = 'Ainda não chegou arquivo do Agro. A rotina sobe um todo dia às 5h30; até lá, use o PDF.';
+    desenhar(); return;
+  }
+
+  est.lendo = { txt: 'Lendo o arquivo…', pct: 55 };
+  pintarStatus();
+  const segs = lerCsvAgro(a.conteudo);
+  const linhas = segs.reduce((n, s) => n + s.rows.length, 0);
+  if (!linhas) {
+    est.lendo = null;
+    est.erro = 'O arquivo do Agro veio sem lançamentos legíveis. Use o PDF e me avise.';
+    desenhar(); return;
+  }
+
+  // Trocar uma conferência já feita é coisa séria: quem conferiu pode ter
+  // usado um PDF com alcance diferente. Por isso o aviso diz os dois tamanhos.
+  const antiga = conf(mes);
+  if (antiga) {
+    const de = (antiga.arquivos || []).map(f => f.name).join(', ') || 'um PDF';
+    if (!confirm(
+      `${nomeMes(mes)} já tem conferência, feita de ${de}` +
+      `${antiga.criado_por ? ' por ' + antiga.criado_por : ''}: ` +
+      `${antiga.linhas} lançamentos, ${antiga.diferencas} diferença(s), ` +
+      `${antiga.corrigidas} corrigida(s).\n\n` +
+      `O arquivo do Agro traz ${linhas} lançamentos em ${segs.length} máquinas ` +
+      `(${a.primeira_data ? a.primeira_data.split('-').reverse().join('/') : '?'} a ` +
+      `${a.ultima_data ? a.ultima_data.split('-').reverse().join('/') : '?'}).\n\n` +
+      `Trocar? As marcas de corrigido das diferenças que continuarem iguais ficam; ` +
+      `as que não aparecerem neste arquivo somem da tela, mas não são apagadas.`)) {
+      est.lendo = null; desenhar(); return;
+    }
+  }
+
+  est.lendo = null;
+  const maquinas = calcularDiferencas(segs);
+  const arquivos = [{
+    name: a.nome, machines: segs.length, rows: linhas,
+    agro: true, gerado_em: a.gerado_em,
+    fora_sem_codigo: a.fora_sem_codigo || 0,
+  }];
+  const c = await gravar('cb_hor_conf', {
+    ...(conf(mes) || {}), id: mes, arquivos, maquinas, linhas,
+    diferencas: 0, corrigidas: 0,
+    criado_por: meuNome() || null, criado_em: new Date().toISOString(),
+  });
+  await atualizarResumo(c);
+  est.trocar = false; est.abertos = {};
+  aviso(`Conferência de ${nomeMes(mes)} guardada do Agro: ` +
+        `${maquinas.reduce((n, m) => n + m.gaps.length, 0)} diferença(s) em ${maquinas.length} máquinas.`);
+  desenhar();
+}
+
 async function marcar(mes, maq, g, mudar) {
   const k = chaveDe(maq, g), m = marca(k);
   await gravar('cb_hor_marcas', { ...(m || { chave: k, ok: false, obs: null }), mes, ...mudar, atualizado_por: meuNome() || null });
@@ -146,7 +269,12 @@ function pintarStatus() {
 function mesesComConf() { return todos('cb_hor_conf').map(c => c.id).sort().reverse(); }
 
 function blocoImport(c) {
-  return `<div class="hz-drop" id="hzDrop" role="button" tabindex="0" aria-label="Selecionar o PDF do relatório">
+  return `<div style="margin:4px 2px 14px">
+      <button type="button" class="btn" id="hzAgro">Buscar do Agro</button>
+      <p class="dc-sem" style="margin:6px 2px 0">O arquivo que a rotina tira do Agro sozinha, todo dia às 5h30. Mesmo relatório, sem procurar PDF.</p>
+    </div>
+    <p class="dc-sem" style="margin:0 2px 10px">ou</p>
+    <div class="hz-drop" id="hzDrop" role="button" tabindex="0" aria-label="Selecionar o PDF do relatório">
       <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#84BD00" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
       <div class="big">${c ? 'Trocar o PDF de ' + esc(nomeMes(est.mes)) : 'Toque aqui para escolher o PDF de ' + esc(nomeMes(est.mes))}</div>
       <div class="sub">ou arraste o arquivo nesta área · pode enviar vários PDFs de uma vez</div>
@@ -235,7 +363,11 @@ function desenhar() {
       ${[[t.maq, 'Máquinas no relatório'], [t.linhas, 'Lançamentos lidos'], [t.com, 'Máquinas com diferença'], [t.dif, 'Diferenças encontradas'], [t.ok, 'Corrigidas', 'ok'], [t.dif - t.ok, 'Pendentes']]
         .map(([v, l, k]) => `<div class="hz-kpi${k ? ' ok' : ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}
     </div>
-    <p class="dc-sem" style="margin:6px 2px 0">Arquivo lido: ${esc((c.arquivos || []).map(f => `${f.name} (${f.rows} lançamentos)`).join(' · '))}${c.criado_por ? ' · importado por ' + esc(c.criado_por) : ''}${c.criado_em ? ' em ' + new Date(c.criado_em).toLocaleDateString('pt-BR') : ''}</p>
+    <p class="dc-sem" style="margin:6px 2px 0">${(c.arquivos || []).some(f => f.agro)
+        ? 'Dado do Agro, levantado em ' + esc(dataHora((c.arquivos || [])[0].gerado_em))
+        : 'Arquivo lido: ' + esc((c.arquivos || []).map(f => `${f.name} (${f.rows} lançamentos)`).join(' · '))}${c.criado_por ? ' · conferência montada por ' + esc(c.criado_por) : ''}${c.criado_em ? ' em ' + esc(dataHora(c.criado_em)) : ''}</p>
+    ${(c.arquivos || []).some(f => f.fora_sem_codigo > 0)
+      ? `<p class="dc-sem" style="margin:4px 2px 0;color:#C0392B">${(c.arquivos || [])[0].fora_sem_codigo} bem(ns) ficaram de fora: o Agro não tem o código de identificação (T.01, P.25) preenchido neles.</p>` : ''}
     ${graf.length ? `<h3 class="cb-secao">Diferenças por máquina <small>${graf.length > LIM ? `mostrando as ${LIM} com mais diferenças, de ${graf.length}` : graf.length + ' máquina(s) com diferença'}</small></h3>
     <div class="hz-chart">${graf.slice(0, LIM).map(m => `<div class="crow" data-goto="${esc(m.machine)}" title="${esc(m.machine)} — ${m.gaps.length} diferença(s), ${fmt(m.gaps.reduce((s, g) => s + Math.abs(g.diff), 0), 2)} h no total">
       <div class="cname">${esc(m.machine.split(' - ')[0])}</div><div class="ctrack"><div class="cbar" style="width:${Math.max(2, m.gaps.length / max * 100).toFixed(1)}%"></div></div><div class="cval">${m.gaps.length}</div></div>`).join('')}</div>` : ''}
@@ -272,6 +404,7 @@ function ligarImport() {
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => { if (e.dataTransfer?.files.length) importar(e.dataTransfer.files); });
+  if ($('hzAgro')) $('hzAgro').onclick = () => importarDoAgro();
   if ($('hzCancTroca')) $('hzCancTroca').onclick = () => { est.trocar = false; est.erro = ''; desenhar(); };
 }
 function ligarResultado(ms) {

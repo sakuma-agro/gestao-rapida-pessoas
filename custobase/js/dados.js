@@ -22,6 +22,9 @@ export const gravar = (t, r) => window.gravar(t, r);
 export const aviso = (texto, erro) => window.aviso && window.aviso(texto, erro);
 export const souAdmin = () => !!(window.App && window.App.usuario && window.App.usuario.admin);
 export const meuNome = () => (window.App && window.App.usuario && window.App.usuario.nome) || '';
+/* Cliente do Supabase da moldura, já no esquema public. Para o que não está
+   na base local — hoje só a visão agro_arquivo, que é grande e muda todo dia. */
+export const sb = () => (window.App && window.App.sb) || null;
 
 const porNome = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
 export const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();

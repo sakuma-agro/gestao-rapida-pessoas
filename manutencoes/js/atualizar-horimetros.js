@@ -97,8 +97,11 @@ async function ofereceOAgro(corpo, local) {
 
   let a = null;
   try {
+    // tipo 'dia': a janela curta. A larga é da Conferência de horímetros
+    // (Custo Base) e tem 6 mil linhas — não é para importar no celular.
     const { data } = await App.sb.from('agro_arquivo')
       .select('id,nome,lancamentos,maquinas,primeira_data,ultima_data,ultimo_lancamento,gerado_em')
+      .eq('tipo', 'dia')
       .order('gerado_em', { ascending: false }).limit(1);
     a = data && data[0];
   } catch (e) { return; }

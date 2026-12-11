@@ -6,6 +6,9 @@
 // máquina. Então o sakumasrv manda o arquivo para cá, e o botão lê daqui —
 // e aí funciona de qualquer aparelho, celular incluído.
 //
+// Quem lê: a tela Horímetros > Matriz (Manutenções) e a Conferência de
+// horímetros (Custo Base), esta pela visão public.agro_arquivo.
+//
 // Quem manda: a rotina das 5h30 em ferramentas/agro-horimetro, logo depois
 // de gerar o arquivo.
 //
@@ -13,14 +16,17 @@
 // public.sync_tokens — mesmo padrão da função "onedrive-sync" (sem login de
 // pessoa). Roda com service_role.
 //
-// Esta função só ESCREVE. Quem lê é o app, direto na tabela
+// Esta função só ESCREVE. Quem lê é o app, na tabela
 // manutencao.agro_arquivo, que tem RLS liberando só quem está logado.
 
 const URL_BASE = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICO  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-const MAX_BYTES = 5 * 1024 * 1024;   // o arquivo de um dia dá ~60 KB
-const GUARDAR   = 10;                 // quantos dias de arquivo ficam guardados
+const MAX_BYTES = 5 * 1024 * 1024;
+
+// Quantos arquivos de cada tipo ficam guardados. O "dia" é pequeno (~60 KB);
+// o "conferencia" passa de 500 KB, por isso guarda menos.
+const GUARDAR: Record<string, number> = { dia: 10, conferencia: 5 };
 
 const json = (o: unknown, s = 200) =>
   new Response(JSON.stringify(o), {
@@ -111,8 +117,13 @@ Deno.serve(async (req: Request) => {
     return json({ erro: "nao-parece-o-relatorio" }, 400);
   }
 
+  // Dois arquivos por dia, com alcances diferentes: "dia" alimenta a
+  // importação de Manutenções, "conferencia" a tela do Custo Base.
+  const tipo = corpo.tipo === "conferencia" ? "conferencia" : "dia";
+
   const linha = {
     nome,
+    tipo,
     conteudo,
     bytes,
     gerado_em: String(corpo.gerado_em ?? new Date().toISOString()),
@@ -121,6 +132,7 @@ Deno.serve(async (req: Request) => {
     primeira_data: data(corpo.primeira_data),
     ultima_data: data(corpo.ultima_data),
     ultimo_lancamento: data(corpo.ultimo_lancamento),
+    fora_sem_codigo: inteiro(corpo.fora_sem_codigo),
   };
 
   let gravado;
@@ -134,11 +146,13 @@ Deno.serve(async (req: Request) => {
     return json({ erro: "nao-gravou", detalhe: String(e) }, 500);
   }
 
-  // Deixa só os últimos dias: isto aqui não é arquivo morto.
+  // Deixa só os últimos: isto aqui não é arquivo morto.
   let apagados = 0;
   try {
+    // Por tipo: senão os arquivos largos empurrariam os diários para fora.
     const antigos = await db(
-      `agro_arquivo?select=id&order=gerado_em.desc&offset=${GUARDAR}`,
+      `agro_arquivo?select=id&tipo=eq.${tipo}&order=gerado_em.desc` +
+      `&offset=${GUARDAR[tipo] ?? 10}`,
       {}, "manutencao",
     );
     if (antigos?.length) {
@@ -153,6 +167,7 @@ Deno.serve(async (req: Request) => {
   return json({
     ok: true,
     id: gravado?.[0]?.id ?? null,
+    tipo,
     bytes,
     lancamentos: linha.lancamentos,
     apagados,

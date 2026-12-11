@@ -66,6 +66,11 @@ DIAS_AVISO_ATRASO = 3
 # botão "Buscar do Agro" na tela Horímetros > Matriz, de qualquer aparelho.
 # O token fica no token.txt, ao lado deste arquivo, e NÃO vai para o git.
 # Sem token, ou sem internet, o arquivo é gerado do mesmo jeito.
+# A Conferência de horímetros (Custo Base) precisa do mesmo alcance do PDF
+# que se usava à mão — o de novembro tinha 5.122 linhas e 54 máquinas. Por
+# isso, além do arquivo do dia, sobe um segundo, largo, só para ela.
+DIAS_CONFERENCIA = 400
+
 FUNCAO = "https://ysvmfmnwbcxgsrjewwsy.supabase.co/functions/v1/agro-horimetro"
 TOKEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "token.txt")
 
@@ -271,7 +276,7 @@ def gravar_csv(linhas, caminho):
 
 # --------------------------------------------------------------- mandar
 
-def mandar_para_o_lop(caminho, dados):
+def mandar_para_o_lop(caminho, dados, tipo="dia"):
     """Manda o arquivo para o LOP. Nunca derruba a rotina: se falhar, avisa
     e pronto — o arquivo continua na pasta para importar na mão."""
     if not os.path.exists(TOKEN):
@@ -288,6 +293,7 @@ def mandar_para_o_lop(caminho, dados):
 
     corpo = json.dumps({
         "nome": os.path.basename(caminho),
+        "tipo": tipo,
         "conteudo": conteudo,
         "gerado_em": dt.datetime.now().astimezone().isoformat(),
         **dados,
@@ -314,6 +320,52 @@ def mandar_para_o_lop(caminho, dados):
         print(f"  AVISO: não consegui mandar para o LOP: {e}")
     print("  O arquivo está na pasta e pode ser importado na mão.")
     return False
+
+
+def mandar_conferencia():
+    """Gera e manda o arquivo largo da Conferência de horímetros.
+
+    Vai num arquivo temporário, não na pasta `saida`: aquela pasta é de onde
+    a pessoa escolhe o arquivo para importar à mão, e dois arquivos por dia
+    ali só confundiriam. Este aqui só existe para o botão da conferência.
+
+    Nunca derruba a rotina: se falhar, o arquivo do dia já foi.
+    """
+    hoje = dt.date.today()
+    ini = str(hoje - dt.timedelta(days=DIAS_CONFERENCIA))
+    fim = str(hoje)
+    print()
+    print(f"Conferência: lendo o Agro de {ini} a {fim}...")
+    try:
+        linhas, r = montar(consultar(sql_lancamentos(ini, fim)),
+                           consultar(sql_implementos(ini, fim)))
+    except Exception as e:
+        print(f"  AVISO: não consegui montar o arquivo da conferência: {e}")
+        return False
+
+    datas = sorted(
+        (d for d in r["datas"] if re.match(r"^\d{2}/\d{2}/\d{4}$", d)),
+        key=lambda d: (d[6:], d[3:5], d[:2]))
+    print(f"  {r['lancamentos']} lançamentos, {len(r['maquinas'])} máquinas")
+
+    pasta = tempfile.mkdtemp(prefix="agro-conf-")
+    caminho = os.path.join(pasta, f"conferencia {hoje}.csv")
+    try:
+        gravar_csv(linhas, caminho)
+        return mandar_para_o_lop(caminho, {
+            "lancamentos": r["lancamentos"],
+            "maquinas": len(r["maquinas"]),
+            "primeira_data": datas[0] if datas else None,
+            "ultima_data": datas[-1] if datas else None,
+            "ultimo_lancamento": None,
+            "fora_sem_codigo": len(r["sem_identificacao"]),
+        }, tipo="conferencia")
+    finally:
+        try:
+            os.remove(caminho)
+            os.rmdir(pasta)
+        except OSError:
+            pass
 
 
 # --------------------------------------------------------------- atraso
@@ -454,7 +506,12 @@ def main(argv):
         "primeira_data": datas[0] if datas else None,
         "ultima_data": datas[-1] if datas else None,
         "ultimo_lancamento": ultimo.isoformat() if ultimo else None,
+        # Bens que o Agro tem sem o código (T.01, P.25) e que por isso não
+        # entraram: a conferência do Custo Base avisa em vez de deixar sumir.
+        "fora_sem_codigo": len(r["sem_identificacao"]),
     })
+
+    mandar_conferencia()
     print("Importe no LOP em: Horímetros > Matriz > Escolher o arquivo.")
     return 0
 
