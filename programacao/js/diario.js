@@ -714,9 +714,7 @@ async function abrirPdfDiario(d) {
       <button type="button" class="btn neutro" id="rd-imp">Imprimir</button>
     </div>`, corpo => {
     corpo.querySelector('#rd-imp').onclick = () => {
-      const fr = corpo.querySelector('.pc-pdf');
-      try { fr.contentWindow.focus(); fr.contentWindow.print(); }
-      catch (e) { window.open(url, '_blank'); }
+      imprimirPdf(blob, () => window.open(url, '_blank'));
     };
     corpo.querySelector('#rd-zap').onclick = async () => {
       const arq = new File([blob], nome, { type: 'application/pdf' });

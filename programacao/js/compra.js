@@ -409,9 +409,7 @@ async function entregarFolhaCompra(c, aoUsar) {
     </div>`, corpo => {
     corpo.querySelector('#pcm-imp').onclick = () => {
       aoUsar();
-      const fr = corpo.querySelector('.pc-pdf');
-      try { fr.contentWindow.focus(); fr.contentWindow.print(); }
-      catch (e) { window.open(url, '_blank'); }
+      imprimirPdf(blob, () => window.open(url, '_blank'));
     };
     corpo.querySelector('#pcm-baixar').addEventListener('click', () => aoUsar());
     corpo.querySelector('#pcm-zap').onclick = async () => {

@@ -214,7 +214,82 @@ function listaImplementos() {
           ...q.ordenado('implementos').filter(x => !x.generico)];
 }
 
+/* ---------- imprimir um PDF pronto (folhas e relatórios em jsPDF) ----------
+   No tablet/celular Android o PDF dentro do <iframe> não aparece e o
+   print() do iframe não faz nada. Aqui as páginas viram imagens (pdf.js)
+   numa área só de impressão e o print() é da própria página — funciona
+   no tablet, no iPhone e no computador. */
+let _pdfjsProg = null;
+async function carregarPdfjsProg() {
+  if (_pdfjsProg) return _pdfjsProg;
+  await import(new URL('../vendor/pdfjs/pdf.min.mjs', document.baseURI).href);
+  _pdfjsProg = window.pdfjsLib;
+  _pdfjsProg.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', document.baseURI).href;
+  return _pdfjsProg;
+}
+/* a área Programação mora numa moldura (iframe) do LOP; no Android o print()
+   de dentro da moldura não sai, então a folha vai para a janela de cima. */
+function janelaDeImpressao() {
+  try { if (window.top && window.top !== window && window.top.document.body) return window.top; }
+  catch (e) { /* outra origem: fica na própria */ }
+  return window;
+}
+function limparImpressaoPdf(jan = janelaDeImpressao()) {
+  const d = jan.document;
+  d.body.classList.remove('imprimindo-pdf');
+  d.getElementById('impressao-pdf')?.remove();
+  d.getElementById('impressao-pdf-estilo')?.remove();
+}
+async function imprimirPdf(blob, reserva) {
+  const jan = janelaDeImpressao(), d = jan.document;
+  limparImpressaoPdf(jan);
+  aviso('Preparando a impressão…');
+  try {
+    const pdfjs = await carregarPdfjsProg();
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+    const area = d.createElement('div');
+    area.id = 'impressao-pdf';
+    let paisagem = false;
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const pag = await pdf.getPage(i);
+      const vp = pag.getViewport({ scale: 2.5 });
+      if (i === 1) paisagem = vp.width > vp.height;
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      await pag.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      const img = d.createElement('img');
+      img.src = cv.toDataURL('image/png');
+      await img.decode().catch(() => {});
+      area.appendChild(img);
+    }
+    const [w, h] = paisagem ? [297, 210] : [210, 297];
+    const est = d.createElement('style');
+    est.id = 'impressao-pdf-estilo';
+    est.textContent = `#impressao-pdf{display:none}
+@media print{
+  @page{size:A4 ${paisagem ? 'landscape' : 'portrait'};margin:0}
+  html,body.imprimindo-pdf{margin:0 !important;padding:0 !important;background:#fff !important}
+  body.imprimindo-pdf > *:not(#impressao-pdf){display:none !important}
+  body.imprimindo-pdf #impressao-pdf{display:block !important}
+  #impressao-pdf img{display:block;width:${w}mm;height:${h - 0.5}mm;object-fit:contain;break-after:page;page-break-after:always}
+  #impressao-pdf img:last-child{break-after:auto;page-break-after:auto}
+}`;
+    d.head.appendChild(est);
+    d.body.appendChild(area);
+    d.body.classList.add('imprimindo-pdf');
+    jan.addEventListener('afterprint', () => setTimeout(() => limparImpressaoPdf(jan), 1500), { once: true });
+    jan.focus();
+    jan.print();
+  } catch (e) {
+    console.error(e);
+    try { limparImpressaoPdf(jan); } catch (_) {}
+    if (reserva) reserva();
+    else aviso('Não consegui abrir a impressão: ' + e.message, true);
+  }
+}
+
 Object.assign(window, {
+  imprimirPdf,
   nomeMaquina, nomeImplemento, listaMaquinas, listaImplementos,
   MESES, MESES_CURTOS, hoje, partes, montaData, diasNoMes, somaDias, difDias, br, diaSemana,
   semanaDe, chaveSemana, inicioSemana, fimSemana, semanaVizinha, rotuloSemana, mesmaSemana,

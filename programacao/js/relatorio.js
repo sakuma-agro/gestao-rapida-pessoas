@@ -404,9 +404,7 @@ async function gerarRelatorio(o) {
       <button type="button" class="btn neutro" id="rl-imp">Imprimir</button>
     </div>`, corpo => {
     corpo.querySelector('#rl-imp').onclick = () => {
-      const fr = corpo.querySelector('.pc-pdf');
-      try { fr.contentWindow.focus(); fr.contentWindow.print(); }
-      catch (e) { window.open(url, '_blank'); }
+      imprimirPdf(blob, () => window.open(url, '_blank'));
     };
     corpo.querySelector('#rl-zap').onclick = async () => {
       const arq = new File([blob], nome, { type: 'application/pdf' });
