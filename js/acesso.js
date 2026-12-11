@@ -146,6 +146,28 @@ export const MODULOS = [
     { id: 'nrs', nome: 'NRs', telas: [
       ['sstNrs', 'Normas regulamentadoras'],
     ] },
+    /* Junção (09/12/2026, pedido dele: "eliminar um módulo"): a área Vistorias
+       e Segurança saiu da tela inicial. Inspeções, Equipamentos e os relatórios
+       vieram para o SST; Anomalias e Antes e Depois foram para o Rastro. As
+       telas são as mesmas da moldura vistorias/ (js/areas.js, abrirTelaVist).
+       Quem vê: quem tem SST E a liberação "Vistorias" (a mesma do banco). */
+    { id: 'sstInsp', nome: 'Inspeções', telas: [
+      ['vsVistoria', 'Vistoria'],
+      ['vsChecklists', 'Checklists prontos'],
+      ['vsAberto', 'Em aberto'],
+      ['vsConfig', 'Configurações das vistorias'],
+    ] },
+    { id: 'sstEquip', nome: 'Equipamentos', telas: [
+      ['vsEx', 'Extintores'],
+      ['vsExSem', 'Inspeção semanal'],
+      ['vsExTri', 'Inspeção trimestral'],
+      ['vsExHist', 'Histórico das inspeções'],
+      ['vsKit', 'Primeiros socorros'],
+    ] },
+    { id: 'sstRelVist', nome: 'Relatórios de vistoria', telas: [
+      ['vsPainel', 'Painel geral'],
+      ['vsRelatorio', 'Relatório da vistoria'],
+    ] },
   ] },
   { id: 'rh', nome: 'RH', subs: [
     { id: 'disc', nome: 'DISC', telas: [
@@ -592,6 +614,8 @@ const soAdmin = new Set(
 
 export function podeTela(tela) {
   if (acesso.admin) return true;
+  // telas do Vistorias no SST (09/12/2026): SST + liberação "Vistorias" (regra do banco)
+  if (/^vs[A-Z]/.test(tela)) return pode('sst') && acesso.modulos.includes('vistorias');
   if (soAdmin.has(tela)) return false;
   if (SO_DP_INTEIRO.has(tela) && dpRestrito()) return false;
   const m = moduloDe(tela);
@@ -850,7 +874,7 @@ const CORES_GRUPO = ['rb-verde', 'rb-marrom', 'rb-cinza'];
 const ICONE_SUB = {
   gente: 'pessoa', folhaPonto: 'calendario', certificacao: 'check', relatoriosCad: 'grafico', etiquetas: 'etiqueta', estrutura: 'predio',
   epis: 'escudo', exames: 'exame', treinamentos: 'treino', campanhas: 'megafone', brigada: 'chama', nrs: 'livro',
-  armarios: 'armario',
+  armarios: 'armario', sstInsp: 'capacete', sstEquip: 'extintor', sstRelVist: 'grafico',
   disc: 'disc', cargos: 'cargo', organograma: 'organograma', indicadores: 'grafico', salarioDigno: 'balanca',
   dpPainel: 'painel', gestaoJornada: 'relogio', boletinsDiarios: 'boletim', docMensais: 'recibo', ticket: 'cartao',
   emprestimo: 'dinheiro', ferias: 'sol', dpRelatorios: 'grafico', dpConfig: 'config',
@@ -1567,8 +1591,8 @@ function blocoVist(e) {
   return `<div class="us-mod us-manut ${tem ? '' : 'desligado'}" data-bloco="vistorias">
     <label class="us-mod__topo">
       <input type="checkbox" id="usVist" ${tem ? 'checked' : ''} ${e.admin ? 'disabled' : ''}>
-      <b>Área Vistorias e Segurança</b>
-      <span class="dc-sem">${!tem ? 'não entra' : e.admin ? 'administrador do sistema · vê tudo' : 'entra · quem administra a área é marcado lá dentro'}</span>
+      <b>Vistorias</b>
+      <span class="dc-sem">${!tem ? 'não vê' : e.admin ? 'administrador do sistema · vê tudo' : 'vê Inspeções e Equipamentos no SST (se tiver SST) e Anomalias e Antes e Depois no Rastro'}</span>
     </label>
   </div>`;
 }

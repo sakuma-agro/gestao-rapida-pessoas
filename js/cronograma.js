@@ -164,8 +164,9 @@ const ORIGENS = {
   'maq-prev':   { nome: 'Máquinas › Preventivas', area: 'maq', ir: { a: 'manutencoes', x: 'acao=painel' } },
   'maq-ck':     { nome: 'Máquinas › Check list', area: 'maq', ir: { a: 'manutencoes', x: 'acao=checklist' } },
   'maq-gar':    { nome: 'Máquinas › Garantia', area: 'maq', ir: { a: 'manutencoes', x: 'acao=maquinas' } },
-  'vist-ext':   { nome: 'Vistorias › Extintores', area: 'vist', ir: { a: 'vistorias', m: 'vsEquip', t: 'vsEx' } },
-  'vist-pend':  { nome: 'Vistorias › Anomalias em aberto', area: 'vist', ir: { a: 'vistorias', m: 'vsAnom', t: 'vsAnAberto' } },
+  // junção (09/12/2026): Inspeções e Equipamentos moram no SST
+  'vist-ext':   { nome: 'SST › Extintores', area: 'vist', ir: { a: 'pessoas', t: 'vsEx' } },
+  'vist-pend':  { nome: 'SST › Inspeções em aberto', area: 'vist', ir: { a: 'pessoas', t: 'vsAberto' } },
   'cert-req':   { nome: 'Certificação › Requisitos', area: 'cert', ir: { a: 'certificacao', t: 'ceRequisitos' } },
   'cert-aud':   { nome: 'Certificação › Auditorias e certificados', area: 'cert', ir: { a: 'certificacao', t: 'ceCertificacoes' } },
   'cert-acoes': { nome: 'Certificação › Ações de melhoria', area: 'cert', ir: { a: 'certificacao', t: 'mcMelhorias' } },
@@ -1401,7 +1402,7 @@ const IR_CK = {
   bdDia: { a: 'pessoas', t: 'bdDia' }, jorLancar: { a: 'pessoas', t: 'jorLancar' }, dmMes: { a: 'pessoas', t: 'dmMes' },
   ordens: { a: 'manutencoes', x: 'acao=ordens' }, checklist: { a: 'manutencoes', x: 'acao=checklist' },
   horimetros: { a: 'manutencoes', x: 'acao=horimetros' }, atuHorimetros: { a: 'manutencoes', x: 'acao=atualizar_horimetros' }, patrimonio: { a: 'manutencoes', x: 'acao=patrimonio' },
-  vistorias: { a: 'vistorias', m: 'vsAnom', t: 'vsAnAberto' },
+  vistorias: { a: 'anomalias' },   // junção (09/12/2026): Anomalias do Vistorias dentro do Rastro
   qcSaida: { a: 'estoque', t: 'qcSaida' }, qcEntrada: { a: 'estoque', t: 'qcEntrada' }, ctNova: { a: 'estoque', t: 'ctNova' },
   acPainel: { a: 'estoque', t: 'acPainel' }, acSaldo: { a: 'estoque', t: 'acSaldo' },
   acTransf: { a: 'estoque', t: 'acTransferencias' }, acRelatorio: { a: 'estoque', t: 'acRelatorio' },
@@ -1772,7 +1773,6 @@ function desenhar() {
       </div>
       <div class="cr-acoes">
         ${acesso.admin ? '<button type="button" class="btn" id="crResp">Responsáveis</button>' : ''}
-        <button type="button" class="btn cr-topo-bt${nAnomAbertas() ? ' alerta' : ''}" data-visao="anomalias">⚠ Anomalias${nAnomAbertas() ? ` <span class="cr-seg-n">${nAnomAbertas()}</span>` : ''}</button>
         <button type="button" class="btn" data-visao="compras">🛒 Compras</button>
         <button type="button" class="btn" id="crAtualizar" ${dados.carregando ? 'disabled' : ''}>Atualizar</button>
         <button type="button" class="btn" id="crPacote" title="Novo pacote de boletins">📦 Pacote boletim</button>
@@ -1788,6 +1788,8 @@ function desenhar() {
       <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
       <button type="button" role="tab" data-visao="semanas" aria-selected="${est.visao === 'semanas'}">🗺 Mapa das tarefas</button>
       <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
+      ${podeVist() ? `<button type="button" role="tab" data-visao="anomalias" aria-selected="${est.visao === 'anomalias'}">⚠ Anomalias</button>
+      <button type="button" role="tab" data-visao="antesdepois" aria-selected="${est.visao === 'antesdepois'}">🖼 Antes e Depois</button>` : ''}
       ${acesso.admin ? `<button type="button" role="tab" data-visao="todas" aria-selected="${VIS_TODAS.includes(est.visao) || est.visao === 'foco'}">Organizar</button>` : ''}
     </div>
     ${VIS_TODAS.includes(est.visao) || est.visao === 'foco' ? `<div class="cr-sub-seg">Ver:
@@ -1795,8 +1797,8 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="situacao" aria-pressed="${est.visao === 'situacao'}">Por situação</button>
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
-    ${est.visao === 'compras' || est.visao === 'anomalias' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>${est.visao === 'compras' ? 'Compras' : 'Anomalias'}</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : est.visao === 'anomalias' ? `<div id="crCorpo">${anomalias()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
+    ${est.visao === 'compras' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>Compras</b></div>` : ''}
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1836,7 +1838,7 @@ function desenhar() {
   ligarTela();
   if (est.visao === 'reuniao') ligarReuniao();
   if (est.visao === 'compras') abrirCompras($('crCmp'), { rastro: true });
-  if (est.visao === 'anomalias') ligarAnomalias();
+  mostrarMoldVist();
   if ($('pcNovo')) $('pcNovo').onclick = () => abrirPacote();
   if (est.visao === 'irrigacao') ligarIrrigacao();
   if (est.visao === 'frase') ligarFrase(); else fraseLida = false;
@@ -1924,6 +1926,77 @@ function abrirAtalhoDia(dia) {
    se quiser, já no Foco do dia) e a anomalia fica "Tratando"; quando a ação
    é concluída, o cartão pede para confirmar "Resolvida". Bloquear uma tarefa
    pode registrar a anomalia junto. Banco: cron_anomalias (supabase/anomalias.sql). */
+/* ---------------- Junção com o Vistorias (09/12/2026) ----------------
+   Pedido dele: "vamos fazer uma junção e eliminar um módulo". A área Vistorias
+   e Segurança saiu da tela inicial; Anomalias e Antes e Depois vieram para o
+   Rastro e ficou "somente o anomalias do vistoria" (a aba Anomalias antiga,
+   cron_anomalias, e o QR sem login saíram; as 4 que havia foram copiadas para
+   vistorias.anomalias_relatorios). As telas são as do Vistorias, numa moldura
+   própria (vistorias/?emb=rastro) que fica FORA do que o Rastro redesenha —
+   senão cada atualização recarregaria a moldura e perderia o que se digitou. */
+const podeVist = () => acesso.admin || (acesso.modulos || []).includes('vistorias');
+const VIS_VIST = {
+  anomalias: { aba: 'an', ini: 'vsAnAberto', chips: [['vsAnAberto', 'Em aberto'], ['vsAnNovo', '+ Novo apontamento'], ['vsAnHist', 'Histórico']] },
+  antesdepois: { aba: 'ad', ini: 'vsAdAberto', chips: [['vsAdAberto', 'Em aberto'], ['vsAdNovo', '+ Novo registro'], ['vsAdFechados', 'Fechados'], ['vsAdHist', 'Histórico']] },
+};
+const vsTela = { anomalias: null, antesdepois: null };
+let vsMold = null;
+const vsProntas = { anomalias: null, antesdepois: null }, vsPend = {};
+function chipsVist() {
+  const v = VIS_VIST[est.visao]; if (!v) return '';
+  if (!podeVist()) return '<p class="dica">Esta aba é do Vistorias. Peça ao administrador a liberação "Vistorias".</p>';
+  const atual = vsTela[est.visao] || v.ini;
+  return `<div class="cr-sub-seg">${v.chips.map(([t, n]) => `<button type="button" class="cr-chip" data-vstela="${t}" aria-pressed="${t === atual}">${esc(n)}</button>`).join('')}</div>`;
+}
+function irVist(qual, tela) {
+  vsTela[qual] = tela;
+  const w = vsProntas[qual];
+  if (w) { try { w.vsIr && w.vsIr(tela); } catch (e) { console.warn('[Rastro] vistorias', e); } }
+  else vsPend[qual] = tela;
+}
+window.vistEmbPronta = (emb, w) => {
+  const qual = Object.keys(VIS_VIST).find(k => vsMold?.querySelector(`[data-vsmold="${k}"]`)?.contentWindow === w);
+  if (!qual) return;
+  vsProntas[qual] = w;
+  irVist(qual, vsPend[qual] || vsTela[qual] || VIS_VIST[qual].ini);
+};
+function mostrarMoldVist() {
+  const v = VIS_VIST[est.visao];
+  if (!v || !podeVist()) { if (vsMold) vsMold.hidden = true; return; }
+  if (!vsMold) {
+    vsMold = document.createElement('div');
+    vsMold.className = 'cr-vs-mold';
+    vsMold.innerHTML = Object.keys(VIS_VIST).map(k => `<iframe data-vsmold="${k}" title="${k === 'anomalias' ? 'Anomalias' : 'Antes e Depois'}" hidden></iframe>`).join('');
+    alvo.after(vsMold);
+  }
+  vsMold.hidden = false;
+  vsMold.querySelectorAll('iframe').forEach(f => {
+    const on = f.dataset.vsmold === est.visao;
+    f.hidden = !on;
+    if (on && !f.getAttribute('src')) f.src = `vistorias/?v=${VERSAO_VIST_RASTRO}&aba=${v.aba}&emb=rastro`;
+  });
+  document.querySelectorAll('[data-vstela]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-vstela]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    irVist(est.visao, b.dataset.vstela);
+  });
+}
+/* Mesma versão da moldura do SST (js/areas.js, VERSAO_VIST). */
+const VERSAO_VIST_RASTRO = '25';
+/* Bloquear tarefa → "Registrar também como anomalia": um relatório de 1 item
+   no Vistorias (ANOM-xxx), prazo de 7 dias. */
+async function registrarAnomVist({ problema, responsavel }) {
+  if (!estado.cliente || !navigator.onLine) { alert('Sem internet agora. A anomalia não foi registrada — registre pela aba Anomalias quando a conexão voltar.'); return null; }
+  const sc = estado.cliente.schema('vistorias');
+  const { data: cods } = await sc.from('anomalias_relatorios').select('codigo').like('codigo', 'ANOM-%').then(x => x, e => ({ error: e }));
+  const maior = (cods || []).reduce((m, x) => { const k = /^ANOM-(\d+)$/.exec(x.codigo || ''); return k ? Math.max(m, +k[1]) : m; }, 0);
+  const uid = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+  const linha = { codigo: 'ANOM-' + String(maior + 1).padStart(3, '0'), local: 'Escritório', responsavel: acesso.nome || acesso.email || '',
+    data: hoje(), observacoes: 'Registrada pelo Rastro ao bloquear a tarefa.',
+    itens: [{ uid, foto: '', plano: '', prazo: addDias(hoje(), 7), status: 'Aberta', fim_obs: '', fim_data: '', fim_foto: '', problema, responsavel: responsavel || '' }] };
+  const { error } = await sc.from('anomalias_relatorios').insert(linha).then(x => x, e => ({ error: e }));
+  if (error) { alert('Não deu para registrar a anomalia no Vistorias: ' + (error.message || 'erro')); return null; }
+  return linha;
+}
 const VIS_TODAS = ['situacao', 'modulos', 'rotinas'];
 const LOCAIS_AN = ['Lote 35 PADAP', 'Faz. Faca', 'Faz. Morro Branco', 'Faz. Três Riachos', 'Faz. Quebra Cocão', 'Escritório', 'Oficina'];
 const LINK_QR_AN = 'https://sakuma-agro.github.io/gestao-rapida-pessoas/anomalia.html?k=';
@@ -3825,7 +3898,7 @@ function abrirBloquear(it) {
       <label class="campo plena">Depende de<input id="crBqMot" required maxlength="200" value="${esc(b.motivo || '')}" placeholder="Oficina devolver as motos"></label>
       <label class="campo">Quem precisa agir<select id="crBqQuem"><option value="">Fora da equipe</option>${pessoasAtivas().map(p => `<option value="${p.id}" ${b.quem === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
       <label class="campo">Cobrar de novo em<input type="date" id="crBqCob" value="${esc(b.cobrar || addDias(hoje(), 3))}"></label>
-      ${it.bloq ? '' : '<label class="campo plena cr-bq-anom"><span><input type="checkbox" id="crBqAnom"> Registrar também como anomalia</span><small class="dica">Vai para a aba Anomalias, ligada a esta tarefa.</small></label>'}
+      ${it.bloq ? '' : '<label class="campo plena cr-bq-anom"><span><input type="checkbox" id="crBqAnom"> Registrar também como anomalia</span><small class="dica">Vira uma anomalia na aba Anomalias (a do Vistorias).</small></label>'}
     </div>
     <p class="cr-erro" id="crBqErro" hidden>Escreva do que a tarefa depende.</p>
     <div class="barra entre"><span></span><span class="barra">
@@ -3841,8 +3914,7 @@ function abrirBloquear(it) {
     d.close();
     if (motivo !== (it.bloq?.motivo || '')) comentar(it, motivo, 'bloqueio').then(e => { if (e) console.warn('[Rastro] motivo do bloqueio não foi para os comentários', e); else avisar(); });
     await mudar(it, { sit: 'bloqueado', bloq: { motivo, quem: $('crBqQuem').value || null, cobrar: $('crBqCob').value || null } });
-    if (anom) registrarAnomalia({ descricao: `${it.titulo} — depende de: ${motivo}`, area: it.area || 'esc', origem: 'bloqueio',
-      situacao: 'tratando', tarefa_id: it.tarefa?.id || null });
+    if (anom) registrarAnomVist({ problema: `${it.titulo} — depende de: ${motivo}`, responsavel: nomesDe(it.resps) || '' });
   };
 }
 

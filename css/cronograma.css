@@ -942,3 +942,10 @@ button.cr-tk-vmais{font-family:inherit;border-color:#84BD00;color:#4C7000;cursor
 .cr-fo-b button{font:inherit;flex:1 1 auto;min-height:46px;padding:10px 12px;border-radius:9px;border:1.5px solid currentColor;background:transparent;color:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .cr-fo-b button.p{background:#84BD00;color:#1B232B;border-color:#84BD00}.cr-fo.r .p{background:#1B232B;color:#fff;border-color:#1B232B}.cr-fo.d .p{background:#fff;color:#744F28;border-color:#fff}
 @media print{.cr-fo{display:none}}
+
+/* Junção com o Vistorias (09/12/2026): Anomalias e Antes e Depois numa moldura
+   que fica fora do que o Rastro redesenha (js/cronograma.js, mostrarMoldVist). */
+.cr-vs-mold{margin:0 0 16px}
+.cr-vs-mold[hidden]{display:none}
+.cr-vs-mold iframe{display:block;width:100%;height:calc(100vh - 230px);min-height:560px;border:1px solid #E2E3DD;border-radius:12px;background:#F4F5F2}
+.cr-vs-mold iframe[hidden]{display:none}

@@ -8,121 +8,25 @@
 <title>Anomalia · LOP - Gestão Rápida</title>
 <link rel="icon" href="icons/area-cronograma.v3.svg">
 <!--
-  Registro de anomalia pelo QR code da parede — SEM LOGIN (01/12/2026, pedido
-  do Guilherme: anomalias no Rastro registradas "pelos 2", app e QR).
-  Página separada do app: não lê o banco. Só chama public.cron_anomalia_publica,
-  que confere o código secreto do QR (?k=...), valida os campos, limita a 40
-  por hora e grava em cron_anomalias com origem 'qr'. Trocar o código (admin,
-  Rastro › Anomalias › QR code) faz o QR antigo parar de funcionar.
+  O QR de anomalia sem login foi desligado em 09/12/2026 (pedido do Guilherme,
+  na junção do Vistorias com o Rastro: ficou "somente o anomalias do vistoria").
+  A página continua no ar só para quem ainda tiver o QR impresso não ver erro.
+  A chave do QR também foi trocada no banco: o QR antigo não grava mais nada.
 -->
 <style>
-  :root{--grafite:#1B232B;--verde:#84BD00;--verde-esc:#5E8A00;--cinza:#51534A;--linha:#DCDDD5;--fundo:#EFEFEA;--papel:#fff;--erro:#B42318}
-  *{box-sizing:border-box}
-  body{margin:0;font-family:Inter,Arial,system-ui,sans-serif;background:var(--fundo);color:var(--grafite)}
-  header{background:var(--papel);border-bottom:1px solid var(--linha);padding:10px 16px;display:flex;align-items:center;gap:10px}
-  header .lop{height:32px;width:32px;border-radius:7px}
-  header .barra{width:1px;height:26px;background:var(--linha)}
-  header h1{font-size:15px;margin:0}
-  header small{display:block;font-size:11px;color:var(--cinza)}
-  header .cresce{flex:1}
-  header .sk{height:30px}
-  main{max-width:520px;margin:0 auto;padding:16px}
-  h2{font-size:22px;margin:4px 0 2px}
-  .sub{color:var(--cinza);font-size:14px;margin:0 0 6px}
-  .def{font-size:14px;font-weight:700;color:#8A560F;background:#FAEEDA;border:1px solid #EFB45A;border-radius:9px;padding:9px 12px;margin:0 0 14px}
-  form,.ok,.ruim{background:var(--papel);border:1px solid var(--linha);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:13px}
-  label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700;color:var(--cinza)}
-  input,select,textarea{font:inherit;font-size:16px;font-weight:400;color:var(--grafite);border:1px solid var(--linha);border-radius:9px;padding:10px 12px;background:#F7F7F3;width:100%}
-  input:focus,select:focus,textarea:focus{outline:2px solid var(--verde);border-color:var(--verde);background:#fff}
-  .enviar{font:inherit;font-size:16px;font-weight:700;min-height:50px;border:0;border-radius:10px;background:var(--grafite);color:#fff;cursor:pointer}
-  .enviar:disabled{opacity:.6}
-  .erro{color:var(--erro);font-size:14px;margin:0}
-  [hidden]{display:none!important}
-  .ok{align-items:center;text-align:center}
-  .ok .num{font-size:30px;font-weight:800;color:var(--verde-esc);margin:4px 0}
-  .ok p,.ruim p{margin:0;color:var(--cinza)}
-  .ok button{font:inherit;font-size:15px;padding:12px 18px;border-radius:10px;border:1px solid var(--grafite);background:#fff;cursor:pointer;margin-top:6px}
-  .ruim{border-color:var(--erro)}
-  footer{text-align:center;padding:18px 0 26px}
-  footer img{height:26px;opacity:.85}
+  body{margin:0;font-family:Arial,system-ui,sans-serif;background:#EFEFEA;color:#1B232B}
+  main{max-width:520px;margin:0 auto;padding:32px 16px}
+  .cx{background:#fff;border-radius:12px;padding:20px;border:1px solid #DCDDD5}
+  h1{font-size:20px;margin:0 0 8px}
+  p{font-size:15px;line-height:1.5;margin:0;color:#51534A}
 </style>
 </head>
 <body>
-<header>
-  <img class="lop" src="img/lop-marca.png" alt="LOP">
-  <span class="barra"></span>
-  <div><h1>Gestão Rápida</h1><small>Inteligência para o agronegócio</small></div>
-  <span class="cresce"></span>
-  <img class="sk" src="img/sakuma-logo.png" alt="SAKUMA Agronegócios">
-</header>
 <main>
-  <h2>Registrar anomalia</h2>
-  <p class="sub">Conte o que aconteceu. Vai direto para o escritório tratar.</p>
-  <p class="def">⚠ Anomalia é tudo que atrapalha ou dificulta o seu trabalho!</p>
-
-  <div class="ruim" id="semCodigo" hidden>
-    <b>Este link não está completo.</b>
-    <p>Aponte a câmera para o QR code da placa de novo. Se continuar, avise o escritório.</p>
-  </div>
-
-  <form id="f" novalidate autocomplete="off">
-    <label>Seu nome *<input id="nome" maxlength="80" placeholder="Nome e sobrenome" autocomplete="name"></label>
-    <label>Onde *<select id="local"><option value="">Escolha</option><option>Lote 35 PADAP</option><option>Faz. Faca</option><option>Faz. Morro Branco</option><option>Faz. Três Riachos</option><option>Faz. Quebra Cocão</option><option>Escritório</option><option>Oficina</option></select></label>
-    <label>O que aconteceu? *<textarea id="txt" rows="4" maxlength="600" placeholder="Ex.: a bomba do pivô 2 desarmou de novo e a irrigação parou"></textarea></label>
-    <p class="erro" id="erro" hidden></p>
-    <button class="enviar" id="bEnviar" type="submit">Enviar</button>
-  </form>
-
-  <div class="ok" id="ok" hidden>
-    <b>Anomalia registrada</b>
-    <div class="num" id="okNum"></div>
-    <p>Obrigado! O escritório vai tratar. Anote o número se quiser perguntar depois.</p>
-    <button type="button" id="bOutro">Registrar outra</button>
+  <div class="cx">
+    <h1>Este QR code não é mais usado</h1>
+    <p>Para avisar uma anomalia (algo que atrapalha ou dificulta o trabalho), fale com o escritório.</p>
   </div>
 </main>
-<footer><img src="img/lop-marca.png" alt="LOP"></footer>
-<script>
-(() => {
-  const URL_BANCO = 'https://ysvmfmnwbcxgsrjewwsy.supabase.co';
-  const CHAVE_PUBLICA = 'sb_publishable_3oelhDSjKjwwJ67IJDdSAg_-Hmgs3Pn';
-  const $ = id => document.getElementById(id);
-  const codigo = new URLSearchParams(location.search).get('k') || '';
-  if (!/^[0-9a-f]{16,64}$/i.test(codigo)) { $('semCodigo').hidden = false; $('f').hidden = true; return; }
-  try { $('nome').value = localStorage.getItem('anomalia.nome') || ''; $('local').value = localStorage.getItem('anomalia.local') || ''; } catch {}
-  const erro = t => { $('erro').textContent = t; $('erro').hidden = !t; };
-  ['nome', 'local', 'txt'].forEach(id => $(id).addEventListener('input', () => erro('')));
-
-  $('f').addEventListener('submit', async ev => {
-    ev.preventDefault();
-    const nome = $('nome').value.trim(), txt = $('txt').value.trim(), local = $('local').value;
-    if (nome.length < 2) { erro('Escreva o seu nome.'); $('nome').focus(); return; }
-    if (!local) { erro('Escolha onde foi.'); $('local').focus(); return; }
-    if (txt.length < 3) { erro('Escreva o que aconteceu.'); $('txt').focus(); return; }
-    const b = $('bEnviar'); b.disabled = true; b.textContent = 'Enviando…';
-    try {
-      const r = await fetch(URL_BANCO + '/rest/v1/rpc/cron_anomalia_publica', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: CHAVE_PUBLICA, Authorization: 'Bearer ' + CHAVE_PUBLICA },
-        body: JSON.stringify({ p_chave: codigo, p_nome: nome, p_descricao: txt, p_local: local })
-      });
-      const corpo = await r.json().catch(() => null);
-      if (!r.ok) {
-        const m = (corpo && (corpo.message || corpo.hint)) || '';
-        erro(/codigo_invalido/.test(m) ? 'Este QR code não vale mais. Peça ao escritório a placa nova.'
-          : /muitas/.test(m) ? 'Muitos registros agora. Espere alguns minutos e tente de novo.'
-          : /invalido|longo/.test(m) ? 'Confira os campos e tente de novo.'
-          : 'Não deu para enviar agora. Confira a internet e tente de novo.');
-        return;
-      }
-      try { localStorage.setItem('anomalia.nome', nome); localStorage.setItem('anomalia.local', local); } catch {}
-      $('okNum').textContent = '#A' + String(corpo).padStart(2, '0');
-      $('f').hidden = true; $('ok').hidden = false; scrollTo(0, 0);
-    } catch {
-      erro('Sem internet. Tente de novo quando tiver sinal.');
-    } finally { b.disabled = false; b.textContent = 'Enviar'; }
-  });
-  $('bOutro').onclick = () => { $('txt').value = ''; $('ok').hidden = true; $('f').hidden = false; $('txt').focus(); };
-})();
-</script>
 </body>
 </html>

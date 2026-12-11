@@ -63,7 +63,7 @@ export const AREAS = [
   /* SST (13/11/2026, pedido dele): saiu de Pessoas e virou área própria, logo
      abaixo dela. Mesmo jeito da Certificação: um módulo só (SST), sempre aberto. */
   { id: 'sst', nome: 'SST', icone: 'icons/area-sst.v1.svg',
-    desc: "EPI's · Exames · Treinamentos · Brigada · NRs · Campanhas · Acidentes" },
+    desc: "EPI's · Exames · Treinamentos · Inspeções · Extintores · Brigada · NRs · Campanhas · Acidentes" },
   /* 15/10/2026, pedido dele: a área Manutenções virou "Máquinas e Patrimônio" e
      ganhou o módulo Patrimônio. Só o nome mudou: o id segue 'manutencoes', a
      pasta segue manutencoes/ e o banco segue no esquema manutencao. */
@@ -71,7 +71,10 @@ export const AREAS = [
     desc: 'Máquinas · Patrimônio · Vencimentos · Ordens de serviço · Check list' },
   { id: 'certificacao', nome: 'Certificação', icone: 'icons/area-certificacao.v2.svg',
     desc: 'IFA · GRASP · Rainforest · SMETA — listas, cronograma e caderno de campo' },
-  { id: 'vistorias', nome: 'Vistorias e Segurança', icone: 'icons/area-vistorias.v2.svg',
+  /* Junção (09/12/2026, pedido dele): o cartão saiu da tela inicial. Inspeções,
+     Equipamentos e relatórios estão no SST; Anomalias e Antes e Depois no Rastro.
+     O id continua (links antigos e a liberação "vistorias" do banco). */
+  { id: 'vistorias', nome: 'Vistorias e Segurança', icone: 'icons/area-vistorias.v2.svg', oculta: true,
     desc: 'Vistorias · Checklists · Anomalias · Extintores' },
   /* Programação Campo (15/10/2026, pedido dele): o app avulso veio para dentro
      do LOP para usar os cadastros de funcionários (Pessoas) e de máquinas e
@@ -118,14 +121,14 @@ export const AREAS = [
 
 /* Tela inicial em colunas por grupo (09/11/2026, pedido dele — opção A). */
 const GRUPOS = [
-  { nome: 'Pessoas e conformidade', cor: '#84BD00', ids: ['pessoas', 'sst', 'vistorias', 'certificacao', 'evento'] },
+  { nome: 'Pessoas e conformidade', cor: '#84BD00', ids: ['pessoas', 'sst', 'certificacao', 'evento'] },
   { nome: 'Campo', cor: '#744F28', ids: ['programacao', 'colheita', 'outorga'] },
   { nome: 'Operação e custos', cor: '#51534A', ids: ['manutencoes', 'estoque', 'custobase'] },
   { nome: 'Gestão', cor: '#7552B0', ids: ['cronograma', 'compras', 'projetos'] }, // 09/11/2026: Rastro acima de Projetos (pedido dele)
 ];
 /* O que aparece embaixo do nome em cada linha (curto; o completo fica no title). */
 const CURTA = {
-  pessoas: 'Cadastros, RH, DP', sst: "EPI's, exames, treinamentos", vistorias: 'Apontamentos, normas', certificacao: 'Lista mestra, POPs',
+  pessoas: 'Cadastros, RH, DP', sst: "EPI's, exames, inspeções", vistorias: 'Apontamentos, normas', certificacao: 'Lista mestra, POPs',
   programacao: 'Mês e semana', colheita: 'Carregamentos, safra', outorga: 'Fichas do mês',
   manutencoes: 'Manutenções, OS', estoque: 'Contagem, acerto', custobase: 'Rateio mensal',
   projetos: 'PMBOK', cronograma: 'Gestão de tarefas e prazos', compras: 'Pedir compra, acompanhar', evento: 'Fotos e vídeos · 2026',
@@ -141,7 +144,7 @@ function pintarUsuario() {
 
 /* Sobe a cada publicação da área Vistorias (pasta vistorias/, gerada pelo
    montar.py do repositório sakuma-vistorias). */
-const VERSAO_VIST = '24';
+const VERSAO_VIST = '25';
 
 /* Menu da área Vistorias e Segurança (14/10/2026, pedido dele: "pegando
    referência do Pessoas, módulos, submódulos"). Ele escolheu agrupar por etapa
@@ -197,6 +200,9 @@ const TELA_DA_ABA = { vistoria: 'vsVistoria', checklists: 'vsChecklists', aberto
 const barraVist = () => !!$('navModulos').querySelector('[data-modulo="vsInsp"]');
 const moduloDaTelaVist = t => VIST_MODULOS.find(m => m.subs.some(s => s.telas.some(([x]) => x === t)))?.id;
 export const ehTelaVist = nome => nome in ABA_VIST;
+/* Telas do Vistorias que moram no SST (junção 09/12/2026). Anomalias e Antes e
+   Depois ficam no Rastro, numa moldura própria (js/cronograma.js). */
+const TELAS_VIST_SST = ['vsVistoria', 'vsChecklists', 'vsAberto', 'vsConfig', 'vsEx', 'vsExSem', 'vsExTri', 'vsExHist', 'vsKit', 'vsPainel', 'vsRelatorio'];
 
 /* Quem entra em cada área. Pessoas: quem tem algum módulo de lá. Manutenções:
    administrador ou quem tem 'manutencoes' na lista de módulos (app_usuarios) —
@@ -366,7 +372,7 @@ export function mostrarAreas({ direto = false } = {}) {
      da grade e virou a engrenagem no topo (#btnPrincipal), só para admin.
      Dentro de cada coluna fica a ordem do grupo; sem acesso, em cinza. */
   const usados = new Set(GRUPOS.flatMap(g => g.ids));
-  const sobra = AREAS.filter(a => !usados.has(a.id) && a.id !== 'usuarios').map(a => a.id);
+  const sobra = AREAS.filter(a => !usados.has(a.id) && a.id !== 'usuarios' && !a.oculta).map(a => a.id);
   const grupos = sobra.length ? [...GRUPOS, { nome: 'Outras', cor: '#8A8C82', ids: sobra }] : GRUPOS;
   $('arGrade').innerHTML = grupos.map(g => {
     const itens = g.ids.map(id => AREAS.find(a => a.id === id)).filter(Boolean).map(a => {
@@ -459,6 +465,17 @@ export function entrarNaArea(id, tela, extra) {
   }
 
   if (id === 'vistorias') {
+    /* Junção (09/12/2026): não existe mais a barra própria. Abre pelo SST; o
+       "extra" (ck=, vist= — vindos da Certificação) vai direto para a moldura. */
+    if (liberada('sst')) {
+      areaAtual = 'sst'; pintarEtiqueta();
+      pintarModulos([{ id: 'sst', nome: 'SST', icone: 'escudo' }]);
+      $('navModulos').hidden = false;
+      if (extra) { molduraVistCarregada = true; vistPronta = false; $('molduraVist').src = 'vistorias/?v=' + VERSAO_VIST + '&' + extra; }
+      abrirModulo('sst', ehTelaVist(tela) && TELAS_VIST_SST.includes(tela) ? tela : 'vsVistoria');
+      if (extra) vistPendente = null;   // a moldura abre sozinha na tela do link
+      return;
+    }
     if (!barraVist())
       pintarModulos(VIST_MODULOS.map(m => ({ id: m.id, nome: m.nome, icone: m.icone, direita: m.direita })),
         { aoFechar: () => entrarNaArea('vistorias') });
@@ -758,6 +775,10 @@ window.vistAbaMudou = (qual, telaDeLa) => {
     tela = atual && ABA_VIST[atual] === qual ? atual : TELA_DA_ABA[qual];
   }
   vistTela = tela || null;
+  if (areaAtual === 'sst') {   // junção (09/12/2026): a moldura mora no SST
+    if (tela && TELAS_VIST_SST.includes(tela) && telaNaFaixa() !== tela) abrirModulo('sst', tela);
+    return;
+  }
   if (areaAtual !== 'vistorias') return;
   if (!tela) { desmarcarModulos(); return; }        // início da área
   if (telaNaFaixa() === tela) return;
@@ -768,8 +789,8 @@ window.vistAbaMudou = (qual, telaDeLa) => {
 window.vistNumeros = nums => { vistNums = nums || {}; pintarNumerosVist(); };
 function pintarNumerosVist() {
   const faixa = $('navTelas');
-  if (!faixa || !barraVist()) return;
-  const porSub = {};
+  if (!faixa || !(barraVist() || areaAtual === 'sst')) return;
+  const porSub = { sstInsp: 'vsAberto', sstEquip: 'vsEx' };   // junção: submódulos do SST
   VIST_MODULOS.forEach(m => m.subs.forEach(s => s.telas.forEach(([t]) => { porSub[s.id] = t; })));
   document.querySelectorAll('#navTelas [data-tela], #navTelas [data-sub], #navModulos .mod-subs [data-sub]').forEach(b => {
     const t = b.dataset.tela || porSub[b.dataset.sub];

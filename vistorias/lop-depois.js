@@ -8,6 +8,8 @@
    ══════════════════════════════════════════════════════════════════════════ */
 (function(){
   const ESQUEMA = "vistorias";
+  /* Moldura de dentro do Rastro (junção 09/12/2026): não fala com o menu do topo */
+  const EMB = new URLSearchParams(location.search).get("emb") || "";
   const principal = () => {
     try { return window.parent && window.parent !== window ? window.parent.grCliente : null; }
     catch (e) { return null; }
@@ -98,7 +100,10 @@
     try { await abrirApp(); } catch (e) { console.error("abrir a área:", e); }
     /* pedido da Certificação (?ck= / ?vist=) só depois da área aberta: com a sessão e as regras */
     try { window.vsPedidoCertificacao && window.vsPedidoCertificacao(); } catch (e) { console.error("pedido da Certificação:", e); }
-    try { window.parent.vistMolduraPronta && window.parent.vistMolduraPronta(); } catch (e) {}
+    /* Junção (09/12/2026): moldura do Rastro (?emb=rastro) — avisa só o Rastro,
+       para não confundir a moldura principal (a do SST). */
+    if (EMB) { try { window.parent.vistEmbPronta && window.parent.vistEmbPronta(EMB, window); } catch (e) {} }
+    else { try { window.parent.vistMolduraPronta && window.parent.vistMolduraPronta(); } catch (e) {} }
     avisarNumeros();
   })();
 
@@ -110,7 +115,7 @@
      Os módulos e submódulos ficam no topo do LOP (js/areas.js de lá). Cada
      troca de aba aqui — inclusive pelos atalhos da tela inicial — avisa o
      topo, que acompanha. */
-  const pai = () => { try { return window.parent !== window ? window.parent : null; } catch (e) { return null; } };
+  const pai = () => { if (EMB) return null; try { return window.parent !== window ? window.parent : null; } catch (e) { return null; } };
   /* Qual tela do topo corresponde ao que está aberto aqui (null = o topo
      decide: ex. editando um antes e depois que já existia). */
   function telaAtual(qual){
