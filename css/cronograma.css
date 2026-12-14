@@ -941,6 +941,19 @@ button.cr-tk-vmais{font-family:inherit;border-color:#84BD00;color:#4C7000;cursor
 .cr-fo-b.col{flex-direction:column}
 .cr-fo-b button{font:inherit;flex:1 1 auto;min-height:46px;padding:10px 12px;border-radius:9px;border:1.5px solid currentColor;background:transparent;color:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .cr-fo-b button.p{background:#84BD00;color:#1B232B;border-color:#84BD00}.cr-fo.r .p{background:#1B232B;color:#fff;border-color:#1B232B}.cr-fo.d .p{background:#fff;color:#744F28;border-color:#fff}
+.cr-fo{position:relative;padding-top:42px}
+.cr-fo-som{position:absolute;top:9px;right:10px;font:inherit;font-size:11.5px;font-weight:700;padding:4px 8px;border-radius:7px;border:1px solid currentColor;background:transparent;color:inherit;opacity:.75;cursor:pointer}
+.cr-fo-som:hover,.cr-fo-som:focus-visible{opacity:1}
+/* olhos do lobo no foco (14/12/2026): acendem com o toque grave, brilham e piscam */
+.cr-fo-olhos{display:flex;gap:30px;margin:0 0 4px;filter:drop-shadow(0 0 5px #A3D626) drop-shadow(0 0 14px rgba(132,189,0,.75));animation:cr-olho-brilho 3.2s ease-in-out infinite}
+.cr-fo-olhos i{position:relative;display:block;width:40px;height:17px;background:radial-gradient(circle at 50% 50%,#F4FFC2 0,#C6EE4A 30%,#84BD00 75%);clip-path:polygon(0 30%,30% 0,72% 8%,100% 62%,62% 100%,22% 92%);transform:rotate(14deg);animation:cr-olho-pisca 7s infinite}
+.cr-fo-olhos i:last-child{transform:scaleX(-1) rotate(14deg)}
+.cr-fo-olhos i::after{content:'';position:absolute;left:50%;top:12%;width:4px;height:76%;margin-left:-2px;border-radius:2px;background:#1B232B}
+.cr-fo-olhos.acende{animation:cr-olho-acende 2.6s ease-out,cr-olho-brilho 3.2s ease-in-out 2.6s infinite}
+@keyframes cr-olho-acende{0%{opacity:0}35%{opacity:.25}100%{opacity:1}}
+@keyframes cr-olho-brilho{0%,100%{filter:drop-shadow(0 0 5px #A3D626) drop-shadow(0 0 14px rgba(132,189,0,.75))}50%{filter:drop-shadow(0 0 8px #C6EE4A) drop-shadow(0 0 24px rgba(132,189,0,.95))}}
+@keyframes cr-olho-pisca{0%,95%,100%{height:17px;margin-top:0}97%{height:2px;margin-top:7px}}
+@media (prefers-reduced-motion:reduce){.cr-fo-olhos,.cr-fo-olhos i{animation:none !important}}
 @media print{.cr-fo{display:none}}
 
 /* Junção com o Vistorias (09/12/2026): Anomalias e Antes e Depois numa moldura

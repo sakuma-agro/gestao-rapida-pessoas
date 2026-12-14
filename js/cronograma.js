@@ -4319,7 +4319,7 @@ function destravarSom() {
   } catch {}
 }
 // o navegador só deixa tocar som depois de um toque/clique na página
-['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { if (alarmeLigado()) destravarSom(); }, { passive: true }));
+['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { if (alarmeLigado() || (focoAgora() && somFocoLigado())) destravarSom(); }, { passive: true }));
 function bip() {
   try {
     destravarSom();
@@ -4434,21 +4434,19 @@ async function verificarAlarmes() {
 setInterval(() => { verificarAlarmes().catch(() => {}); }, 20000);
 
 /* ---------------- ▶ Focar (08/12/2026, pedido dele) ----------------
-   Ciclo: 25 min de foco numa tarefa só → 5 min de recados (WhatsApp e
-   demandas pequenas) → a cada 4 blocos, 15 min de descanso. O foco seguinte
-   só começa no toque. Teste de duas semanas só com o Lincoln, nas tarefas de
-   concentração (FOCO_QUEM / FOCO_TAREFAS). O relógio fica neste aparelho
+   Ciclo: 25 min de foco numa tarefa só → 5 min de pit stop (WhatsApp e
+   demandas pequenas) → a cada 4 blocos, pit stop de 15 min. O foco seguinte
+   só começa no toque. Desde 14/12/2026 vale para todos e qualquer tarefa
+   (antes só o Lincoln, em algumas tarefas). O relógio fica neste aparelho
    ('gr.foco'); o tempo feito e o motivo da parada vão para cron_foco. O fim
    do foco e dos recados também vai para a fila de avisos do celular. */
 const FOCO_K = 'gr.foco', FOCO_MIN = 25, RECADO_MIN = 5, DESCANSO_MIN = 15, CICLO = 4;
-const FOCO_QUEM = ['reu-lincoln'];
-const FOCO_TAREFAS = /^lancamento boletins|^boletins matriz|controle colheita|rateio|hora homem/;
 const MOTIVOS_FOCO = ['Telefone ou WhatsApp', 'Alguém me chamou', 'Faltou informação', 'Outro motivo'];
-const podeFocar = () => FOCO_QUEM.includes(eu()?.id);
+const podeFocar = () => !!eu()?.id;
 const focoAgora = () => { const f = ler(FOCO_K, null); return f && f.pessoa === eu()?.id ? f : null; };
 const focando = f => f?.fase === 'foco' || f?.fase === 'parei';
-const focavel = it => podeFocar() && !it.auto && it.resps.includes(eu().id) && it.sit !== 'feito' && it.sit !== 'bloqueado'
-  && (it.tarefa.pacote ? it.tarefa.pacote.etapa !== 'conferir' : FOCO_TAREFAS.test(norm(it.titulo)));
+const focavel = it => podeFocar() && it.resps.includes(eu().id) && it.sit !== 'feito' && it.sit !== 'bloqueado'
+  && !(it.tarefa?.pacote && it.tarefa.pacote.etapa === 'conferir');
 const mmssFoco = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const nBlocos = n => `${n} ${n === 1 ? 'bloco' : 'blocos'}`;
 function seloFoco(it) {
@@ -4479,7 +4477,7 @@ function avisosFoco(f) {
   const volta = em => por(2, em, 'Bora voltar?', 'O tempo acabou. Toque para voltar ao foco.');
   if (f?.fase === 'foco') {
     const longa = f.blocos + 1 >= CICLO;
-    por(1, f.fimEm, longa ? 'Pausa merecida!' : 'Hora dos recados', longa ? `${CICLO} blocos feitos. Descanse ${DESCANSO_MIN} minutos.` : `${RECADO_MIN} minutos para o WhatsApp e o que é rápido.`);
+    por(1, f.fimEm, longa ? `Pit stop de ${DESCANSO_MIN} min` : `Pit stop de ${RECADO_MIN} min`, longa ? `${CICLO} blocos feitos. Levante, tome uma água e um café.` : `${RECADO_MIN} minutos para o WhatsApp e o que é rápido.`);
     volta(f.fimEm + (longa ? DESCANSO_MIN : RECADO_MIN) * 60000);
   } else if (f?.fase === 'recados' || f?.fase === 'descanso') volta(f.fimEm);
   const c = estado.cliente;
@@ -4488,21 +4486,21 @@ function avisosFoco(f) {
     if (l.length) { const { error } = await c.from('cron_lembretes').upsert(l, { onConflict: 'id' }); if (error) console.warn('[Rastro] aviso do foco', error); }
   }).catch(e => console.warn('[Rastro] aviso do foco', e));
 }
-/* Bloco terminado: recados ou, no 4º, descanso. */
+/* Bloco terminado: pit stop de 5 min ou, no 4º, de 15 min. */
 function fecharBloco(f, fim, concluida) {
   registrarFoco(f, fim, true);
   const blocos = f.blocos + 1, longa = blocos >= CICLO;
-  return { ...f, blocos, concluida, fase: longa ? 'descanso' : 'recados', inicio: fim, fimEm: fim + (longa ? DESCANSO_MIN : RECADO_MIN) * 60000 };
+  return { ...f, quase: false, chamou: 0, blocos, concluida, fase: longa ? 'descanso' : 'recados', inicio: fim, fimEm: fim + (longa ? DESCANSO_MIN : RECADO_MIN) * 60000 };
 }
 const guardarFoco = f => { gravarLocal(FOCO_K, f); avisar(); };
 async function iniciarFoco(it) {
   const a = focoAgora();
   if (!focavel(it) || focando(a)) return;
-  if (alarmeLigado()) destravarSom();
+  destravarSom(); somFoco('foco');
   const agora = Date.now();
   // os blocos continuam contando para o descanso se a parada foi curta
   const blocos = a && a.fase !== 'descanso' && agora - (a.fimEm || 0) < 30 * 60000 ? a.blocos % CICLO : 0;
-  const f = { id: crypto.randomUUID(), pessoa: eu().id, chave: it.chave, tarefaId: it.tarefa.id, titulo: it.titulo, fase: 'foco', blocos, inicio: agora, fimEm: agora + FOCO_MIN * 60000 };
+  const f = { id: crypto.randomUUID(), pessoa: eu().id, chave: it.chave, tarefaId: it.auto ? null : it.tarefa?.id || null, titulo: it.titulo, fase: 'foco', blocos, inicio: agora, fimEm: agora + FOCO_MIN * 60000 };
   guardarFoco(f); avisosFoco(f);
   alvo?.querySelector('.cr-fo')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   await mudar(it, { sit: 'fazendo', foco: true });
@@ -4516,6 +4514,7 @@ function focoConcluido(f, fim) {
 }
 async function acaoFoco(ac) {
   const f = focoAgora(), agora = Date.now();
+  if (ac === 'som') { const on = !somFocoLigado(); gravarLocal(FOCO_SOM, on); if (on) somFoco('recados', true); avisar(); return; }
   if (!f) return;
   const it = todosItens().find(x => x.chave === f.chave);
   let n = f;
@@ -4533,6 +4532,72 @@ async function acaoFoco(ac) {
   }
   guardarFoco(n); avisosFoco(n);
 }
+/* ---------------- sons e alertas do ▶ Focar (14/12/2026, pedido dele) ----------------
+   "Crie alertas, sons" + "2 olhos vidrantes do lobo". Tudo sintetizado aqui
+   (sem arquivo de áudio): início do foco = toque grave e curto · pit stop de 5 min = ding-ding · pit stop de
+   15 min = melodia mais longa · falta 1 min do pit stop = toque suave ·
+   bora voltar = dois toques graves, repetido 2x a cada minuto se ninguém tocar.
+   Vibra no celular e, com o app em segundo plano, abre o aviso na hora (mesma
+   etiqueta do push do servidor, para não chegar dobrado). Som liga e desliga
+   no próprio painel, por aparelho; vem ligado. */
+const FOCO_SOM = 'gr.foco.som';
+const somFocoLigado = () => ler(FOCO_SOM, true) !== false;
+function nota(c, t, f, dur, vol = 0.22, tipo = 'sine') {
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = tipo; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+/* Toque grave e curto (14/12/2026: "esqueça o uivo, faz um som mais curto e
+   grosso"): um "bum" de buzina grossa, com um grave por baixo, que cai um
+   pouquinho de tom no fim. */
+function grave(c, t, dur = 0.7, base = 98, vol = 0.32) {
+  const g = c.createGain(), filtro = c.createBiquadFilter();
+  filtro.type = 'lowpass'; filtro.Q.value = 2;
+  filtro.frequency.setValueAtTime(260, t);
+  filtro.frequency.exponentialRampToValueAtTime(900, t + 0.06);
+  filtro.frequency.exponentialRampToValueAtTime(220, t + dur);
+  [['sawtooth', 1, 0.5], ['square', 1, 0.18], ['sine', 0.5, 0.9], ['sine', 1, 0.6]].forEach(([tipo, h, a]) => {
+    const o = c.createOscillator(), og = c.createGain();
+    o.type = tipo; og.gain.value = a;
+    o.frequency.setValueAtTime(base * h, t);
+    o.frequency.exponentialRampToValueAtTime(base * h * 0.9, t + dur);
+    o.connect(og).connect(filtro); o.start(t); o.stop(t + dur + 0.05);
+  });
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  g.gain.setValueAtTime(vol, t + dur * 0.35);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  filtro.connect(g).connect(c.destination);
+}
+const SONS_FOCO = {
+  foco: (c, t) => grave(c, t),
+  recados: (c, t) => { nota(c, t, 1047, 0.5); nota(c, t + 0.22, 1319, 0.7); },
+  descanso: (c, t) => [784, 988, 1175, 1568].forEach((f, i) => nota(c, t + i * 0.2, f, i === 3 ? 1.1 : 0.4)),
+  quase: (c, t) => nota(c, t, 880, 0.6, 0.12),
+  voltar: (c, t) => { grave(c, t, 0.32); grave(c, t + 0.42, 0.32); },
+};
+const VIBRA_FOCO = { foco: [500, 150, 500], recados: [200, 100, 200], descanso: [300, 120, 300, 120, 600], quase: [120], voltar: [400, 120, 400, 120, 400] };
+function somFoco(tipo, forca) {
+  if (!forca && !somFocoLigado()) return;
+  try { navigator.vibrate?.(VIBRA_FOCO[tipo] || 200); } catch {}
+  try { destravarSom(); if (somCtx && SONS_FOCO[tipo]) SONS_FOCO[tipo](somCtx, somCtx.currentTime + 0.05); } catch {}
+}
+/* Com o app aberto mas em outra aba/tela, o aviso aparece na hora. */
+async function avisoFocoJa(f) {
+  if (!document.hidden || !('serviceWorker' in navigator) || window.Notification?.permission !== 'granted') return;
+  const longa = f.fase === 'descanso', n = f.fase === 'voltar' ? 2 : 1;
+  const [titulo, corpo] = f.fase === 'voltar' ? ['Bora voltar?', 'O tempo acabou. Toque para voltar ao foco.']
+    : [`Pit stop de ${longa ? DESCANSO_MIN : RECADO_MIN} min`, longa ? `${CICLO} blocos feitos. Levante, tome uma água e um café.` : `${RECADO_MIN} minutos para o WhatsApp e o que é rápido.`];
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(titulo, { body: corpo, tag: `foco|${f.pessoa}|${n}`, renotify: true, vibrate: VIBRA_FOCO[f.fase], icon: './icons/rastro-192.v1.png', badge: './icons/rastro-96.v1.png', data: { url: './?area=cronograma' } });
+  } catch {}
+}
+const olhosLobo = acende => `<span class="cr-fo-olhos${acende ? ' acende' : ''}" aria-hidden="true"><i></i><i></i></span>`;
+
 function painelFoco() {
   const f = focoAgora();
   if (!podeFocar() || !f || f.fase === 'livre') return '';
@@ -4541,14 +4606,15 @@ function painelFoco() {
   const voltar = t => f.concluida ? bt('encerrar', 'Escolher a próxima', 1) : bt('voltar', t, 1);
   const T = {
     foco: ['f', 'Foco total', `<b>${esc(f.titulo)}</b><br>Uma tarefa só. O WhatsApp espera.`, f.blocos ? `${nBlocos(f.blocos)} ${f.blocos === 1 ? 'feito' : 'feitos'} · agora o ${f.blocos + 1}º` : 'começando o 1º bloco', bt('parei', 'Parei') + bt('concluir', '✓ Concluí', 1)],
-    recados: ['r', 'Hora dos recados', 'Veja o WhatsApp e resolva o que é rápido.<br><b>Vai demorar? Lance como tarefa.</b>', `${nBlocos(f.blocos)} ${f.blocos === 1 ? 'feito' : 'feitos'}`, bt('tarefa', '+ Tarefa') + voltar('▶ Voltar ao foco')],
+    recados: ['r', `Pit stop · ${RECADO_MIN} min`, 'Veja o WhatsApp e resolva o que é rápido.<br><b>Vai demorar? Lance como tarefa.</b>', `${nBlocos(f.blocos)} ${f.blocos === 1 ? 'feito' : 'feitos'}`, bt('tarefa', '+ Tarefa') + voltar('▶ Voltar ao foco')],
     voltar: ['v', 'Bora voltar?', f.concluida ? 'Tarefa concluída!<br><b>Escolha a próxima e toque em ▶ Focar.</b>' : `O que ficou pendente já tem lugar no Rastro.<br><b>Agora é só você e ${bol ? 'os boletins' : 'a tarefa'}.</b>`,
-      f.blocos ? `${falta === 1 ? 'falta' : 'faltam'} ${nBlocos(falta)} para o descanso` : 'descanso feito, ciclo novo', f.concluida ? voltar() : bt('encerrar', 'Encerrar') + bt('concluir', '✓ Concluí') + voltar('▶ Mais 25 min')],
-    descanso: ['d', 'Pausa merecida!', `Foram ${CICLO} blocos de foco, ${esc((eu()?.nome || '').split(' ')[0])}.<br><b>Levante, tome uma água e um café.</b>`, `${nBlocos(CICLO)} feitos`, bt('encerrar', 'Encerrar') + (f.concluida ? '' : voltar('▶ Voltar ao foco'))],
+      f.blocos ? `${falta === 1 ? 'falta' : 'faltam'} ${nBlocos(falta)} para o pit stop de ${DESCANSO_MIN} min` : 'pit stop longo feito, ciclo novo', f.concluida ? voltar() : bt('encerrar', 'Encerrar') + bt('concluir', '✓ Concluí') + voltar('▶ Mais 25 min')],
+    descanso: ['d', `Pit stop · ${DESCANSO_MIN} min`, `Foram ${CICLO} blocos de foco, ${esc((eu()?.nome || '').split(' ')[0])}.<br><b>Levante, tome uma água e um café.</b>`, `${nBlocos(CICLO)} feitos`, bt('encerrar', 'Encerrar') + (f.concluida ? '' : voltar('▶ Voltar ao foco'))],
     parei: ['f', 'O que fez parar?', 'O tempo feito até aqui fica guardado.', '', MOTIVOS_FOCO.map((m, i) => bt('motivo:' + i, m)).join('') + bt('continuar', '▶ Continuar o foco', 1)],
   }[f.fase];
   if (!T) return '';
-  return `<section class="cr-fo ${T[0]}" aria-label="Foco"><h3>${T[1]}</h3>
+  const som = `<button type="button" class="cr-fo-som" data-foco="som" title="Som e vibração do foco neste aparelho">${somFocoLigado() ? '🔊 Som ligado' : '🔇 Som desligado'}</button>`;
+  return `<section class="cr-fo ${T[0]}" aria-label="Foco">${som}${f.fase === 'foco' ? olhosLobo(Date.now() - f.inicio < 4000) : ''}<h3>${T[1]}</h3>
     ${f.fase === 'parei' ? '' : `<span class="cr-fo-t" role="timer">${mmssFoco(f.fase === 'voltar' ? 0 : f.fimEm - Date.now())}</span>`}
     <p>${T[2]}</p>${f.fase === 'parei' ? '' : `<span class="cr-fo-q" aria-hidden="true">${Array.from({ length: CICLO }, (_, i) => `<i class="${i < f.blocos ? 'o' : ''}"></i>`).join('')}</span><em>${T[3]}</em>`}
     <div class="cr-fo-b${f.fase === 'parei' ? ' col' : ''}">${T[4]}</div></section>`;
@@ -4569,17 +4635,26 @@ function ticFoco() {
     if (f.fase !== 'foco') { gravarLocal(FOCO_K, f); avisosFoco(f); avisar(); return; }
   }
   if (f.fase === 'foco' && agora >= f.fimEm) f = fecharBloco(f, f.fimEm, false);
-  if ((f.fase === 'recados' || f.fase === 'descanso') && agora >= f.fimEm) f = { ...f, blocos: f.fase === 'descanso' ? 0 : f.blocos, fase: 'voltar' };
+  if ((f.fase === 'recados' || f.fase === 'descanso') && agora >= f.fimEm) f = { ...f, chamou: 0, blocos: f.fase === 'descanso' ? 0 : f.blocos, fase: 'voltar' };
   if ((f.fase === 'voltar' && agora - f.fimEm > 2 * 3600000) || (f.fase === 'parei' && agora - f.pausaEm > 2 * 3600000)) {
     if (f.fase === 'parei') registrarFoco(f, f.pausaEm, false, 'Não informado');
     f = { ...f, fase: 'livre' };   // esquecido aberto
   }
+  // falta 1 min do pit stop: toque suave (uma vez)
+  if ((f.fase === 'recados' || f.fase === 'descanso') && f.fase === antes && f.fimEm - agora <= 60000 && !f.quase) {
+    f = { ...f, quase: true }; gravarLocal(FOCO_K, f); somFoco('quase');
+  }
+  // ninguém tocou em "voltar": chama de novo com 1 e 2 min
+  if (f.fase === 'voltar' && f.fase === antes) {
+    const vez = Math.floor((agora - f.fimEm) / 60000);
+    if (vez >= 1 && vez <= 2 && (f.chamou || 0) < vez) { f = { ...f, chamou: vez }; gravarLocal(FOCO_K, f); somFoco('voltar'); }
+  }
   if (f.fase !== antes) {
     gravarLocal(FOCO_K, f);
-    if (f.fase !== 'livre' && alarmeLigado()) { bip(); setTimeout(bip, 1200); }
+    if (f.fase !== 'livre' && f.fase !== 'parei') { somFoco(f.fase); avisoFocoJa(f); }
     avisar();
   }
-  titulo(f.fase === 'foco' ? `${mmssFoco(f.fimEm - agora)} Foco total` : f.fase === 'recados' ? `${mmssFoco(f.fimEm - agora)} Recados` : f.fase === 'descanso' ? `${mmssFoco(f.fimEm - agora)} Descanso` : f.fase === 'voltar' ? 'Bora voltar?' : null);
+  titulo(f.fase === 'foco' ? `${mmssFoco(f.fimEm - agora)} Foco total` : f.fase === 'recados' || f.fase === 'descanso' ? `${mmssFoco(f.fimEm - agora)} Pit stop` : f.fase === 'voltar' ? 'Bora voltar?' : null);
   const t = alvo?.querySelector('.cr-fo-t');
   if (t && f.fase !== 'voltar') t.textContent = mmssFoco(f.fimEm - agora);
 }
