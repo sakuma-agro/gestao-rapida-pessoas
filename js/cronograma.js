@@ -1756,7 +1756,7 @@ function rotuloData(it) {
 function desenhar() {
   if (!alvo) return;
   cacheAgora = null;
-  if (est.visao === 'semana') { diaUtilSemana(); const sg = segDe(est.dia); verSemana = [sg, addDias(sg, 4)]; } else verSemana = null;
+  if (est.visao === 'semana') { diaUtilSemana(); const sg = segDe(est.dia); verSemana = [sg, addDias(sg, 4)]; } else if (est.visao === 'reuniao') verSemana = r7Janela(); else verSemana = null;
   const meu = eu();
   const pessoas = pessoasAtivas();
   const ultima = dados.em ? new Date(dados.em) : null;
@@ -1783,6 +1783,7 @@ function desenhar() {
     ${dados.semTabelas ? '<div class="aviso erro">O banco ainda não tem as tabelas do Cronograma. As tarefas lançadas à mão e a mudança de situação só funcionam depois disso — os vencimentos das áreas já aparecem.</div>' : ''}
     <div class="cr-seg" role="tablist">
       <button type="button" role="tab" data-visao="hoje" aria-selected="${est.visao === 'hoje'}">Hoje</button>
+      <button type="button" role="tab" data-visao="reuniao" aria-selected="${est.visao === 'reuniao'}">🗓 Reunião</button>
       <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Boletins</button>
       <button type="button" role="tab" data-visao="irrigacao" aria-selected="${est.visao === 'irrigacao'}">💧 Irrigação</button>
       <button type="button" role="tab" data-visao="frase" aria-selected="${est.visao === 'frase'}">💬 Frase da semana</button>
@@ -1799,7 +1800,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>Compras</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1837,7 +1838,7 @@ function desenhar() {
       <span class="cr-auto-leg"><span class="cr-tag" style="background:#51534A">Do app</span> vem sozinha de outra área · <span class="cr-tag avulsa">Avulsa</span> lançada à mão</span></div>`}
   </div>`;
   ligarTela();
-  if (est.visao === 'reuniao') ligarReuniao();
+  if (est.visao === 'reuniao') ligarReuniao7();
   if (est.visao === 'compras') abrirCompras($('crCmp'), { rastro: true });
   mostrarMoldVist();
   if ($('pcNovo')) $('pcNovo').onclick = () => abrirPacote();
@@ -3585,6 +3586,196 @@ function ligarReuniao() {
     gravarLocal('gr.cronograma.reuFora', reu.fora); desenhar();
   });
   if (!reu.timer) reu.timer = setInterval(tic, 1000);
+}
+
+/* ---------------- Reunião (14/12/2026, pedido dele) ----------------
+   "Na segunda, reunião para analisar a semana; nos outros dias, 15 minutos
+   para ver o que tínhamos para o dia anterior, se teve algum problema e o
+   que temos para hoje." A aba não cria nada: só lê o que as rotinas (o mapa
+   de tarefas), as avulsas e os módulos colocaram no dia de cada pessoa.
+   Placar do dia = mesma conta da aba Semana (prazo no dia + concluídas no dia).
+   Segunda abre na análise da semana anterior; terça a sexta, na de 15 min. */
+const R7 = { modo: null, p: '', sem: 0, sel: null, t: { ini: 0, acum: 0, seg: 0 }, timer: null };
+const diaUtilAntes = d => { let x = addDias(d, -1); while ([0, 6].includes(dataDe(x).getDay())) x = addDias(x, -1); return x; };
+const r7Modo = () => R7.modo || (dataDe(hoje()).getDay() === 1 ? 'semana' : 'dia');
+const r7Seg = () => addDias(segDe(hoje()), (dataDe(hoje()).getDay() === 1 ? -7 : 0) + 7 * R7.sem);
+/* janela que vezesVisiveis mantém (vezes passadas de rotina não somem) */
+function r7Janela() {
+  if (r7Modo() === 'dia') return [diaUtilAntes(hoje()), hoje()];
+  const s = r7Seg(); return [addDias(s, -7), addDias(s, 4)];
+}
+const r7Base = () => todosItens().filter(i => !i.privada);
+const r7Pessoas = base => pessoasAtivas().filter(p => base.some(i => i.resps.includes(p.id))).filter(p => !R7.p || p.id === R7.p);
+function r7Dia(base, d, pid) {
+  const l = base.filter(i => i.resps.includes(pid)).map(i => paraPessoa(i, pid));
+  return unicos([...l.filter(i => i.data === d), ...l.filter(i => i.sit === 'feito' && i.feitaEm === d)]).sort(ordemItens);
+}
+const r7Placar = l => ({ ok: l.filter(i => i.sit === 'feito').length, n: l.length });
+const r7Cor = (ok, n) => !n ? '' : ok / n >= 0.9 ? 'bom' : ok / n >= 0.7 ? 'medio' : 'ruim';
+const r7Pct = (ok, n) => n ? Math.round(ok * 100 / n) : 0;
+/* rotina diária/semanal já cai de novo no Hoje: "→ Hoje" duplicaria */
+const r7DoDia = it => !it.auto && ['diaria', 'semanal'].includes(it.tarefa?.recorrencia) && it.tarefa?.se_atrasar !== 'acumula';
+function r7Linha(it, { hoje: comHoje = true } = {}) {
+  const co = coDe(it).filter(c => c.tipo !== 'bloqueio').slice(-1)[0];
+  return `<button type="button" class="cr-r7-it${it.sit === 'feito' ? ' feito' : ''}" data-item="${esc(it.chave)}">
+    <span class="cr-r7-box ${it.sit === 'feito' ? 'ok' : it.sit === 'bloqueado' ? 'bq' : ''}">${it.sit === 'feito' ? '✓' : ''}</span>
+    <span class="cr-r7-tx"><b>${it.sit === 'bloqueado' ? '⛔ ' : ''}${esc(it.titulo)}</b>${it.bloq ? `<small>Depende de: ${esc(it.bloq.motivo || 'a definir')}</small>` : ''}${co && it.sit !== 'feito' ? `<small class="cr-r7-co">💬 ${esc(co.texto)}</small>` : ''}</span>
+    ${it.sit !== 'feito' && comHoje && !r7DoDia(it) ? (it.focoEm === hoje() ? '<span class="cr-r7-no">no Hoje</span>' : `<span class="cr-r7-hoje" role="button" tabindex="0" data-acao="hoje" data-alvo="${esc(it.chave)}">→ Hoje</span>`) : ''}
+  </button>`;
+}
+const r7Chips = base => `<div class="cr-r7-chips"><button type="button" class="cr-chip" data-r7p="" aria-pressed="${!R7.p}">Todos</button>${pessoasAtivas().filter(p => base.some(i => i.resps.includes(p.id))).map(p => `<button type="button" class="cr-chip" data-r7p="${esc(p.id)}" aria-pressed="${R7.p === p.id}">${esc(p.nome.split(' ')[0])}</button>`).join('')}</div>`;
+const mmssR7 = s => `${s < 0 ? '-' : ''}${String(Math.floor(Math.abs(s) / 60)).padStart(2, '0')}:${String(Math.abs(s) % 60).padStart(2, '0')}`;
+const r7Total = () => r7Modo() === 'semana' ? 30 * 60 : 15 * 60;
+const r7Usado = () => Math.floor((R7.t.acum + (R7.t.ini ? Date.now() - R7.t.ini : 0)) / 1000);
+function r7Topo(base, titulo) {
+  const sem = r7Modo() === 'semana';
+  return `<div class="cr-r7-topo">
+    <div><h3>${titulo}</h3>
+      <div class="cr-r7-modo"><button type="button" class="cr-chip" data-r7modo="dia" aria-pressed="${!sem}">Reunião do dia (15 min)</button><button type="button" class="cr-chip" data-r7modo="semana" aria-pressed="${sem}">Análise da semana</button></div></div>
+    <div class="cr-r7-rel"><span id="crR7Rel" class="${r7Total() - r7Usado() < 0 ? 'estourou' : ''}">⏱ ${mmssR7(r7Total() - r7Usado())}</span>
+      <button type="button" class="btn mini" id="crR7Ini">${R7.t.ini ? 'Pausar' : r7Usado() ? 'Continuar' : 'Iniciar'}</button>${r7Usado() ? '<button type="button" class="btn mini" id="crR7Zera">Zerar</button>' : ''}</div>
+  </div>${r7Chips(base)}`;
+}
+/* Problemas: anomalias abertas (Rastro e cartões de vistoria), bloqueadas e
+   comentários deixados nos cartões no período. */
+function r7Problemas(base, ini, fim) {
+  const ps = new Set(r7Pessoas(base).map(p => p.id));
+  const daPessoa = i => !R7.p || i.resps.some(r => ps.has(r));
+  const anR = (dados.anom || []).filter(a => a.ativo !== false && a.situacao !== 'resolvida');
+  const anV = base.filter(i => i.ckVist && i.sit !== 'feito' && daPessoa(i));
+  const bq = base.filter(i => i.sit === 'bloqueado' && daPessoa(i));
+  const chaves = new Map(base.map(i => [coChave(i), i]));
+  const cm = (dados.coment || []).filter(c => { const d = iso(new Date(c.criado_em)); return d >= ini && d <= fim && c.tipo !== 'bloqueio' && chaves.has(c.chave) && daPessoa(chaves.get(c.chave)); })
+    .sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)));
+  const novas = anR.filter(a => { const d = String(a.criado_em).slice(0, 10); return d >= ini && d <= fim; }).length;
+  const sec = (t, n, h) => n ? `<h5 class="cr-r7-sub">${t} <span>${n}</span></h5>${h}` : '';
+  const html = sec('Anomalias abertas', anR.length + anV.length,
+      anR.map(a => `<div class="cr-r7-pb"><span class="cr-r7-tag an">${esc(numAn(a))}</span><span>${esc(a.descricao)}${a.local ? ` <small>· ${esc(a.local)}</small>` : ''}</span></div>`).join('')
+      + anV.map(i => r7Linha(i, { hoje: false })).join(''))
+    + sec('Bloqueadas', bq.length, bq.map(i => r7Linha(i, { hoje: false })).join(''))
+    + sec('Comentários nos cartões', cm.length, cm.slice(0, 12).map(c => { const it = chaves.get(c.chave);
+      return `<button type="button" class="cr-r7-pb" data-item="${esc(it.chave)}"><span class="cr-r7-tag cm">💬 ${esc((c.autor || '').split(' ')[0] || '—')}</span><span><b>${esc(it.titulo)}:</b> ${esc(c.texto)}</span></button>`; }).join(''));
+  return { html: html || '<p class="cr-vazio">Nenhum problema registrado. 👏</p>', n: anR.length + anV.length + bq.length + cm.length, novas, bq: bq.length };
+}
+const r7Rodape = () => `<div class="cr-r7-pbfim">${podeVist() ? '<button type="button" class="btn mini" id="crR7Anom">+ Registrar anomalia</button>' : ''}<small>Anomalia é tudo que atrapalha ou dificulta o meu trabalho!</small></div>`;
+
+function reuniao7() {
+  return r7Modo() === 'semana' ? reuSemana7() : reuDia7();
+}
+function reuDia7() {
+  const base = r7Base(), ontem = diaUtilAntes(hoje()), ps = r7Pessoas(base);
+  const dOntem = ps.map(p => ({ p, l: r7Dia(base, ontem, p.id) })).filter(x => x.l.length);
+  const tot = dOntem.reduce((a, x) => { const s = r7Placar(x.l); return { ok: a.ok + s.ok, n: a.n + s.n }; }, { ok: 0, n: 0 });
+  const pb = r7Problemas(base, ontem, hoje());
+  const pos = posHoje();
+  const dHoje = ps.map(p => {
+    const meu = base.filter(i => i.resps.includes(p.id)).map(i => paraPessoa(i, p.id));
+    const l = ordenarHoje(meu.filter(i => entraHoje(i) && i.sit !== 'feito'), pos);
+    const atr = meu.filter(i => atrasado(i) && !entraHoje(i) && i.sit !== 'bloqueado').length;
+    return { p, l, atr };
+  }).filter(x => x.l.length || x.atr);
+  const nHoje = dHoje.reduce((n, x) => n + x.l.length, 0);
+  const colOntem = dOntem.map(({ p, l }) => {
+    const s = r7Placar(l), nf = l.filter(i => i.sit !== 'feito'), f = l.filter(i => i.sit === 'feito');
+    return `<div class="cr-r7-pp ${r7Cor(s.ok, s.n)}"><span>${esc(p.nome.split(' ')[0])}</span><b>${s.ok}/${s.n}</b><i style="--p:${r7Pct(s.ok, s.n)}%"></i></div>
+      ${nf.map(i => r7Linha(i)).join('') || '<p class="cr-r7-ok">Tudo feito 👏</p>'}
+      ${f.length ? `<details class="cr-r7-mais"><summary>✓ ${f.length} ${f.length === 1 ? 'feita' : 'feitas'}</summary>${f.map(i => r7Linha(i)).join('')}</details>` : ''}`;
+  }).join('') || '<p class="cr-vazio">Ninguém tinha tarefa nesse dia.</p>';
+  const colHoje = dHoje.map(({ p, l, atr }) => `<div class="cr-r7-pp"><span>${esc(p.nome.split(' ')[0])}</span><b>${l.length}</b></div>
+      ${l.slice(0, 3).map((i, k) => `<button type="button" class="cr-r7-it" data-item="${esc(i.chave)}"><span class="cr-r7-n">${k + 1}º</span><span class="cr-r7-tx"><b>${PRIO.find(x => x.id === i.prio) ? `<span class="cr-r7-pr" style="background:${PRIO.find(x => x.id === i.prio).cor};color:${PRIO.find(x => x.id === i.prio).tx}">${esc(PRIO.find(x => x.id === i.prio).curto)}</span> ` : ''}${esc(i.titulo)}</b></span></button>`).join('')}
+      ${l.length > 3 ? `<details class="cr-r7-mais"><summary>+ ${l.length - 3} ${l.length - 3 === 1 ? 'tarefa' : 'tarefas'}</summary>${l.slice(3).map(i => r7Linha(i, { hoje: false })).join('')}</details>` : ''}
+      ${atr ? `<p class="cr-r7-atr">${atr} ${atr === 1 ? 'atrasada' : 'atrasadas'} fora do Hoje — veja na aba Hoje</p>` : ''}`).join('') || '<p class="cr-vazio">Nada para hoje ainda.</p>';
+  return `<div class="cr-r7">
+    ${r7Topo(base, `${SEMANA[dataDe(hoje()).getDay()]}, ${brCurto(hoje())} · Reunião do dia`)}
+    <p class="cr-r7-pauta">1 Bom dia! → <b>2 O que tínhamos para ontem?</b> → <b>3 Tivemos anomalias?</b> → <b>4 O que temos para hoje?</b> → 5 Bom trabalho!</p>
+    <div class="cr-r7-cols">
+      <section class="cr-r7-col"><header class="marrom">2 · O que tínhamos para ontem? <small>${SEMANA[dataDe(ontem).getDay()].toLowerCase()} ${brCurto(ontem)}</small><b>${tot.ok}/${tot.n}</b></header><div>${colOntem}</div></section>
+      <section class="cr-r7-col"><header class="laranja">3 · Tivemos algum problema?<b>${pb.n}</b></header><div>${pb.html}${r7Rodape()}</div></section>
+      <section class="cr-r7-col"><header class="verde">4 · O que temos para hoje?<b>${nHoje}</b></header><div>${colHoje}</div></section>
+    </div>
+    <p class="cr-sub">"→ Hoje" põe a tarefa no Hoje da pessoa. Toque numa tarefa para abrir, comentar ou bloquear.</p>
+  </div>`;
+}
+function reuSemana7() {
+  const base = r7Base(), seg = r7Seg(), sex = addDias(seg, 4), ps = r7Pessoas(base);
+  const dias = [0, 1, 2, 3, 4].map(i => addDias(seg, i));
+  const ate = d => d < hoje();   // só conta dia que já passou
+  const grade = ps.map(p => ({ p, d: dias.map(d => ({ d, l: ate(d) ? r7Dia(base, d, p.id) : [] })) })).filter(x => x.d.some(c => c.l.length));
+  const soma = cs => cs.reduce((a, c) => { const s = r7Placar(c.l); return { ok: a.ok + s.ok, n: a.n + s.n }; }, { ok: 0, n: 0 });
+  const tot = soma(grade.flatMap(x => x.d));
+  const ant = soma(ps.flatMap(p => dias.map(d => ({ l: r7Dia(base, addDias(d, -7), p.id) }))));
+  const dif = tot.n && ant.n ? r7Pct(tot.ok, tot.n) - r7Pct(ant.ok, ant.n) : null;
+  const pb = r7Problemas(base, seg, addDias(sex, 2));
+  if (R7.sel && !grade.some(x => x.p.id === R7.sel.p && dias.includes(R7.sel.d))) R7.sel = null;
+  const celula = (p, c) => {
+    if (!ate(c.d)) return '<td class="cr-r7-fut">—</td>';
+    const s = r7Placar(c.l);
+    if (!s.n) return '<td>—</td>';
+    const sel = R7.sel && R7.sel.p === p.id && R7.sel.d === c.d;
+    return `<td class="${r7Cor(s.ok, s.n)}${sel ? ' sel' : ''}" data-r7cel="${esc(p.id)}|${c.d}" role="button" tabindex="0"><b>${s.ok}/${s.n}</b><small>${s.n - s.ok ? `${s.n - s.ok} não ${s.n - s.ok === 1 ? 'feita' : 'feitas'}` : 'tudo feito'}</small></td>`;
+  };
+  const tabela = grade.length ? `<div class="cr-r7-tab"><table>
+    <tr><th>Pessoa</th>${dias.map(d => `<th>${SEMANA[dataDe(d).getDay()]} ${brCurto(d).slice(0, 2)}</th>`).join('')}<th>Semana</th></tr>
+    ${grade.map(x => { const s = soma(x.d); return `<tr><td class="nm">${esc(x.p.nome.split(' ')[0])}</td>${x.d.map(c => celula(x.p, c)).join('')}<td class="tot"><b>${s.ok}/${s.n}</b><small>${r7Pct(s.ok, s.n)}%</small></td></tr>`; }).join('')}
+    <tr class="eq"><td class="nm">Equipe</td>${dias.map((d, i) => { const s = soma(grade.map(x => x.d[i])); return `<td>${s.n ? `${s.ok}/${s.n}` : '—'}</td>`; }).join('')}<td>${r7Pct(tot.ok, tot.n)}%</td></tr>
+  </table></div>` : '<p class="cr-vazio">Nenhuma tarefa nessa semana.</p>';
+  let det = '';
+  if (R7.sel) {
+    const x = grade.find(g => g.p.id === R7.sel.p), c = x.d.find(c => c.d === R7.sel.d), s = r7Placar(c.l);
+    const nf = c.l.filter(i => i.sit !== 'feito'), f = c.l.filter(i => i.sit === 'feito');
+    det = `<div class="cr-r7-det"><header>${esc(x.p.nome.split(' ')[0])} · ${SEMANA[dataDe(c.d).getDay()]}, ${brCurto(c.d)} — ${s.ok} de ${s.n}<button type="button" class="btn mini" id="crR7Fecha">Fechar</button></header>
+      <div class="cr-r7-det2"><div><h5 class="cr-r7-sub ruim">Não feito <span>${nf.length}</span></h5>${nf.map(i => r7Linha(i)).join('') || '<p class="cr-r7-ok">Tudo feito 👏</p>'}</div>
+      <div><h5 class="cr-r7-sub ok">✓ Feito <span>${f.length}</span></h5>${f.map(i => r7Linha(i)).join('')}</div></div></div>`;
+  }
+  // o que mais ficou para trás: a mesma tarefa sem fazer em mais de um dia
+  const atras = new Map();
+  for (const x of grade) for (const c of x.d) for (const i of c.l) if (i.sit !== 'feito') {
+    const k = (i.tarefa ? 't' + i.tarefa.id : i.chave) + '|' + x.p.id;
+    const v = atras.get(k) || { t: i.titulo, p: x.p, n: 0, it: i }; v.n++; v.it = i; atras.set(k, v);
+  }
+  const topAtras = [...atras.values()].filter(a => a.n > 1).sort((a, b) => b.n - a.n || a.t.localeCompare(b.t, 'pt-BR')).slice(0, 6);
+  // o que vem esta semana: prazos que não são rotina do dia a dia
+  const prox = addDias(segDe(hoje()), 4) < hoje() ? addDias(segDe(hoje()), 7) : segDe(hoje());
+  const vem = unicos(base.filter(i => i.data >= (prox > hoje() ? prox : hoje()) && i.data <= addDias(prox, 4) && i.sit !== 'feito'
+      && !['diaria', 'semanal'].includes(i.tarefa?.recorrencia) && (!R7.p || i.resps.includes(R7.p))))
+    .sort((a, b) => a.data.localeCompare(b.data) || ordemItens(a, b));
+  const sTot = `${r7Pct(tot.ok, tot.n)}%`;
+  return `<div class="cr-r7">
+    ${r7Topo(base, `Análise da semana · ${brCurto(seg)} a ${brCurto(sex)}`)}
+    <div class="cr-mes-nav"><button type="button" class="btn mini" data-r7sem="-1" aria-label="Semana anterior">‹</button><b>${brCurto(seg)} a ${brCurto(sex)}</b><button type="button" class="btn mini" data-r7sem="1" aria-label="Próxima semana" ${addDias(seg, 7) > hoje() ? 'disabled' : ''}>›</button>${R7.sem ? '<button type="button" class="btn mini" data-r7sem="0">Voltar</button>' : ''}</div>
+    <div class="cr-r7-kpis">
+      <div><b class="v">${tot.ok} de ${tot.n}</b><small>tarefas feitas (${sTot})</small></div>
+      <div><b class="o">${tot.n - tot.ok}</b><small>não feitas na semana</small></div>
+      <div><b class="o">${pb.novas + pb.bq}</b><small>anomalias novas e bloqueios</small></div>
+      <div><b>${dif == null ? '—' : (dif > 0 ? '↑ ' : dif < 0 ? '↓ ' : '') + Math.abs(dif) + ' pts'}</b><small>em relação à semana anterior</small></div>
+    </div>
+    ${tabela}${det}
+    <div class="cr-r7-cols">
+      <section class="cr-r7-col"><header class="marrom">O que mais ficou para trás<b>${topAtras.length}</b></header><div>${topAtras.map(a => `<button type="button" class="cr-r7-it" data-item="${esc(a.it.chave)}"><span class="cr-r7-n">${a.n}×</span><span class="cr-r7-tx"><b>${esc(a.t)}</b><small>${esc(a.p.nome.split(' ')[0])}</small></span>${a.it.sit !== 'feito' && a.it.focoEm !== hoje() && !r7DoDia(a.it) ? `<span class="cr-r7-hoje" role="button" tabindex="0" data-acao="hoje" data-alvo="${esc(a.it.chave)}">→ Hoje</span>` : ''}</button>`).join('') || '<p class="cr-r7-ok">Nenhuma tarefa ficou sem fazer em mais de um dia 👏</p>'}</div></section>
+      <section class="cr-r7-col"><header class="laranja">Problemas da semana<b>${pb.n}</b></header><div>${pb.html}${r7Rodape()}</div></section>
+      <section class="cr-r7-col"><header class="verde">O que vem esta semana<b>${brCurto(prox)} a ${brCurto(addDias(prox, 4))}</b></header><div>${vem.slice(0, 15).map(i => `<button type="button" class="cr-r7-it" data-item="${esc(i.chave)}"><span class="cr-r7-n">${SEMANA[dataDe(i.data).getDay()]}</span><span class="cr-r7-tx"><b>${esc(i.titulo)}</b><small>${i.resps.map(primNome).join(', ') || 'sem responsável'}</small></span></button>`).join('') || '<p class="cr-vazio">Sem prazos além das rotinas.</p>'}${vem.length > 15 ? `<p class="cr-sub">+ ${vem.length - 15} no Calendário</p>` : ''}<p class="cr-sub">Rotinas diárias e semanais não entram aqui: já caem no Hoje de cada um.</p></div></section>
+    </div>
+  </div>`;
+}
+function ligarReuniao7() {
+  const r = alvo;
+  r.querySelectorAll('[data-r7p]').forEach(b => b.onclick = () => { R7.p = b.dataset.r7p; R7.sel = null; desenhar(); });
+  r.querySelectorAll('[data-r7modo]').forEach(b => b.onclick = () => { R7.modo = b.dataset.r7modo; R7.sel = null; R7.sem = 0; desenhar(); });
+  r.querySelectorAll('[data-r7sem]').forEach(b => b.onclick = () => { const v = +b.dataset.r7sem; R7.sem = v ? R7.sem + v : 0; R7.sel = null; desenhar(); });
+  r.querySelectorAll('[data-r7cel]').forEach(b => { const abre = () => { const [p, d] = b.dataset.r7cel.split('|'); R7.sel = R7.sel && R7.sel.p === p && R7.sel.d === d ? null : { p, d }; desenhar(); };
+    b.onclick = abre; b.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abre(); } }; });
+  const fecha = $('crR7Fecha'); if (fecha) fecha.onclick = () => { R7.sel = null; desenhar(); };
+  const an = $('crR7Anom'); if (an) an.onclick = () => { vsTela.anomalias = 'vsAnNovo'; est.visao = 'anomalias'; guardarVis(); desenhar(); };
+  const ini = $('crR7Ini'); if (ini) ini.onclick = () => {
+    if (R7.t.ini) { R7.t.acum += Date.now() - R7.t.ini; R7.t.ini = 0; } else R7.t.ini = Date.now();
+    desenhar();
+  };
+  const zera = $('crR7Zera'); if (zera) zera.onclick = () => { R7.t = { ini: 0, acum: 0 }; desenhar(); };
+  if (!R7.timer) R7.timer = setInterval(() => {
+    const el = document.getElementById('crR7Rel'); if (!el || !R7.t.ini) return;
+    const s = r7Total() - r7Usado();
+    el.textContent = '⏱ ' + mmssR7(s); el.classList.toggle('estourou', s < 0);
+  }, 1000);
 }
 
 /* ---------------- eventos ---------------- */
