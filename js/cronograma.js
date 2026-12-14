@@ -1776,6 +1776,7 @@ function desenhar() {
         <button type="button" class="btn" data-visao="compras">🛒 Compras</button>
         <button type="button" class="btn" id="crAtualizar" ${dados.carregando ? 'disabled' : ''}>Atualizar</button>
         <button type="button" class="btn" id="crPacote" title="Novo pacote de boletins">📦 Pacote boletim</button>
+        ${eu() ? '<button type="button" class="btn cr-fo-livre" id="crFocoLivre" title="Foco de 25 min sem escolher tarefa">🎯 Focar</button>' : ''}
         <button type="button" class="btn principal" id="crNova">+ Tarefa</button>
       </div>
     </div>
@@ -3641,6 +3642,7 @@ function ligarTela() {
   $('crAtualizar').onclick = () => carregarCronograma();
   if ($('crPacote')) $('crPacote').onclick = () => abrirPacote();
   $('crNova').onclick = () => abrirItem(null);
+  if ($('crFocoLivre')) $('crFocoLivre').onclick = () => abrirFocoLivre();
   if ($('crResp')) $('crResp').onclick = abrirResponsaveis;
   r.querySelectorAll('[data-rsmes]').forEach(b => b.onclick = ev => { ev.stopPropagation(); novaNoMes(Number(b.dataset.rsmes), b.dataset.rspid); });
   r.querySelectorAll('[data-rsaba]').forEach(b => b.onclick = () => { est.rsAba = b.dataset.rsaba; desenhar(); });
@@ -4523,7 +4525,7 @@ async function acaoFoco(ac) {
   else if (ac.startsWith('motivo:')) { registrarFoco(f, f.pausaEm, false, MOTIVOS_FOCO[Number(ac.slice(7))]); n = { ...f, fase: 'livre', fimEm: agora }; }
   else if (ac === 'encerrar') n = { ...f, fase: 'livre', fimEm: agora, blocos: f.fase === 'descanso' ? 0 : f.blocos };
   else if (ac === 'tarefa') { abrirItem(null); return; }
-  else if (ac === 'voltar') { if (it && focavel(it)) return iniciarFoco(it); n = { ...f, concluida: true }; }
+  else if (ac === 'voltar') { if (f.livre) return iniciarLivre(f.titulo === 'Foco livre' ? '' : f.titulo); if (it && focavel(it)) return iniciarFoco(it); n = { ...f, concluida: true }; }
   else if (ac === 'concluir') {
     n = f.fase === 'foco' ? focoConcluido(f, agora) : { ...f, fase: 'livre', fimEm: agora };
     guardarFoco(n); avisosFoco(n);
@@ -4629,30 +4631,42 @@ function painelFoco(f = focoAgora(), noPip = false) {
    "⧉ Janela flutuante" abre uma janelinha por cima de todos os programas
    (Document Picture-in-Picture); fechar a janelinha não para o foco. */
 const FOCO_VISTA = 'gr.foco.vista';
-let flutEl = null, flutChave = '', pipWin = null;
+let flutEl = null, flutChave = '', pipWin = null, livreAberto = false;
 const focoLocal = () => { const f = ler(FOCO_K, null), me = eu(); return f && (!me || f.pessoa === me.id) ? f : null; };
 const ROT_BOLHA = { foco: 'Foco total', recados: `Pit stop · ${RECADO_MIN} min`, descanso: `Pit stop · ${DESCANSO_MIN} min`, voltar: 'Bora voltar?', parei: 'Parado' };
 const tempoFlut = f => f.fase === 'parei' ? '⏸' : mmssFoco(f.fase === 'voltar' ? 0 : f.fimEm - Date.now());
 function desenharFlut() {
   const f = estado.sessao ? focoLocal() : null, ativo = !!(f && f.fase !== 'livre');
   if (!ativo && pipWin) { try { pipWin.close(); } catch {} pipWin = null; }
+  if (ativo) livreAberto = false;
   if (!flutEl) {
-    if (!ativo) return;
+    if (!ativo && !livreAberto) return;
     flutEl = document.createElement('div'); flutEl.id = 'grFocoFlut';
     document.body.appendChild(flutEl);
     flutEl.addEventListener('click', ev => {
       const b = ev.target.closest('[data-foco]');
       if (b) { ev.preventDefault(); acaoFlut(b.dataset.foco); }
-      else if (ev.target.classList.contains('gr-fo-sob')) acaoFlut('minimizar');
+      else if (ev.target.classList.contains('gr-fo-sob')) acaoFlut(livreAberto ? 'livre-fechar' : 'minimizar');
     });
+    flutEl.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'grFoLivre') { ev.preventDefault(); acaoFlut('livre-ir'); } });
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && flutEl?.querySelector('.gr-fo-sob') && !document.querySelector('dialog[open]')) acaoFlut('minimizar'); });
   }
   const vista = pipWin ? 'bolha' : ler(FOCO_VISTA, 'janela');
   const acende = ativo && f.fase === 'foco' && Date.now() - f.inicio < 4000;
-  const chave = ativo ? [f.fase, f.blocos, f.concluida, f.titulo, vista, somFocoLigado(), !!pipWin, acende, f.id].join('|') : '';
+  const chave = ativo ? [f.fase, f.blocos, f.concluida, f.titulo, vista, somFocoLigado(), !!pipWin, acende, f.id].join('|') : livreAberto ? 'livre' : '';
   if (chave !== flutChave) {
     flutChave = chave;
-    if (!ativo) flutEl.innerHTML = '';
+    if (!ativo && livreAberto) {
+      const antes = flutEl.querySelector('#grFoLivre')?.value || '', antesT = flutEl.querySelector('#grFoTarefa')?.value || '';
+      flutEl.innerHTML = `<div class="gr-fo-sob"><div class="gr-fo-jan" role="dialog" aria-modal="true" aria-label="Foco livre"><section class="cr-fo f">
+        <div class="cr-fo-topo"><button type="button" data-foco="livre-fechar">✕ Fechar</button></div>${olhosLobo(false).replace('cr-fo-olhos', 'cr-fo-olhos apagado')}
+        <h3>Focar</h3>${(() => { const l = tarefasParaFocar(); return l.length ? `<p>Escolha uma tarefa sua:</p>
+        <select id="grFoTarefa" class="gr-fo-in"><option value="">— Sem tarefa (foco livre) —</option>${l.map(it => `<option value="${esc(it.chave)}"${it.chave === antesT ? ' selected' : ''}>${it.data < hoje() ? '⚠ ' : ''}${esc(it.titulo)}</option>`).join('')}</select>
+        <p class="gr-fo-ou">ou escreva no que vai focar <small>(opcional)</small>:</p>` : '<p>No que você vai focar? <small>(opcional)</small></p>'; })()}
+        <input id="grFoLivre" class="gr-fo-in" maxlength="80" autocomplete="off" placeholder="Ex.: conferir notas fiscais" value="${esc(antes)}">
+        <em>${FOCO_MIN} min de foco · ${RECADO_MIN} min de pit stop · no 4º, ${DESCANSO_MIN} min</em>
+        <div class="cr-fo-b"><button type="button" class="p" data-foco="livre-ir">▶ Começar ${FOCO_MIN} min</button></div></section></div></div>`;
+    } else if (!ativo) flutEl.innerHTML = '';
     else if (vista === 'bolha') {
       flutEl.innerHTML = `<button type="button" class="gr-fo-bolha ${({ foco: 'f', parei: 'f', recados: 'r', descanso: 'd', voltar: 'v' })[f.fase] || 'f'}" data-foco="abrir" title="Abrir o foco">
         ${f.fase === 'foco' ? olhosLobo(false) : ''}<span><b class="gr-fo-bt">${tempoFlut(f)}</b><small>${ROT_BOLHA[f.fase] || ''}${pipWin ? ' · janela aberta' : ''}</small></span></button>`;
@@ -4665,11 +4679,48 @@ function desenharFlut() {
   pipWin?.document.querySelectorAll('.cr-fo-t').forEach(el => { if (el.textContent !== t) el.textContent = t; });
 }
 async function acaoFlut(ac) {
-  if (ac === 'minimizar') gravarLocal(FOCO_VISTA, 'bolha');
+  if (ac === 'livre-ir') {
+    const t = (flutEl?.querySelector('#grFoLivre')?.value || '').trim(), k = flutEl?.querySelector('#grFoTarefa')?.value;
+    const it = k && todosItens().find(x => x.chave === k);
+    livreAberto = false;
+    if (it && focavel(it)) await iniciarFoco(it); else await iniciarLivre(t);
+  }
+  else if (ac === 'livre-fechar') livreAberto = false;
+  else if (ac === 'minimizar') gravarLocal(FOCO_VISTA, 'bolha');
   else if (ac === 'abrir') { if (pipWin) { try { pipWin.close(); } catch {} pipWin = null; } gravarLocal(FOCO_VISTA, 'janela'); }
   else if (ac === 'pip') await abrirPip();
   else await acaoFoco(ac);
   flutChave = ''; desenharFlut();
+}
+/* 🎯 Focar sem tarefa (14/12/2026, pedido dele: "quero um botão independente
+   da tarefa"). Botão no topo do Rastro; pergunta, sem obrigar, no que vai
+   focar e roda o mesmo ciclo. Fica gravado em cron_foco com chave 'livre'. */
+function abrirFocoLivre() {
+  if (!eu()) return alert('Seu login não está ligado a uma pessoa do Rastro.');
+  const a = focoAgora();
+  if (a && a.fase !== 'livre') { if (!pipWin) gravarLocal(FOCO_VISTA, 'janela'); flutChave = ''; desenharFlut(); return; }
+  destravarSom(); livreAberto = true; flutChave = ''; desenharFlut();
+  setTimeout(() => flutEl?.querySelector('#grFoLivre')?.focus(), 60);
+}
+/* Tarefas que dá para escolher no 🎯 Focar: as suas de hoje e as atrasadas. */
+function tarefasParaFocar() {
+  try {
+    const h = hoje(), vistas = new Set();
+    return todosItens().filter(it => focavel(it) && (it.data <= h || it.focoEm))
+      .sort((a, b) => (b.data < h) - (a.data < h) || a.data.localeCompare(b.data))
+      .filter(it => { const k = !it.auto && it.tarefa?.id ? 't:' + it.tarefa.id : it.chave; if (vistas.has(k)) return false; vistas.add(k); return true; })
+      .slice(0, 40);
+  } catch { return []; }
+}
+async function iniciarLivre(titulo) {
+  const a = focoAgora();
+  if (!eu() || focando(a)) return;
+  destravarSom(); somFoco('foco');
+  const agora = Date.now();
+  const blocos = a && a.fase !== 'descanso' && agora - (a.fimEm || 0) < 30 * 60000 ? a.blocos % CICLO : 0;
+  const f = { id: crypto.randomUUID(), pessoa: eu().id, chave: 'livre', livre: true, tarefaId: null, titulo: titulo || 'Foco livre', fase: 'foco', blocos, inicio: agora, fimEm: agora + FOCO_MIN * 60000 };
+  if (!pipWin) gravarLocal(FOCO_VISTA, 'janela');
+  guardarFoco(f); avisosFoco(f);
 }
 async function abrirPip() {
   const dp = window.documentPictureInPicture;

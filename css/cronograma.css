@@ -953,6 +953,7 @@ button.cr-tk-vmais{font-family:inherit;border-color:#84BD00;color:#4C7000;cursor
 @keyframes cr-olho-acende{0%{opacity:0}35%{opacity:.25}100%{opacity:1}}
 @keyframes cr-olho-brilho{0%,100%{filter:drop-shadow(0 0 5px #A3D626) drop-shadow(0 0 14px rgba(132,189,0,.75))}50%{filter:drop-shadow(0 0 8px #C6EE4A) drop-shadow(0 0 24px rgba(132,189,0,.95))}}
 @keyframes cr-olho-pisca{0%,95%,100%{height:17px;margin-top:0}97%{height:2px;margin-top:7px}}
+.cr-fo-olhos.apagado{opacity:.22;filter:none;animation:none}.cr-fo-olhos.apagado i{animation:none;background:#51534A}
 @media (prefers-reduced-motion:reduce){.cr-fo-olhos,.cr-fo-olhos i{animation:none !important}}
 /* janela de sobrepor e bolha do foco (14/12/2026) */
 .gr-fo-sob{position:fixed;inset:0;z-index:3000;background:rgba(27,35,43,.6);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif;animation:gr-fo-entra .18s ease-out}
@@ -968,6 +969,10 @@ button.cr-tk-vmais{font-family:inherit;border-color:#84BD00;color:#4C7000;cursor
 .gr-fo-bolha.v{background:#fff;color:#1B232B;outline:3px solid #84BD00}.gr-fo-bolha.v b{color:#1B232B}
 .gr-fo-bolha .cr-fo-olhos{gap:8px;margin:0}.gr-fo-bolha .cr-fo-olhos i{width:24px;height:10px;animation:none}
 @keyframes gr-fo-entra{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+.gr-fo-in{font:inherit;font-size:16px;width:100%;max-width:400px;box-sizing:border-box;padding:12px;border-radius:9px;border:2px solid #84BD00;background:#fff;color:#1B232B}
+.gr-fo-ou{font-size:13.5px !important;opacity:.85}
+select.gr-fo-in{appearance:auto}
+.cr-fo-livre{background:#1B232B;color:#fff;border-color:#1B232B}.cr-fo-livre:hover{background:#2a333c}
 @media print{.gr-fo-sob,.gr-fo-bolha{display:none}}
 @media print{.cr-fo{display:none}}
 
