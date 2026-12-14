@@ -2742,7 +2742,7 @@ function telaHoje() {
         : `<div class="cr-foco-vazio"><b>Nenhuma tarefa encontrada para "${esc(est.busca)}".</b><p>Confira o número ou tente outra palavra. Se escolheu uma pessoa, toque em Todos para pesquisar em todas.</p></div>`}</div>`;
   }
   return `<div class="cr-hoje">
-    ${escolhaPessoa()}${painelFoco()}${caixa}
+    ${escolhaPessoa()}${caixa}
     ${!est.pessoa && est.filtro !== 'minhas' && acesso.admin ? painelEquipe() : ''}
     <section class="cr-h-bloco">
       <header><b>${nomeP === 'Eu' || est.pessoa ? 'Hoje eu tenho que fazer' : 'Hoje a equipe tem que fazer'}</b><span>${SEMANA[dataDe(hoje()).getDay()].slice(0, 3).toLowerCase()} ${brCurto(hoje())}${tot ? ` · <b>${ok} de ${tot}</b>` : ''}</span></header>
@@ -4501,8 +4501,8 @@ async function iniciarFoco(it) {
   // os blocos continuam contando para o descanso se a parada foi curta
   const blocos = a && a.fase !== 'descanso' && agora - (a.fimEm || 0) < 30 * 60000 ? a.blocos % CICLO : 0;
   const f = { id: crypto.randomUUID(), pessoa: eu().id, chave: it.chave, tarefaId: it.auto ? null : it.tarefa?.id || null, titulo: it.titulo, fase: 'foco', blocos, inicio: agora, fimEm: agora + FOCO_MIN * 60000 };
+  if (!pipWin) gravarLocal(FOCO_VISTA, 'janela');
   guardarFoco(f); avisosFoco(f);
-  alvo?.querySelector('.cr-fo')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   await mudar(it, { sit: 'fazendo', foco: true });
 }
 /* Tarefa concluída durante o foco (pelo painel ou pelo quadradinho): com 10
@@ -4598,9 +4598,8 @@ async function avisoFocoJa(f) {
 }
 const olhosLobo = acende => `<span class="cr-fo-olhos${acende ? ' acende' : ''}" aria-hidden="true"><i></i><i></i></span>`;
 
-function painelFoco() {
-  const f = focoAgora();
-  if (!podeFocar() || !f || f.fase === 'livre') return '';
+function painelFoco(f = focoAgora(), noPip = false) {
+  if (!f || f.fase === 'livre') return '';
   const bol = /boletim|boletins/.test(norm(f.titulo)), falta = CICLO - f.blocos;
   const bt = (ac, t, p) => `<button type="button" class="${p ? 'p' : ''}" data-foco="${ac}">${t}</button>`;
   const voltar = t => f.concluida ? bt('encerrar', 'Escolher a próxima', 1) : bt('voltar', t, 1);
@@ -4614,18 +4613,89 @@ function painelFoco() {
   }[f.fase];
   if (!T) return '';
   const som = `<button type="button" class="cr-fo-som" data-foco="som" title="Som e vibração do foco neste aparelho">${somFocoLigado() ? '🔊 Som ligado' : '🔇 Som desligado'}</button>`;
-  return `<section class="cr-fo ${T[0]}" aria-label="Foco">${som}${f.fase === 'foco' ? olhosLobo(Date.now() - f.inicio < 4000) : ''}<h3>${T[1]}</h3>
+  const topo = noPip ? '' : `<div class="cr-fo-topo"><button type="button" data-foco="minimizar" title="Vira uma bolha no canto da tela">▾ Minimizar</button>${window.documentPictureInPicture ? '<button type="button" data-foco="pip" title="Janela pequena por cima de todos os programas">⧉ Janela flutuante</button>' : ''}</div>`;
+  return `<section class="cr-fo ${T[0]}" aria-label="Foco">${topo}${som}${f.fase === 'foco' ? olhosLobo(Date.now() - f.inicio < 4000) : ''}<h3>${T[1]}</h3>
     ${f.fase === 'parei' ? '' : `<span class="cr-fo-t" role="timer">${mmssFoco(f.fase === 'voltar' ? 0 : f.fimEm - Date.now())}</span>`}
     <p>${T[2]}</p>${f.fase === 'parei' ? '' : `<span class="cr-fo-q" aria-hidden="true">${Array.from({ length: CICLO }, (_, i) => `<i class="${i < f.blocos ? 'o' : ''}"></i>`).join('')}</span><em>${T[3]}</em>`}
     <div class="cr-fo-b${f.fase === 'parei' ? ' col' : ''}">${T[4]}</div></section>`;
 }
+/* ---------------- janela de sobrepor (14/12/2026, pedido dele) ----------------
+   "E se fizermos estilo uma janela de sobrepor?" O foco sai de dentro da
+   aba Hoje e vira uma janela por cima da tela (fundo escurecido), que vale
+   em qualquer área do LOP — as outras áreas abrem em moldura dentro desta
+   mesma página. "▾ Minimizar" (ou tocar fora) vira uma bolha no canto de
+   baixo à esquerda, com os olhos e o tempo; tocar na bolha abre de novo. A
+   cada troca de fase a janela abre sozinha. No computador (Chrome/Edge),
+   "⧉ Janela flutuante" abre uma janelinha por cima de todos os programas
+   (Document Picture-in-Picture); fechar a janelinha não para o foco. */
+const FOCO_VISTA = 'gr.foco.vista';
+let flutEl = null, flutChave = '', pipWin = null;
+const focoLocal = () => { const f = ler(FOCO_K, null), me = eu(); return f && (!me || f.pessoa === me.id) ? f : null; };
+const ROT_BOLHA = { foco: 'Foco total', recados: `Pit stop · ${RECADO_MIN} min`, descanso: `Pit stop · ${DESCANSO_MIN} min`, voltar: 'Bora voltar?', parei: 'Parado' };
+const tempoFlut = f => f.fase === 'parei' ? '⏸' : mmssFoco(f.fase === 'voltar' ? 0 : f.fimEm - Date.now());
+function desenharFlut() {
+  const f = estado.sessao ? focoLocal() : null, ativo = !!(f && f.fase !== 'livre');
+  if (!ativo && pipWin) { try { pipWin.close(); } catch {} pipWin = null; }
+  if (!flutEl) {
+    if (!ativo) return;
+    flutEl = document.createElement('div'); flutEl.id = 'grFocoFlut';
+    document.body.appendChild(flutEl);
+    flutEl.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-foco]');
+      if (b) { ev.preventDefault(); acaoFlut(b.dataset.foco); }
+      else if (ev.target.classList.contains('gr-fo-sob')) acaoFlut('minimizar');
+    });
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && flutEl?.querySelector('.gr-fo-sob') && !document.querySelector('dialog[open]')) acaoFlut('minimizar'); });
+  }
+  const vista = pipWin ? 'bolha' : ler(FOCO_VISTA, 'janela');
+  const acende = ativo && f.fase === 'foco' && Date.now() - f.inicio < 4000;
+  const chave = ativo ? [f.fase, f.blocos, f.concluida, f.titulo, vista, somFocoLigado(), !!pipWin, acende, f.id].join('|') : '';
+  if (chave !== flutChave) {
+    flutChave = chave;
+    if (!ativo) flutEl.innerHTML = '';
+    else if (vista === 'bolha') {
+      flutEl.innerHTML = `<button type="button" class="gr-fo-bolha ${({ foco: 'f', parei: 'f', recados: 'r', descanso: 'd', voltar: 'v' })[f.fase] || 'f'}" data-foco="abrir" title="Abrir o foco">
+        ${f.fase === 'foco' ? olhosLobo(false) : ''}<span><b class="gr-fo-bt">${tempoFlut(f)}</b><small>${ROT_BOLHA[f.fase] || ''}${pipWin ? ' · janela aberta' : ''}</small></span></button>`;
+    } else flutEl.innerHTML = `<div class="gr-fo-sob"><div class="gr-fo-jan" role="dialog" aria-modal="true" aria-label="Foco">${painelFoco(f)}</div></div>`;
+    if (pipWin) pipWin.document.body.innerHTML = ativo ? painelFoco(f, true) : '';
+  }
+  if (!ativo) return;
+  const t = tempoFlut(f);
+  flutEl.querySelectorAll('.cr-fo-t, .gr-fo-bt').forEach(el => { if (el.textContent !== t) el.textContent = t; });
+  pipWin?.document.querySelectorAll('.cr-fo-t').forEach(el => { if (el.textContent !== t) el.textContent = t; });
+}
+async function acaoFlut(ac) {
+  if (ac === 'minimizar') gravarLocal(FOCO_VISTA, 'bolha');
+  else if (ac === 'abrir') { if (pipWin) { try { pipWin.close(); } catch {} pipWin = null; } gravarLocal(FOCO_VISTA, 'janela'); }
+  else if (ac === 'pip') await abrirPip();
+  else await acaoFoco(ac);
+  flutChave = ''; desenharFlut();
+}
+async function abrirPip() {
+  const dp = window.documentPictureInPicture;
+  if (!dp || pipWin) return;
+  try {
+    const w = await dp.requestWindow({ width: 330, height: 420 });
+    const d = w.document;
+    d.title = 'LOP · Foco';
+    const l = d.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('css/cronograma.css', location.href).href; d.head.appendChild(l);
+    const st = d.createElement('style');
+    st.textContent = 'html,body{margin:0;height:100%;font-family:Arial,Helvetica,sans-serif;background:#1B232B}.cr-fo{border-radius:0;min-height:100%;box-sizing:border-box;justify-content:center;padding:36px 12px 14px}.cr-fo h3{font-size:19px}.cr-fo-t{font-size:48px}.cr-fo p{font-size:13.5px}.cr-fo-b button{min-height:38px;font-size:13px}';
+    d.head.appendChild(st);
+    d.body.addEventListener('click', ev => { const b = ev.target.closest('[data-foco]'); if (b) acaoFlut(b.dataset.foco); });
+    w.addEventListener('pagehide', () => { if (pipWin === w) { pipWin = null; gravarLocal(FOCO_VISTA, 'janela'); flutChave = ''; desenharFlut(); } });
+    pipWin = w;
+  } catch (e) { console.warn('[Rastro] janela flutuante', e); pipWin = null; }
+}
+ouvintes.add(() => { flutChave = ''; try { desenharFlut(); } catch {} });
+
 /* A cada segundo: anda o relógio e troca de fase na hora certa. Usa a hora
    marcada, então funciona mesmo se a aba ficou parada ou o app foi reaberto. */
 let focoTit = null, focoTicN = 0;
 function ticFoco() {
   let f = focoAgora();
   const titulo = t => { if (alarmeAberto) return; if (t) { if (focoTit == null) focoTit = document.title; document.title = t; } else if (focoTit != null) { document.title = focoTit; focoTit = null; } };
-  if (!f || f.fase === 'livre' || !estado.sessao) return titulo(null);
+  if (!f || f.fase === 'livre' || !estado.sessao) { desenharFlut(); return titulo(null); }
   const agora = Date.now(), antes = f.fase;
   if (f.fase === 'foco' && agora < f.fimEm) {
     // concluída ou bloqueada por outro botão enquanto o foco corria
@@ -4651,12 +4721,11 @@ function ticFoco() {
   }
   if (f.fase !== antes) {
     gravarLocal(FOCO_K, f);
-    if (f.fase !== 'livre' && f.fase !== 'parei') { somFoco(f.fase); avisoFocoJa(f); }
+    if (f.fase !== 'livre' && f.fase !== 'parei') { somFoco(f.fase); avisoFocoJa(f); if (!pipWin) gravarLocal(FOCO_VISTA, 'janela'); }
     avisar();
   }
   titulo(f.fase === 'foco' ? `${mmssFoco(f.fimEm - agora)} Foco total` : f.fase === 'recados' || f.fase === 'descanso' ? `${mmssFoco(f.fimEm - agora)} Pit stop` : f.fase === 'voltar' ? 'Bora voltar?' : null);
-  const t = alvo?.querySelector('.cr-fo-t');
-  if (t && f.fase !== 'voltar') t.textContent = mmssFoco(f.fimEm - agora);
+  desenharFlut();
 }
 setInterval(() => { try { ticFoco(); } catch (e) { console.warn('[Rastro] foco', e); } }, 1000);
 
