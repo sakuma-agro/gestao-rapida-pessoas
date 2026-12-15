@@ -63,8 +63,22 @@
   function falhou(motivo) {
     if (window.grAppCarregou || mostrou) return;
     try { console.error('[LOP] o app não subiu:', motivo); } catch (e) {}
-    if (navigator.onLine && !tentouAgora()) return window.grReparar();
-    recado(motivo);
+    if (!navigator.onLine || tentouAgora()) return recado(motivo);
+    /* 15/12/2026 (PC com tela preta sem internet): Wi-Fi ou cabo ligado sem
+       internet de verdade também conta como "online" para o Windows, e a
+       limpeza apagava a cópia guardada — o único jeito de o app abrir sem
+       sinal. Agora, antes de limpar, confere em até 4 s se o site responde.
+       Não respondeu: não apaga nada, só mostra o recado. O "?gr-ping" passa
+       direto pelo service worker (sw.js), sem cópia guardada no meio. */
+    if (window.grConferindoSite) return;
+    window.grConferindoSite = true;
+    var feito = false;
+    var semSite = function () { if (!feito) { feito = true; recado(motivo); } };
+    setTimeout(semSite, 4000);
+    try {
+      fetch('gr-ping.txt?gr-ping=' + Date.now(), { cache: 'no-store' })
+        .then(function () { if (!feito) { feito = true; window.grReparar(); } }, semSite);
+    } catch (e) { semSite(); }
   }
   addEventListener('error', function (ev) {
     if (window.grAppCarregou) return;

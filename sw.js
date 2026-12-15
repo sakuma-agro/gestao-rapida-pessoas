@@ -3,7 +3,7 @@
 // Estratégia: rede primeiro, cache como reserva.
 // Com internet, o app sempre carrega a versão publicada — nunca fica preso
 // numa versão antiga. Sem internet, cai no que estiver guardado.
-const VERSAO = 'gr-v821';
+const VERSAO = 'gr-v822';
 const ARQUIVOS = [
   './js/temas.js', './img/natal-gorro.v1.png', './img/lop-marca-natal.v1.png', './img/lop-marca-natal-escuro.v1.png',
   './', './index.html', './css/app.css',
@@ -146,6 +146,15 @@ self.addEventListener('activate', ev => {
    10 s; sem internet usa a cópia na hora. A guarda do index.html cobre o
    resto (limpa e recarrega sozinha). */
 const ESPERA_REDE_MS = 10000;
+/* 15/12/2026 (PC com tela preta sem internet): com Wi-Fi ou cabo ligado mas
+   sem internet de verdade, o aparelho diz que está "online" e a página
+   esperava os 10 s inteiros com a janela preta — e cada leva de arquivos mais
+   10 s. Agora a PÁGINA espera a rede até 3 s; se não vier, abre pela cópia
+   guardada. Quando a página veio da cópia, os arquivos daquela abertura
+   também vêm da cópia (lista abaixo): é tudo da mesma versão, sem a mistura
+   de nova com velha que dava a tela branca de 13/11. */
+const ESPERA_PAGINA_MS = 3000;
+const abertasPelaCopia = new Set();
 const PESADO = /\/(vendor|img|icons)\/|\.(png|jpe?g|svg|ico|webp|woff2?|xlsx)$/i;
 
 function buscarEGuardar(cache, req, pesado = false) {
@@ -173,15 +182,20 @@ async function reserva(cache, req) {
 }
 
 async function redeComPrazo(ev, cache, req) {
+  const pagina = req.mode === 'navigate';
   const rede = buscarEGuardar(cache, req);
   ev.waitUntil(rede.catch(() => {}));
-  const tempo = new Promise(ok => setTimeout(() => ok(null), self.navigator && self.navigator.onLine === false ? 0 : ESPERA_REDE_MS));
+  const espera = self.navigator && self.navigator.onLine === false ? 0 : (pagina ? ESPERA_PAGINA_MS : ESPERA_REDE_MS);
+  const tempo = new Promise(ok => setTimeout(() => ok(null), espera));
   try {
     const resp = await Promise.race([rede, tempo]);
     if (resp) return resp;
   } catch { /* sem rede: cai na reserva */ }
   const guardado = await cache.match(req, { ignoreSearch: true });
-  if (guardado) return guardado;
+  if (guardado) {
+    if (pagina && ev.resultingClientId) abertasPelaCopia.add(ev.resultingClientId);
+    return guardado;
+  }
   // nada guardado: espera a rede até o fim
   try { return await rede; } catch { return reserva(cache, req); }
 }
@@ -201,6 +215,15 @@ self.addEventListener('fetch', ev => {
   if (req.method !== 'GET') return;
   // chamadas ao Supabase nunca passam pelo cache
   if (new URL(req.url).origin !== self.location.origin) return;
+  // a guarda do index.html confere se o site responde: vai direto à rede
+  if (new URL(req.url).searchParams.has('gr-ping')) return;
+
+  // página que abriu pela cópia: os arquivos dela também vêm da cópia
+  if (req.mode !== 'navigate' && abertasPelaCopia.has(ev.clientId)) {
+    ev.respondWith(caches.open(VERSAO).then(async cache =>
+      (await cache.match(req, { ignoreSearch: true })) || buscarEGuardar(cache, req).catch(() => reserva(cache, req))));
+    return;
+  }
 
   ev.respondWith(caches.open(VERSAO).then(cache =>
     PESADO.test(new URL(req.url).pathname) ? copiaPrimeiro(ev, cache, req) : redeComPrazo(ev, cache, req)));
