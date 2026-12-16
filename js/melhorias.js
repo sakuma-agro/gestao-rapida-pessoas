@@ -13,7 +13,7 @@
 
 import { estado } from './store.js';
 import { acesso } from './acesso.js';
-import { campoAnexos, listarArquivos, abrirArquivo } from './arquivos.js';
+import { campoAnexos, listarArquivos, abrirArquivo, urlDoArquivo } from './arquivos.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
@@ -185,6 +185,7 @@ function cartao(r, admin) {
     ${r.analise ? `<div class="ml-analise"><b>Análise do Claude:</b> ${esc(r.analise)}${r.previa ? ` <a href="${esc(r.previa)}" target="_blank" rel="noopener">Ver prévia da tela</a>` : ''}</div>` : ''}
     ${r.resposta ? `<div class="ml-resposta"><b>Resposta:</b> ${esc(r.resposta)}</div>` : ''}
     <div class="ml-acoes"><button type="button" class="btn mini" data-print="${r.id}">📎 Ver print</button>
+      <button type="button" class="btn mini ml-zap" data-zap="${r.id}"><img src="img/whatsapp.png" alt="">Compartilhar</button>
       ${acoes.map(([sit, rot, cls]) => `<button type="button" class="btn mini ${cls}" data-sit="${sit}" data-id="${r.id}">${rot}</button>`).join('')}</div>
   </article>`;
 }
@@ -201,6 +202,7 @@ async function carregarMeus() {
   const el = $('mlMeusLista');
   try {
     const l = await buscar(true);
+    ultimos = l;
     el.innerHTML = l.length ? l.map(r => cartao(r, false)).join('') : '<p class="dica">Você ainda não enviou nenhum pedido.</p>';
   } catch (e) { el.innerHTML = `<p class="aviso erro">Não foi possível carregar: ${esc(e.message || e)}</p>`; }
 }
@@ -208,6 +210,45 @@ async function carregarMeus() {
 function cliqueLista(ev) {
   const b = ev.target.closest('button[data-print]');
   if (b) verPrint(b.dataset.print);
+  const z = ev.target.closest('button[data-zap]');
+  if (z) compartilhar(Number(z.dataset.zap), z);
+}
+
+/* Compartilhar no WhatsApp (16/12/2026, pedido dele): o print vai como imagem
+   e o texto do pedido na legenda. Sem suporte a enviar arquivo (computador),
+   abre o WhatsApp Web só com o texto. */
+let ultimos = [];
+function textoZap(r) {
+  return [`${ICONE[r.tipo] || ''} *${r.tipo === 'anomalia' ? 'Anomalia' : 'Melhoria'} ${num(r.id)} — LOP*`,
+    r.onde ? `📍 ${r.onde}` : '', `📝 ${r.descricao}`,
+    `👤 ${r.criado_nome || r.criado_por} · ${dataHora(r.criado_em)}`, `📌 ${rotSit(r)}`,
+    r.analise ? `\n💬 Análise: ${r.analise}` : '', r.resposta ? `↩️ Resposta: ${r.resposta}` : '']
+    .filter(Boolean).join('\n');
+}
+async function compartilhar(id, botao) {
+  const r = ultimos.find(x => x.id === id);
+  if (!r) return;
+  const texto = textoZap(r);
+  if (botao) botao.disabled = true;
+  try {
+    let arquivo = null;
+    try {
+      const l = await listarArquivos('lop', 'melhoria', String(id));
+      if (l.length) {
+        const blob = await (await fetch(await urlDoArquivo(l[0].chave))).blob();
+        arquivo = new File([blob], `${r.tipo}-${String(id).padStart(4, '0')}.${(blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')}`, { type: blob.type || 'image/jpeg' });
+      }
+    } catch { /* sem o print: vai só o texto */ }
+    if (arquivo && navigator.canShare?.({ files: [arquivo] })) {
+      await navigator.share({ files: [arquivo], text: texto });
+    } else if (navigator.share && !arquivo) {
+      await navigator.share({ text: texto });
+    } else {
+      window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+      if (arquivo) toast('No computador o WhatsApp Web recebe só o texto. Use "Ver print" para anexar a imagem.');
+    }
+  } catch (e) { if (e?.name !== 'AbortError') toast('Não foi possível compartilhar: ' + (e.message || e)); }
+  finally { if (botao) botao.disabled = false; }
 }
 
 /* ---------------- painel do admin (LOP - Principal) ---------------- */
@@ -218,6 +259,7 @@ export async function desenharPainelMelhorias(el) {
   let l;
   try { l = await buscar(false); }
   catch (e) { el.innerHTML = `<p class="aviso erro">Não foi possível carregar: ${esc(e.message || e)}</p>`; return; }
+  ultimos = l;
   const conta = f => l.filter(f).length;
   const vis = filtro === 'abertas' ? l.filter(r => ABERTAS.includes(r.situacao))
     : filtro === 'aguardando' ? l.filter(r => r.situacao === 'aguardando') : l;
@@ -233,6 +275,7 @@ export async function desenharPainelMelhorias(el) {
   </div>`;
   el.querySelectorAll('[data-filtro]').forEach(b => b.addEventListener('click', () => { filtro = b.dataset.filtro; desenharPainelMelhorias(el); }));
   el.querySelectorAll('button[data-print]').forEach(b => b.addEventListener('click', () => verPrint(b.dataset.print)));
+  el.querySelectorAll('button[data-zap]').forEach(b => b.addEventListener('click', () => compartilhar(Number(b.dataset.zap), b)));
   el.querySelectorAll('button[data-sit]').forEach(b => b.addEventListener('click', () => decidir(el, Number(b.dataset.id), b.dataset.sit)));
 }
 

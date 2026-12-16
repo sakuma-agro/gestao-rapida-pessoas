@@ -3323,3 +3323,4 @@ dialog.ml-dlg form{max-height:90vh;overflow:auto}
 .ml-toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,30px);opacity:0;background:#1B232B;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9999;transition:.25s;pointer-events:none;max-width:92vw}
 .ml-toast.ver{opacity:1;transform:translate(-50%,0)}
 .ml-analise a{color:var(--verde-esc);font-weight:700}
+.ml-zap{display:inline-flex;align-items:center;gap:5px}.ml-zap img{width:15px;height:15px}
