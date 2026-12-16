@@ -201,14 +201,14 @@ const sitCor = it => it.sit === 'afazer' && atrasado(it) ? 'atraso' : it.sit;
 
 /* ---------------- dados ---------------- */
 const dados = {
-  pessoas: [], tarefas: [], estados: [], config: [], auto: [], numeros: {}, anom: [],
+  pessoas: [], tarefas: [], estados: [], config: [], auto: [], numeros: {}, anom: [], vAnom: [],
   coment: [], foco: [], adm: { itens: [], lanc: [] }, hor: [], out: { itens: [], rec: [] },
   em: null, carregando: false, falhas: [],
 };
 (() => { const c = ler(CACHE, null); if (c) Object.assign(dados, c, { carregando: false, tarefas: lerTar(c.tarefas) }); })();
 const salvarCache = () => gravarLocal(CACHE, {
   pessoas: dados.pessoas, tarefas: dados.tarefas, estados: dados.estados,
-  config: dados.config, auto: dados.auto, numeros: dados.numeros, adm: dados.adm, hor: dados.hor, out: dados.out, em: dados.em, coment: dados.coment, foco: dados.foco, anom: dados.anom,
+  config: dados.config, auto: dados.auto, numeros: dados.numeros, adm: dados.adm, hor: dados.hor, out: dados.out, em: dados.em, coment: dados.coment, foco: dados.foco, anom: dados.anom, vAnom: dados.vAnom,
 });
 /* Custo Base › Adm mensais (09/11/2026, pedido dele): a tarefa mensal
    "Adm - mensais" (ir = 'admMes') tem o checklist montado do cadastro do
@@ -981,6 +981,11 @@ export async function carregarCronograma() {
       lerAnomalias(c),
     ]);
     if (anm && !anm.error) dados.anom = anm.data || [];
+    // Quadro do Administrativo: anomalias do Vistorias (só quem tem o Vistorias)
+    if (podeVist()) {
+      const va = await c.schema('vistorias').from('anomalias_relatorios').select('id,codigo,local,responsavel,data,itens').order('data', { ascending: false }).limit(400).then(x => x, e => ({ error: e }));
+      if (va && !va.error) dados.vAnom = va.data || [];
+    }
     if (!pes.error) dados.pessoas = pes.data || [];
     if (!tar.error) dados.tarefas = lerTar(tar.data);
     if (!est.error) dados.estados = est.data || [];
@@ -1425,6 +1430,7 @@ const est = {
   tpMostra: 'ativas', smDia: false, smSem: false,
   hAbre: { atr: true, sem: true },
   anomSit: 'abertas',
+  qMes: '', qSetor: '', qFiltro: '', qDia: '', qSem: '',   // Quadro do Administrativo
   colMob: 'afazer',                     // aba do quadro no celular
   colMobSit: 'atraso',                  // o mesmo, na aba Situação
   colunas: vis.colunas || 'situacao',   // situacao | pessoa
@@ -1788,6 +1794,7 @@ function desenhar() {
       <button type="button" role="tab" data-visao="irrigacao" aria-selected="${est.visao === 'irrigacao'}">💧 Irrigação</button>
       <button type="button" role="tab" data-visao="frase" aria-selected="${est.visao === 'frase'}">💬 Frase da semana</button>
       <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
+      <button type="button" role="tab" data-visao="quadroadm" aria-selected="${est.visao === 'quadroadm'}">🗂 Quadro do Administrativo</button>
       <button type="button" role="tab" data-visao="semanas" aria-selected="${est.visao === 'semanas'}">🗺 Mapa das tarefas</button>
       <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
       ${podeVist() ? `<button type="button" role="tab" data-visao="anomalias" aria-selected="${est.visao === 'anomalias'}">⚠ Anomalias</button>
@@ -1800,7 +1807,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>Compras</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1842,6 +1849,7 @@ function desenhar() {
   if (est.visao === 'compras') abrirCompras($('crCmp'), { rastro: true });
   mostrarMoldVist();
   if ($('pcNovo')) $('pcNovo').onclick = () => abrirPacote();
+  if (est.visao === 'quadroadm') ligarQuadro();
   if (est.visao === 'irrigacao') ligarIrrigacao();
   if (est.visao === 'frase') ligarFrase(); else fraseLida = false;
 }
@@ -2917,6 +2925,373 @@ function semanasMes() {
       <div></div>${cols.map(c => `<div class="cr-sm-col">${c.nome.replace(/(\d)$/, '<b>$1</b>')}</div>`).join('')}
       ${linhas}</div>` : '<div class="cr-foco-vazio"><b>Nenhuma rotina aqui.</b><p>Escolha outra pessoa ou ligue as diárias/semanais.</p></div>'}
   </div>`;
+}
+/* ---------------- Quadro do Administrativo (16/12/2026, pedido do Guilherme) ----------------
+   O quadro da parede dentro do Rastro, tudo numa tela: ① Mapa por setor
+   (setor × frequência, só o que repete), ② Carga do mês por pessoa (Diárias,
+   Semanais e Semana 1 a 5 do mês escolhido) e ③ Anomalias (as do Vistorias,
+   por pessoa: do campo × do administrativo; sem dono do escritório = Novas).
+   Setor e código ficam na tarefa (cron_tarefas.setor / .codigo); o POP fica
+   em cron_tarefas.pop. "Avulsa" aqui = tarefa que não repete (uma vez só):
+   entra na carga da semana com borda tracejada e tem contagem própria.
+   Semana do mês: 1–7 = S1, 8–14 = S2, 15–21 = S3, 22–28 = S4, 29+ = S5. */
+const SETORES = [
+  { id: 'GC', nome: 'Gestão de Custo', cor: '#C5D82E', tx: '#51534A' },
+  { id: 'GE', nome: 'Gestão de Estoque', cor: '#8FD3B6', tx: '#51534A' },
+  { id: 'CP', nome: 'Compras', cor: '#FFE14D', tx: '#51534A' },
+  { id: 'SST', nome: 'Segurança do Trabalho', cor: '#FF8A1F', tx: '#fff' },
+  { id: 'FIN', nome: 'Financeiro', cor: '#2F7FD8', tx: '#fff' },
+  { id: 'RH', nome: 'Recursos Humanos', cor: '#A98BDB', tx: '#fff' },
+  { id: 'AMB', nome: 'Ambiental', cor: '#F88A7A', tx: '#fff' },
+  { id: 'CERT', nome: 'Certificação', cor: '#3EC6D9', tx: '#fff' },
+  { id: 'DP', nome: 'Departamento Pessoal', cor: '#F0418C', tx: '#fff' },
+];
+const setorDe = id => SETORES.find(s => s.id === id) || null;
+const opcoesSetor = sel => `<option value="">Sem setor</option>` + SETORES.map(s => `<option value="${s.id}" ${sel === s.id ? 'selected' : ''}>${s.id} · ${esc(s.nome)}</option>`).join('');
+const COLS_MAPA = [
+  { id: 'diaria', nome: 'Diárias' }, { id: 'semanal', nome: 'Semanais' }, { id: 'mensal', nome: 'Mensais' },
+  { id: 'trisem', nome: 'Trimestral / Semestral' }, { id: 'anual', nome: 'Anuais' }, { id: 'quando', nome: 'Quando necessário' }, { id: 'fluxo', nome: 'Fluxos' },
+];
+/* Coluna do mapa: pela frequência; código "F-…" = fluxo; tarefa com código que
+   não repete = "quando necessário" (rotina sem data fixa). Sem código e sem
+   repetição = avulsa (não vai para o mapa). */
+function colMapa(t) {
+  if (/^F-/i.test(t.codigo || '')) return 'fluxo';
+  const f = freqDaTarefa(t);
+  if (!f) return t.codigo ? 'quando' : null;
+  return f === 'trimestral' || f === 'semestral' ? 'trisem' : f;
+}
+const semQ = d => { const n = Number(String(d).slice(8, 10)); return n <= 7 ? 1 : n <= 14 ? 2 : n <= 21 ? 3 : n <= 28 ? 4 : 5; };
+const ehAvulsa = t => !t.recorrencia || t.recorrencia === 'nenhuma';
+const temPop = t => !!(t?.pop && ((t.pop.passos || []).length || limpo(t.pop.objetivo)));
+const okVer = t => t.ativo !== false && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail());
+const feitaVez = (t, d) => ehAvulsa(t) ? t.situacao === 'feito' : estadoDe(`t:${t.id}:${d}`)?.situacao === 'feito';
+/* Anomalias do Vistorias, item por item, ainda abertas. Escritório = do administrativo. */
+function anomQuadro() {
+  const out = [];
+  for (const r of dados.vAnom || []) {
+    const adm = /escrit/i.test(r.local || '');
+    (Array.isArray(r.itens) ? r.itens : []).forEach((i, k) => {
+      if (resolvido(i.status)) return;
+      const quem = i.responsavel != null ? i.responsavel : r.responsavel;   // item sem dono = Novas
+      const p = pessoaPorTexto(quem || '');
+      out.push({ id: `${r.id}:${k}`, cod: r.codigo, lado: adm ? 'adm' : 'campo', pid: p?.id || null, quem: quem || '',
+        txt: limpo(i.problema) || 'sem descrição', local: r.local || '', prazo: i.prazo || null, data: r.data || null });
+    });
+  }
+  return out;
+}
+function painelQuadro() {
+  const mes = est.qMes || hoje().slice(0, 7);
+  const ini = mes + '-01', fim = iso(new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0));
+  const nSem = Number(fim.slice(8, 10)) > 28 ? 5 : 4;
+  const semAgora = hoje().slice(0, 7) === mes ? semQ(hoje()) : 0;
+  const tarefas = dados.tarefas.filter(okVer).filter(t => !(t.ate && t.ate < ini));
+  const passaS = t => !est.qSetor || (est.qSetor === '-' ? !t.setor : t.setor === est.qSetor);
+  const passaP = rs => !est.pessoa || (est.pessoa === '-' ? !rs.length : rs.includes(est.pessoa));
+  const ini2 = p => p ? iniciais(p) : '—';
+  const nomeCurto = s => { s = String(s || ''); return s.length > 34 ? s.slice(0, 32) + '…' : s; };
+
+  /* ① mapa */
+  const noMapa = tarefas.filter(t => colMapa(t) && passaS(t) && passaP(respsT(t)));
+  const cartao = t => {
+    const rs = respsT(t), s = setorDe(t.setor);
+    return `<div class="qa-pi" role="button" tabindex="0" data-rot="${esc(t.id)}" title="${esc(t.titulo)}">
+      <b>${esc(t.codigo || '—')}</b> ${esc(nomeCurto(t.titulo))}
+      <span class="qa-who">${rs.length ? rs.map(id => esc(ini2(pessoa(id)))).join(' ') : '—'}</span>${temPop(t) ? '<i class="qa-popi" title="Tem POP">📘</i>' : ''}</div>`;
+  };
+  const linhaSetor = (s, l) => `<tr><td class="qa-dep">${s ? `<div class="qa-dl" style="background:${s.cor};color:${s.tx}"><b>${s.id}</b><small>${esc(s.nome)}</small></div>` : '<div class="qa-dl sem"><b>Sem setor</b><small>toque no cartão e escolha o setor</small></div>'}</td>
+    ${COLS_MAPA.map(c => `<td>${l.filter(t => colMapa(t) === c.id).sort((a, b) => String(a.codigo || '~').localeCompare(String(b.codigo || '~'), 'pt-BR', { numeric: true }) || a.titulo.localeCompare(b.titulo, 'pt-BR')).map(cartao).join('')}</td>`).join('')}</tr>`;
+  const setoresVer = SETORES.filter(s => !est.qSetor || est.qSetor === s.id);
+  const semSetor = noMapa.filter(t => !t.setor);
+  const mapa = `<table class="qa-mp"><thead><tr><th class="qa-dep">Departamento</th>${COLS_MAPA.map(c => `<th${c.id === 'fluxo' ? ' class="fl"' : ''}>${c.nome}</th>`).join('')}</tr></thead><tbody>
+    ${setoresVer.map(s => linhaSetor(s, noMapa.filter(t => t.setor === s.id))).join('')}
+    ${(!est.qSetor || est.qSetor === '-') && semSetor.length ? linhaSetor(null, semSetor) : ''}</tbody></table>`;
+
+  /* ③ anomalias (colunas no fim da linha de cada pessoa, como no quadro da parede) */
+  const vAn = podeVist(), todasAn = vAn ? anomQuadro() : [];
+  const nAn = todasAn.length, nAtr = todasAn.filter(a => a.prazo && a.prazo < hoje()).length;
+  const cardAn = (a, extra = '') => `<div class="qa-af${a.prazo && a.prazo < hoje() ? ' atr' : ''}" role="button" tabindex="0" data-visao="anomalias" title="${esc(a.cod)} · ${esc(a.txt)}">
+      <b>${esc(nomeCurto(a.txt))}</b><span>${esc(a.cod)}${a.local ? ' · ' + esc(a.local) : ''}${a.prazo ? ' · até ' + esc(brCurto(a.prazo)) : ''}${a.prazo && a.prazo < hoje() ? ' · atrasada' : ''}${extra}</span></div>`;
+  const novasAn = todasAn.filter(a => !a.pid);
+  /* ② carga do mês por pessoa */
+  let pes = pessoasAtivas();
+  if (est.filtro === 'minhas') pes = pes.filter(p => p.id === eu()?.id);
+  else if (est.pessoa && est.pessoa !== '-') pes = pes.filter(p => p.id === est.pessoa);
+  const cols = [{ id: 'd', nome: 'Diárias' }, { id: 's', nome: 'Semanais' }, ...Array.from({ length: nSem }, (_, k) => ({ id: k + 1, nome: `Semana ${k + 1}` }))];
+  const vezesMes = t => ocorrencias(t, ini, fim).filter(d => d >= ini && d <= fim);
+  /* Filtros (16/12/2026, pedido dele): Todas · Atrasadas · Concluídas · Avulsas.
+     Atrasada = vez com data antes de hoje e não concluída. Nas colunas Diárias e
+     Semanais conta a semana atual até ontem (ex.: "2/3" = 2 das 3 vezes feitas). */
+  const fil = est.qFiltro || '';
+  const segH = segDe(hoje()), ontem = addDias(hoje(), -1);
+  const vezesSemana = t => ontem < segH ? [] : ocorrencias(t, segH, ontem).filter(d => d >= segH && d <= ontem);
+  const celulas = new Map();   // pid|col → [{t,d,av,ok,atr,sem}]
+  const por = (pid, c, x) => { const k = pid + '|' + c; if (!celulas.has(k)) celulas.set(k, []); celulas.get(k).push(x); };
+  const naEquipe = pid => pes.some(p => p.id === pid);
+  let nAv = 0, nAvSem = 0, nAtrQ = 0, nOkQ = 0;
+  for (const t of tarefas) {
+    if (!passaS(t)) continue;
+    const rs = respsT(t), f = freqDaTarefa(t);
+    if (!rs.length) continue;
+    if (f === 'diaria' || f === 'semanal') {
+      const vs = vezesSemana(t), feitas = vs.filter(d => feitaVez(t, d)).length, falta = vs.length - feitas;
+      for (const pid of rs) if (naEquipe(pid)) { nAtrQ += falta; nOkQ += feitas; }
+      if (fil === 'av' || (fil === 'atr' && !falta) || (fil === 'ok' && !feitas)) continue;
+      for (const pid of rs) por(pid, f === 'diaria' ? 'd' : 's', { t, sem: vs.length ? `${feitas}/${vs.length}` : '', atr: falta > 0 });
+      continue;
+    }
+    for (const d of vezesMes(t)) {
+      const av = ehAvulsa(t) && !t.codigo, ok = feitaVez(t, d), atr = !ok && d < hoje();
+      for (const pid of rs) if (naEquipe(pid)) {
+        if (av) { nAv++; if (semQ(d) === semAgora) nAvSem++; }
+        if (atr) nAtrQ++; if (ok) nOkQ++;
+      }
+      if ((fil === 'av' && !av) || (fil === 'atr' && !atr) || (fil === 'ok' && !ok)) continue;
+      for (const pid of rs) por(pid, semQ(d), { t, d, av, ok, atr });
+    }
+  }
+  const chip = x => {
+    const s = setorDe(x.t.setor);
+    const rot = x.t.codigo || (s ? s.id : '');
+    return `<span class="qa-mi${x.av ? ' av' : ''}${x.ok ? ' ok' : ''}${x.atr ? ' atr' : ''}" role="button" tabindex="0" data-rot="${esc(x.t.id)}" style="${s ? `background:${s.cor};color:${s.tx}` : ''}" title="${esc(x.t.titulo)}${x.d ? ' · ' + esc(brCurto(x.d)) : ''}${x.av ? ' · avulsa' : ''}${x.atr ? ' · atrasada' : x.ok ? ' · feita' : ''}">${rot ? `<b>${esc(rot)}</b> ` : ''}${esc(nomeCurto(x.t.titulo).slice(0, 18))}${x.sem ? ` <i class="qa-semf">${x.sem}</i>` : ''}${x.ok ? ' ✓' : ''}${x.atr && x.d ? ' !' : ''}</span>`;
+  };
+  const anCols = pid => vAn ? ['campo', 'adm'].map(l => `<td class="qa-ant">${todasAn.filter(a => a.pid === pid && a.lado === l).map(x => cardAn(x)).join('')}</td>`).join('') : '';
+  const anHead = vAn ? '<th class="qa-anh">Do campo</th><th class="qa-anh">Do administrativo</th>' : '';
+  let pior = null, carga;
+  if (est.qDia) {
+    /* Dia escolhido (botões SEG a SEX): tudo que era daquele dia, por pessoa. */
+    const dia = est.qDia, passou = dia < hoje();
+    const doDia = pid => tarefas.filter(t => passaS(t) && respsT(t).includes(pid)).flatMap(t => ocorrencias(t, dia, dia).filter(d => d === dia)
+      .map(d => { const ok = feitaVez(t, d); return { t, d, av: ehAvulsa(t) && !t.codigo, ok, atr: !ok && passou }; }))
+      .filter(x => (fil !== 'av' || x.av) && (fil !== 'atr' || x.atr) && (fil !== 'ok' || x.ok));
+    carga = `<table class="qa-cg qa-dia"><thead><tr><th class="qa-ps">Pessoa</th><th class="qa-fx">✓ Feito</th><th class="qa-sw">${passou ? '✗ Não feito' : dia === hoje() ? 'Ainda não feito' : 'A fazer'}</th>${anHead}</tr></thead><tbody>${pes.map(p => {
+      const l = doDia(p.id).sort((a, b) => String(a.t.codigo || '~').localeCompare(String(b.t.codigo || '~'))), ok = l.filter(x => x.ok), nao = l.filter(x => !x.ok);
+      return `<tr><td class="qa-ps"><b>${esc((p.nome || '').split(' ')[0])}</b><small class="${nao.length && passou ? 'r' : ''}">${l.length ? `${ok.length} de ${l.length}` : '—'}</small></td><td>${ok.map(chip).join('')}</td><td class="${nao.length && passou ? 'pesada' : ''}">${nao.map(chip).join('')}</td>${anCols(p.id)}</tr>`;
+    }).join('')}</tbody></table>`;
+  } else {
+    const linhasCarga = pes.map(p => {
+      const avP = cols.filter(c => typeof c.id === 'number').reduce((n, c) => n + (celulas.get(p.id + '|' + c.id) || []).filter(x => x.av).length, 0);
+      return `<tr><td class="qa-ps"><b>${esc((p.nome || '').split(' ')[0])}</b>${avP ? `<small>${avP} avulsa${avP > 1 ? 's' : ''}</small>` : ''}</td>${cols.map(c => {
+        const l = (celulas.get(p.id + '|' + c.id) || []).sort((a, b) => (a.d || '').localeCompare(b.d || '') || String(a.t.codigo || '~').localeCompare(String(b.t.codigo || '~')));
+        const pesada = !fil && typeof c.id === 'number' && l.length >= 6;
+        if (!fil && typeof c.id === 'number' && (!pior || l.length > pior.n)) pior = { n: l.length, p, s: c.id };
+        return `<td class="${pesada ? 'pesada ' : ''}${c.id === semAgora ? 'atual' : ''}"><div class="qa-cnt">${l.length || ''}${pesada ? ' ⚠' : ''}</div>${l.map(chip).join('')}</td>`;
+      }).join('')}${anCols(p.id)}</tr>`;
+    }).join('');
+    carga = `<table class="qa-cg"><thead><tr><th class="qa-ps">Pessoa</th>${cols.map(c => `<th class="${typeof c.id === 'number' ? 'qa-sw' : 'qa-fx'}${c.id === semAgora ? ' atual' : ''}">${c.nome}${c.id === semAgora ? ' · agora' : ''}</th>`).join('')}${anHead}</tr></thead><tbody>${linhasCarga}</tbody></table>`;
+  }
+  const segV = est.qSem || segH;
+  const botoesDia = [0, 1, 2, 3, 4].map(i => { const d = addDias(segV, i); return `<button type="button" class="qa-db${est.qDia === d ? ' on' : ''}${d === hoje() ? ' hoje' : ''}" data-qdia="${d}">${SEMANA[i + 1].toUpperCase()}<small>${brCurto(d)}</small></button>`; }).join('');
+  const nPop = noMapa.filter(temPop).length;
+  const [a0, m0] = mes.split('-').map(Number);
+  const mesNav = n => { const d = new Date(a0, m0 - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  return `<div class="qa">
+    <div class="qa-fil">
+      <button type="button" class="btn mini" data-qmes="${mesNav(-1)}" aria-label="Mês anterior">‹</button><b class="qa-mes">${MESES[m0 - 1]}/${a0}</b><button type="button" class="btn mini" data-qmes="${mesNav(1)}" aria-label="Próximo mês">›</button>
+      <select id="qaSetor" aria-label="Setor"><option value="">Todos os setores</option>${SETORES.map(s => `<option value="${s.id}" ${est.qSetor === s.id ? 'selected' : ''}>${s.id} · ${esc(s.nome)}</option>`).join('')}<option value="-" ${est.qSetor === '-' ? 'selected' : ''}>Sem setor</option></select>
+      <select id="qaPessoa" aria-label="Pessoa"><option value="">Todas as pessoas</option>${pessoasAtivas().map(p => `<option value="${p.id}" ${est.pessoa === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
+      <span class="qa-fs">${[['', 'Todas'], ['atr', 'Atrasadas'], ['ok', 'Concluídas'], ['av', 'Avulsas']].map(([k, n]) => `<button type="button" class="cr-chip${k === 'atr' ? ' r' : ''}" data-qfil="${k}" aria-pressed="${fil === k}">${n}</button>`).join('')}</span>
+      <span class="qa-dias"><button type="button" class="btn mini" data-qsem="-7" aria-label="Semana anterior">‹</button>${botoesDia}<button type="button" class="btn mini" data-qsem="7" aria-label="Próxima semana">›</button>${est.qDia ? '<button type="button" class="btn mini" data-qdia="">Mês ›</button>' : ''}</span>
+      <button type="button" class="btn mini" id="qaImprimir">🖨 Imprimir</button>
+      <span class="qa-leg"><span>📘 tem POP</span><span><span class="qa-mi ok" style="background:#C5D82E">GC ✓</span> feita</span><span><span class="qa-mi av">avulsa</span> uma vez só</span><span class="r">⚠ 6+ = semana pesada</span></span>
+    </div>
+    <div class="qa-res">
+      <div class="qa-rb${nAtrQ ? ' r' : ''}${fil === 'atr' ? ' on' : ''}" role="button" tabindex="0" data-qfil="atr"><b>${nAtrQ}</b>atrasadas no mês</div>
+      <div class="qa-rb${fil === 'ok' ? ' on' : ''}" role="button" tabindex="0" data-qfil="ok"><b>${nOkQ}</b>concluídas no mês</div>
+      <div class="qa-rb${nAv ? ' av' : ''}${fil === 'av' ? ' on' : ''}" role="button" tabindex="0" data-qfil="av"><b>${nAv}</b>avulsas no mês${semAgora ? ` · ${nAvSem} nesta semana` : ''}</div>
+      <div class="${pior && pior.n >= 6 ? 'r' : ''}"><b>${pior && pior.n ? `${esc((pior.p.nome || '').split(' ')[0])} · semana ${pior.s}` : '—'}</b>semana mais cheia${pior && pior.n ? ` (${pior.n})` : ''}</div>
+      <div class="${nAtr ? 'r' : ''}"><b>${vAn ? `${nAn} abertas${nAtr ? ' · ' + nAtr + ' atrasadas' : ''}` : '—'}</b>anomalias</div>
+      <div><b>${noMapa.length ? Math.round(nPop * 100 / noMapa.length) : 0}%</b>do mapa com POP</div>
+    </div>
+    <div class="qa-grid">
+      <section class="qa-pn"><header style="background:#84BD00">Mapa por setor <small>só o que repete · toque no cartão para abrir a tarefa e o POP</small></header><div class="qa-rol">${mapa}</div></section>
+      <section class="qa-pn"><header class="qa-hd2"><span style="background:#744F28">${est.qDia ? `Tarefas do dia · ${SEMANA[dataDe(est.qDia).getDay()]} ${brCurto(est.qDia)}` : 'Carga do mês por pessoa'} <small>${fil === 'atr' ? 'mostrando só as atrasadas' : fil === 'ok' ? 'mostrando só as concluídas' : fil === 'av' ? 'mostrando só as avulsas' : est.qDia ? 'diárias, semanais e o que tinha data neste dia' : 'monta sozinha pela data de cada tarefa'}</small></span>${vAn ? `<span class="an" style="background:#C0392B">Anomalias <small>${nAn} em aberto</small></span>` : ''}</header>
+        <div class="qa-rol">${carga}</div>
+        ${vAn ? `<div class="qa-novas"><b>NOVAS — ainda sem dono (${novasAn.length})</b><div class="qa-nv-l">${novasAn.slice(0, 12).map(a => cardAn(a, ' · ' + esc(a.quem || 'sem responsável'))).join('')}</div>${novasAn.length > 12 ? `<small>+ ${novasAn.length - 12} na aba Anomalias</small>` : ''}
+          <div class="qa-an-bts"><button type="button" class="btn mini" id="qaAnNova">+ Anomalia</button> <button type="button" class="btn mini" data-visao="anomalias">Abrir Anomalias ›</button></div></div>` : '<p class="dica" style="padding:8px 12px">As anomalias vêm do Vistorias. Peça ao administrador a liberação "Vistorias" para vê-las aqui.</p>'}</section>
+    </div>
+  </div>`;
+}
+function ligarQuadro() {
+  const r = alvo; if (!r) return;
+  r.querySelectorAll('[data-qmes]').forEach(b => b.onclick = () => { est.qMes = b.dataset.qmes; desenhar(); });
+  if ($('qaSetor')) $('qaSetor').onchange = e => { est.qSetor = e.target.value; desenhar(); };
+  if ($('qaPessoa')) $('qaPessoa').onchange = e => { est.pessoa = e.target.value; desenhar(); };
+  r.querySelectorAll('[data-qfil]').forEach(b => b.onclick = () => { const k = b.dataset.qfil; est.qFiltro = est.qFiltro === k ? '' : k; desenhar(); });
+  r.querySelectorAll('[data-qdia]').forEach(b => b.onclick = () => { const d = b.dataset.qdia; est.qDia = est.qDia === d ? '' : d; if (d) est.qMes = d.slice(0, 7); desenhar(); });
+  r.querySelectorAll('[data-qsem]').forEach(b => b.onclick = () => { est.qSem = addDias(est.qSem || segDe(hoje()), +b.dataset.qsem); if (est.qDia) est.qDia = ''; desenhar(); });
+  if ($('qaImprimir')) $('qaImprimir').onclick = () => { document.body.classList.add('qa-imprimindo'); window.print(); setTimeout(() => document.body.classList.remove('qa-imprimindo'), 500); };
+  if ($('qaAnNova')) $('qaAnNova').onclick = abrirAnomQuadro;
+}
+/* + Anomalia no quadro: grava no Vistorias (mesmo lugar das outras). Do administrativo = local Escritório. */
+function abrirAnomQuadro() {
+  const d = dialogo();
+  d.innerHTML = `<form method="dialog" id="qaAnForm"><h3>⚠ Nova anomalia</h3>
+    <div class="grade">
+      <label class="campo plena">O que aconteceu<textarea id="qaAnTxt" rows="2" maxlength="300" required placeholder="Ex.: pacote de boletins da Faca não chegou"></textarea></label>
+      <div class="campo plena">De onde veio<span class="cr-sits"><label><input type="radio" name="qaLado" value="campo" checked> Do campo</label><label><input type="radio" name="qaLado" value="adm"> Do administrativo</label></span></div>
+      <label class="campo" id="qaLocCampo">Local<select id="qaAnLocal">${LOCAIS_AN.filter(x => x !== 'Escritório').map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
+      <label class="campo">Quem resolve<select id="qaAnResp"><option value="">Ainda sem dono (Novas)</option>${pessoasAtivas().map(p => `<option value="${esc(p.nome)}">${esc(p.nome)}</option>`).join('')}</select></label>
+      <label class="campo">Prazo<input type="date" id="qaAnPrazo" value="${addDias(hoje(), 3)}"></label>
+    </div>
+    <p class="cr-erro" id="qaAnErro" hidden>Escreva o que aconteceu.</p>
+    <div class="barra entre"><span></span><span class="barra"><button class="btn" value="cancelar" formnovalidate>Fechar</button><button type="button" class="btn principal" id="qaAnSalvar">Registrar</button></span></div></form>`;
+  d.showModal();
+  d.querySelectorAll('input[name=qaLado]').forEach(x => x.onchange = () => { $('qaLocCampo').hidden = d.querySelector('input[name=qaLado]:checked').value === 'adm'; });
+  $('qaAnSalvar').onclick = async () => {
+    const txt = limpo($('qaAnTxt').value);
+    if (!txt) { $('qaAnErro').hidden = false; $('qaAnTxt').focus(); return; }
+    if (!estado.cliente || !navigator.onLine) return alert('Sem internet agora. Registre quando a conexão voltar.');
+    const adm = d.querySelector('input[name=qaLado]:checked').value === 'adm';
+    const sc = estado.cliente.schema('vistorias');
+    const { data: cods } = await sc.from('anomalias_relatorios').select('codigo').like('codigo', 'ANOM-%').then(x => x, e => ({ error: e }));
+    const maior = (cods || []).reduce((m, x) => { const k = /^ANOM-(\d+)$/.exec(x.codigo || ''); return k ? Math.max(m, +k[1]) : m; }, 0);
+    const resp = $('qaAnResp').value || '';
+    const linha = { codigo: 'ANOM-' + String(maior + 1).padStart(3, '0'), local: adm ? 'Escritório' : $('qaAnLocal').value, responsavel: resp || (acesso.nome || acesso.email || ''),
+      data: hoje(), observacoes: 'Registrada pelo Quadro do Administrativo (Rastro).',
+      itens: [{ uid: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), foto: '', plano: '', prazo: $('qaAnPrazo').value || addDias(hoje(), 3), status: 'Aberta', fim_obs: '', fim_data: '', fim_foto: '', problema: txt, responsavel: resp }] };
+    const { data, error } = await sc.from('anomalias_relatorios').insert(linha).select('id,codigo,local,responsavel,data,itens').single().then(x => x, e => ({ error: e }));
+    if (error) return alert('Não deu para registrar a anomalia: ' + (error.message || 'erro'));
+    dados.vAnom = [data, ...(dados.vAnom || [])]; salvarCache();
+    d.close(); avisar();
+  };
+}
+/* ---------------- POP dentro do cartão (16/12/2026, pedido do Guilherme) ----------------
+   "Dentro do cartão da tarefa já ter o POP, como fazer, com print." Quem faz a
+   tarefa escreve: objetivo, passos (texto + print colado com Ctrl+V ou foto),
+   "se der problema", links e o que precisa. O gestor (admin) aprova. Fica em
+   cron_tarefas.pop (jsonb). O print é reduzido (até 1000 px, JPEG) e guardado
+   junto — vai no backup diário como o resto da tarefa. */
+const POP_MAX_PX = 1000;
+function reduzirImg(arq) {
+  return new Promise((ok, falha) => {
+    const fr = new FileReader();
+    fr.onerror = () => falha(new Error('não li a imagem'));
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => falha(new Error('imagem inválida'));
+      im.onload = () => {
+        const k = Math.min(1, POP_MAX_PX / Math.max(im.width, im.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(im, 0, 0, cv.width, cv.height);
+        ok(cv.toDataURL('image/jpeg', 0.72));
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(arq);
+  });
+}
+function abrirPop(t, chave, editar = false) {
+  const d = dialogo();
+  const pode = !!t && (acesso.admin || respsT(t).includes(eu()?.id) || String(t.dono_email || '').toLowerCase() === meuEmail());
+  const pop = JSON.parse(JSON.stringify(t.pop || {}));
+  pop.passos = Array.isArray(pop.passos) ? pop.passos : [];
+  pop.links = Array.isArray(pop.links) ? pop.links : [];
+  const s = setorDe(t.setor);
+  const voltar = () => { if (chave) abrirTarefa(chave); else d.close(); };
+  const cab = `<div class="qa-pop-cab">
+      <div class="qa-pop-cod" style="${s ? `background:${s.cor};color:${s.tx}` : ''}"><b>${esc(t.codigo || (s ? s.id : 'POP'))}</b><small>${esc(s ? s.nome : 'sem setor')}</small></div>
+      <div><h3>${esc(t.titulo)}</h3><div class="qa-pop-tags"><span>${esc(repTexto(t))}</span><span>${esc(nomesDe(respsT(t)) || 'sem responsável')}</span>${pop.aprovado_em ? `<span class="ok">POP aprovado ✓ ${esc(brCurto(pop.aprovado_em))}</span>` : temPop(t) ? '<span class="pend">aguardando aprovação</span>' : ''}</div></div>
+      <button type="button" class="cr-tk-x" id="popFechar" aria-label="Fechar">×</button></div>`;
+  if (!editar) {
+    const vazio = !temPop(t);
+    d.innerHTML = `<form method="dialog" class="qa-pop">${cab}
+      ${vazio ? `<div class="qa-pop-vazio"><b>Esta tarefa ainda não tem POP.</b><p>O POP é o passo a passo de como fazer, com print de cada tela. Quem faz a tarefa é quem escreve.</p></div>` : `
+      <div class="qa-pop-corpo"><div class="qa-pop-esq">
+        ${pop.objetivo ? `<div class="qa-pop-bl"><h4>Objetivo</h4><p>${esc(pop.objetivo)}</p></div>` : ''}
+        ${pop.passos.map((p, k) => `<div class="qa-pop-passo"><span class="n">${k + 1}</span><div class="tx"><b>${esc(p.titulo || '')}</b><p>${esc(p.texto || '')}</p></div>${p.img ? `<a href="${p.img}" target="_blank" rel="noopener" class="im" title="Abrir o print grande"><img src="${p.img}" alt="Print do passo ${k + 1}"></a>` : ''}</div>`).join('')}
+        ${pop.problema ? `<div class="qa-pop-prob"><h4>⚠ Se der problema</h4><p>${esc(pop.problema)}</p></div>` : ''}
+      </div><aside class="qa-pop-lado">
+        ${pop.links.length ? `<div class="qa-pop-bl"><h4>Links</h4>${pop.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">🔗 ${esc(l.rot || l.url)}</a>`).join('')}</div>` : ''}
+        ${pop.precisa ? `<div class="qa-pop-bl"><h4>O que precisa</h4><p>${esc(pop.precisa)}</p></div>` : ''}
+        ${pop.tempo ? `<div class="qa-pop-bl"><h4>Tempo médio</h4><p>${esc(pop.tempo)}</p></div>` : ''}
+        <div class="qa-pop-bl ver"><h4>Versão</h4><p>${pop.escrito_por ? `Escrito por <b>${esc(pop.escrito_por)}</b> · ${esc(brCurto(pop.escrito_em || ''))}` : ''}${pop.aprovado_por ? `<br>Aprovado por ${esc(pop.aprovado_por)} ✓` : '<br>Ainda não aprovado'}<br>Revisar a cada 6 meses</p></div>
+      </aside></div>`}
+      <div class="cr-tk-pe"><button type="button" class="btn" id="popVoltar">‹ Voltar à tarefa</button><span class="barra">
+        ${!vazio && acesso.admin && !pop.aprovado_em ? '<button type="button" class="btn" id="popAprovar">✓ Aprovar POP</button>' : ''}
+        ${!vazio ? '<button type="button" class="btn" id="popImprimir">🖨 Imprimir</button>' : ''}
+        ${pode ? `<button type="button" class="btn principal" id="popEditar">✏️ ${vazio ? 'Escrever o POP' : 'Editar POP'}</button>` : ''}</span></div>
+    </form>`;
+    if (!d.open) d.showModal();
+    $('popFechar').onclick = () => d.close();
+    $('popVoltar').onclick = voltar;
+    if ($('popEditar')) $('popEditar').onclick = () => abrirPop(t, chave, true);
+    if ($('popImprimir')) $('popImprimir').onclick = () => { document.body.classList.add('qa-imprimindo-pop'); window.print(); setTimeout(() => document.body.classList.remove('qa-imprimindo-pop'), 500); };
+    if ($('popAprovar')) $('popAprovar').onclick = async () => {
+      const novo = { ...pop, aprovado_por: acesso.nome || acesso.email || '', aprovado_em: hoje() };
+      const r = await gravar('cron_tarefas', 'id', { ...t, pop: novo }); t.pop = novo; recado(r); abrirPop(t, chave);
+    };
+    return;
+  }
+  // ---- edição ----
+  const passoHtml = (p, k) => `<div class="qa-pe-passo" data-k="${k}"><span class="n">${k + 1}</span>
+      <div class="tx"><input class="qa-pe-tit" maxlength="90" value="${esc(p.titulo || '')}" placeholder="Nome do passo (ex.: Abrir a tela de lançamento)">
+      <textarea class="qa-pe-txt" rows="2" maxlength="600" placeholder="Explique em uma ou duas linhas">${esc(p.texto || '')}</textarea>
+      <span class="qa-pe-bts"><button type="button" class="cr-tk-link" data-sobe="${k}" ${k ? '' : 'disabled'}>↑</button><button type="button" class="cr-tk-link" data-desce="${k}">↓</button><button type="button" class="cr-tk-link perigo" data-tira="${k}">tirar passo</button></span></div>
+      <label class="qa-pe-img${p.img ? ' tem' : ''}" tabindex="0" data-img="${k}" title="Clique e cole o print (Ctrl+V) ou toque para escolher foto">${p.img ? `<img src="${p.img}" alt="">` : '<span>📋 Clique aqui e cole o print (Ctrl+V)<br>ou toque para tirar foto</span>'}<input type="file" accept="image/*" capture="environment" hidden></label></div>`;
+  const desenharEd = () => {
+    d.innerHTML = `<form method="dialog" class="qa-pop ed">${cab}
+      <div class="qa-pe">
+        <label class="campo plena">Objetivo — para que serve esta tarefa<textarea id="peObj" rows="2" maxlength="400">${esc(pop.objetivo || '')}</textarea></label>
+        <div id="pePassos">${pop.passos.map(passoHtml).join('')}</div>
+        <button type="button" class="qa-pe-add" id="peAdd">＋ Adicionar passo</button>
+        <label class="campo plena">⚠ Se der problema — o que fazer<textarea id="peProb" rows="3" maxlength="800" placeholder="Ex.: boletim sem assinatura → não lance, coloque na baia Anomalia e registre a anomalia">${esc(pop.problema || '')}</textarea></label>
+        <div class="grade">
+          <label class="campo">O que precisa<input id="pePrec" maxlength="200" value="${esc(pop.precisa || '')}" placeholder="Acesso ao sistema, pacote…"></label>
+          <label class="campo">Tempo médio<input id="peTempo" maxlength="60" value="${esc(pop.tempo || '')}" placeholder="40 min"></label>
+        </div>
+        <div class="campo plena">Links (pasta do Drive, tela do sistema, fluxo)<div id="peLinks">${pop.links.map((l, k) => `<div class="qa-pe-link"><input data-lr="${k}" maxlength="60" value="${esc(l.rot || '')}" placeholder="Nome"><input data-lu="${k}" maxlength="400" value="${esc(l.url || '')}" placeholder="https://…"><button type="button" class="cr-tk-link perigo" data-ltira="${k}">×</button></div>`).join('')}</div><button type="button" class="cr-tk-link" id="peLinkAdd">+ link</button></div>
+        <p class="dica">Os prints ficam guardados junto com a tarefa. Ao salvar, o POP volta para "aguardando aprovação".</p>
+      </div>
+      <div class="cr-tk-pe"><button type="button" class="btn" id="peCancelar">Cancelar</button><button type="button" class="btn principal" id="peSalvar">Salvar POP</button></div></form>`;
+    if (!d.open) d.showModal();
+    $('popFechar').onclick = () => d.close();
+    $('peCancelar').onclick = () => abrirPop(t, chave);
+    const lerCampos = () => {
+      pop.objetivo = limpo($('peObj').value); pop.problema = limpo($('peProb').value);
+      pop.precisa = limpo($('pePrec').value); pop.tempo = limpo($('peTempo').value);
+      d.querySelectorAll('.qa-pe-passo').forEach(el => { const k = +el.dataset.k; pop.passos[k].titulo = limpo(el.querySelector('.qa-pe-tit').value); pop.passos[k].texto = limpo(el.querySelector('.qa-pe-txt').value); });
+      d.querySelectorAll('[data-lr]').forEach(el => { pop.links[+el.dataset.lr].rot = limpo(el.value); });
+      d.querySelectorAll('[data-lu]').forEach(el => { pop.links[+el.dataset.lu].url = limpo(el.value); });
+    };
+    $('peAdd').onclick = () => { lerCampos(); pop.passos.push({ titulo: '', texto: '', img: '' }); desenharEd(); d.querySelector('.qa-pe-passo:last-child .qa-pe-tit')?.focus(); };
+    $('peLinkAdd').onclick = () => { lerCampos(); pop.links.push({ rot: '', url: '' }); desenharEd(); };
+    d.querySelectorAll('[data-ltira]').forEach(b => b.onclick = () => { lerCampos(); pop.links.splice(+b.dataset.ltira, 1); desenharEd(); });
+    d.querySelectorAll('[data-tira]').forEach(b => b.onclick = () => { lerCampos(); if (confirm('Tirar este passo?')) { pop.passos.splice(+b.dataset.tira, 1); desenharEd(); } });
+    d.querySelectorAll('[data-sobe]').forEach(b => b.onclick = () => { lerCampos(); const k = +b.dataset.sobe; if (k) { [pop.passos[k - 1], pop.passos[k]] = [pop.passos[k], pop.passos[k - 1]]; desenharEd(); } });
+    d.querySelectorAll('[data-desce]').forEach(b => b.onclick = () => { lerCampos(); const k = +b.dataset.desce; if (k < pop.passos.length - 1) { [pop.passos[k + 1], pop.passos[k]] = [pop.passos[k], pop.passos[k + 1]]; desenharEd(); } });
+    const porImg = async (k, arq) => {
+      if (!arq || !/^image\//.test(arq.type)) return;
+      try { lerCampos(); pop.passos[k].img = await reduzirImg(arq); desenharEd(); } catch (e) { alert('Não deu para usar essa imagem: ' + e.message); }
+    };
+    d.querySelectorAll('[data-img]').forEach(el => {
+      const k = +el.dataset.img, inp = el.querySelector('input[type=file]');
+      inp.onchange = () => porImg(k, inp.files[0]);
+      el.onpaste = ev => { const f = [...(ev.clipboardData?.items || [])].find(i => i.type.startsWith('image/'))?.getAsFile(); if (f) { ev.preventDefault(); porImg(k, f); } };
+    });
+    // colar com Ctrl+V em qualquer lugar do POP: vai para o último passo sem print (ou cria um passo novo)
+    d.onpaste = ev => {
+      if (ev.target.closest?.('[data-img]') || ev.defaultPrevented) return;
+      const f = [...(ev.clipboardData?.items || [])].find(i => i.type.startsWith('image/'))?.getAsFile();
+      if (!f) return;
+      ev.preventDefault(); lerCampos();
+      let k = pop.passos.findIndex(p => !p.img);
+      if (k < 0) { pop.passos.push({ titulo: '', texto: '', img: '' }); k = pop.passos.length - 1; }
+      porImg(k, f);
+    };
+    $('peSalvar').onclick = async () => {
+      lerCampos();
+      pop.passos = pop.passos.filter(p => p.titulo || p.texto || p.img);
+      pop.links = pop.links.filter(l => l.url);
+      const novo = { ...pop, escrito_por: acesso.nome || acesso.email || '', escrito_em: hoje(), aprovado_por: null, aprovado_em: null };
+      const r = await gravar('cron_tarefas', 'id', { ...t, pop: novo });
+      t.pop = novo; d.onpaste = null; recado(r); abrirPop(t, chave);
+    };
+  };
+  desenharEd();
 }
 function escolhaPessoa() {
   const ps = pessoasAtivas();
@@ -5014,7 +5389,9 @@ function abrirTarefa(chave) {
             : `<span class="cr-tk-chip data ${r.cls} fixo">📅 ${it.comeca ? `${esc(brCurto(it.comeca))} → ${esc(brCurto(it.data))} · ${esc(r.txt.replace(/^prazo \S+ · /, '').replace(/^de \S+ a \S+$/, 'ainda não começou'))}` : `${esc(br(it.data))} · ${esc(r.txt)}`}</span>`}
           ${edita ? `<label class="cr-tk-chip sel">🔁 <span>${repTxt} ▾</span><select id="tkRep" aria-label="Repete">
               ${opcoesRep(t)}</select></label>
-            <label class="cr-tk-chip sel">🏷 <span>${esc(areaDe(t.area || 'esc').nome)} ▾</span><select id="tkArea" aria-label="Área">${Object.entries(AREAS_C).map(([k, a]) => `<option value="${k}" ${(t.area || 'esc') === k ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></label>` : ''}
+            <label class="cr-tk-chip sel">🏷 <span>${esc(areaDe(t.area || 'esc').nome)} ▾</span><select id="tkArea" aria-label="Área">${Object.entries(AREAS_C).map(([k, a]) => `<option value="${k}" ${(t.area || 'esc') === k ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></label>
+            <label class="cr-tk-chip sel qa-setor-chip"${setorDe(t.setor) ? ` style="background:${setorDe(t.setor).cor};color:${setorDe(t.setor).tx}"` : ''}>🗂 <span>${t.setor ? esc(t.setor) : 'Setor'} ▾</span><select id="tkSetor" aria-label="Setor do quadro">${opcoesSetor(t.setor || '')}</select></label>
+            <span class="cr-tk-chip qa-cod-chip"># <input id="tkCod" maxlength="12" value="${esc(t.codigo || '')}" placeholder="Código (GC-01)" aria-label="Código do quadro"></span>` : ''}
         </div>
         ${edita ? `<div class="cr-tk-vl" id="tkRs" ${est.rsAberto === it.chave ? '' : 'hidden'}><b>Quem é responsável?</b>${pessoasAtivas().map(x => `<label class="${lista.includes(x.id) ? 'on' : ''}"><input type="checkbox" data-rs="${esc(x.id)}" ${lista.includes(x.id) ? 'checked' : ''}>${avatar(x.id)}<span>${esc(x.nome)}</span></label>`).join('')}</div>` : ''}
         ${it.multi ? `<div class="cr-tk-rot">Quem já fez${rep ? ' (desta vez)' : ''} · ${esc(textoParte(it))}</div><div class="cr-tk-vp">${it.resps.map(x => { const ok = it.partes[x] || it.sit === 'feito'; return `<label class="${ok ? 'on' : ''}"><input type="checkbox" data-parte="${esc(x)}" ${ok ? 'checked' : ''}><span>${esc(primNome(x))}<small>${it.partes[x] ? 'concluiu ' + esc(brCurto(it.partes[x])) : ok ? 'concluída' : 'falta'}</small></span></label>`; }).join('')}</div>` : ''}
@@ -5064,6 +5441,7 @@ function abrirTarefa(chave) {
           <button type="button" class="cr-tk-ab${t.lembrete_hora ? ' on' : ''}" id="tkAddLemb">⏰ Lembrete${t.lembrete_hora ? ' ' + esc(horaCurta(t.lembrete_hora)) : ''}</button>
           <button type="button" class="cr-tk-ab" id="tkAddRep">🔁 Repetir</button>
           ${podePriv ? `<button type="button" class="cr-tk-ab priv${t.privada ? ' on' : ''}" id="tkPriv" aria-pressed="${!!t.privada}">👁 Só eu vejo${t.privada ? ' ✓' : ''}</button>` : ''}` : ''}
+        ${t ? `<div class="cr-tk-rot">POP — como fazer</div><button type="button" class="cr-tk-ab pop${temPop(t) ? ' on' : ''}" id="tkPop">📘 ${temPop(t) ? 'Ver o POP' + (t.pop?.aprovado_em ? ' ✓' : '') : edita ? 'Escrever o POP' : 'Sem POP ainda'}</button>` : ''}
         <div class="cr-tk-rot">Ações</div>
         ${it.sit !== 'feito' ? '<button type="button" class="cr-tk-ab ok" id="tkFeito">✓ Concluir</button>' : ''}
         ${it.sit !== 'feito' && it.sit !== 'bloqueado' ? `<button type="button" class="cr-tk-ab foco${it.focoEm ? ' on' : ''}" id="tkFoco">🎯 ${it.focoEm ? 'Tirar do foco' : 'Foco do dia'}</button>` : ''}
@@ -5091,6 +5469,11 @@ function abrirTarefa(chave) {
   $('tkFechar').onclick = () => d.close();
   ligarCk(d, it);
   ligarCo(d, it);
+  // Quadro do Administrativo: setor e código (16/12/2026)
+  if ($('tkSetor')) $('tkSetor').onchange = async e => { await salvarT({ setor: e.target.value || null }); reabrir(); };
+  if ($('tkCod')) { $('tkCod').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } };
+    $('tkCod').onblur = async e => { const v = limpo(e.target.value).toUpperCase() || null; e.target.value = v || ''; if (v !== (t.codigo || null)) await salvarT({ codigo: v }); }; }
+  if ($('tkPop')) $('tkPop').onclick = () => abrirPop(t, it.chave, edita && !temPop(t));
 
   // nome
   const tit = $('tkTit');
@@ -5294,6 +5677,7 @@ function abrirItem(chave) {
       <div class="campo plena cr-ckr-campo">Checklist <small class="dica">(opcional)</small><div id="crCkRasc"></div></div>
       <label class="campo">${rep ? 'Começa em' : 'Data'}<input type="date" id="crData" required value="${esc(t?.data || (opc.area ? hoje() : est.dia) || hoje())}"></label>
       <label class="campo">Área<select id="crAreaT">${Object.entries(AREAS_C).map(([k, a]) => `<option value="${k}" ${(t?.area || areaIni) === k ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></label>
+      <label class="campo">Setor do quadro<select id="crSetorT">${opcoesSetor(t?.setor || opc.setor || '')}</select></label>
       <label class="campo">Repete<select id="crRep">
         ${opcoesRep(t)}
       </select></label>
@@ -5397,6 +5781,7 @@ function abrirItem(chave) {
         criado_por: t?.criado_por || acesso.nome || acesso.email || null,
         privada: t?.privada || false, dono_email: t?.dono_email || meuEmail() || null,
         se_atrasar: recorrencia !== 'nenhuma' && $('crSeAtr') ? $('crSeAtr').value : (t?.se_atrasar || 'vez'),
+        setor: $('crSetorT') ? ($('crSetorT').value || null) : (t?.setor ?? null),
       };
       if ($('crPriv')) {
         base.privada = $('crPriv').checked;

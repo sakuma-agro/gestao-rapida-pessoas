@@ -12,7 +12,7 @@ Cada login vê só as áreas liberadas para ele (área **LOP - Principal → Usu
 
 | Área | O que tem |
 |---|---|
-| Rastro | Tarefas e prazos de todas as áreas: calendário, Kanban, lembrete no celular |
+| Rastro | Tarefas e prazos de todas as áreas: calendário, Kanban, lembrete no celular · Quadro do Administrativo (mapa por departamento, carga do mês por pessoa, anomalias; filtros atrasadas/concluídas/avulsas e dia a dia) · POP dentro do cartão da tarefa |
 | Compras | Pedir compra · Meus pedidos · Quadro do comprador (QR code na parede) |
 | Evento Cultura | Fotos e vídeos dos eventos de cultura, por ano |
 | Pessoas | Cadastros de funcionários · RH · DP (jornada, boletins, férias, empréstimos, holerites, ticket, folha de ponto) |
