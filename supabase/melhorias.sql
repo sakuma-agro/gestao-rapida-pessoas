@@ -1,6 +1,6 @@
 -- Melhorias e anomalias do LOP (16/12/2026, pedido do Guilherme).
 -- Quem tem login envia, de qualquer tela, o print + a descrição (botão 💡 no topo).
--- O Claude lê os novos todo dia útil (tarefa agendada), escreve a análise em `analise`
+-- O Claude só lê e analisa depois de perguntar ao Guilherme (regra dele, 16/12/2026); escreve em `analise`
 -- e passa para 'aguardando'. O admin decide em LOP - Principal › Melhorias e anomalias.
 -- Situações: recebida → em_analise → aguardando → aprovada / ajuste → publicada;
 --            ou resolvida (não era erro do app) / recusada.

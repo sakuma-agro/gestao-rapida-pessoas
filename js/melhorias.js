@@ -2,9 +2,10 @@
 //
 // Pedido do Guilherme: em vez de mandar print no grupo do WhatsApp, quem usa o
 // LOP envia de qualquer tela a melhoria ou a anomalia — print + descrição — pelo
-// botão 💡 do topo. O Claude lê os novos todo dia útil (tarefa agendada),
-// confere no app e no banco e escreve a análise; o admin decide em
-// LOP - Principal › Melhorias e anomalias. Nada é publicado sem o ok dele.
+// botão 💡 do topo. Regra dele (16/12/2026): o Claude SÓ lê e mexe nos
+// pedidos registrados depois de perguntar a ele — nada automático. Quando ele
+// autoriza, o Claude confere no app e no banco e escreve a análise; o admin
+// decide em LOP - Principal › Melhorias e anomalias. Nada é publicado sem o ok dele.
 //
 // Tabela app_melhorias (supabase/melhorias.sql). Print no Drive:
 // lop/melhoria/<id>/… (função arquivos). Quem enviou vê os próprios pedidos e
@@ -222,7 +223,7 @@ export async function desenharPainelMelhorias(el) {
     : filtro === 'aguardando' ? l.filter(r => r.situacao === 'aguardando') : l;
   el.innerHTML = `<div class="cartao ml-painel">
     <h2 class="ml-tit">Melhorias e anomalias</h2>
-    <p class="dica">Enviadas pelo botão 💡 do topo. O Claude analisa todo dia útil; aqui você decide. Nada é publicado sem o seu ok.</p>
+    <p class="dica">Enviadas pelo botão 💡 do topo. O Claude só analisa quando você autorizar; aqui você decide. Nada é publicado sem o seu ok.</p>
     <div class="ml-kpis">
       <button type="button" class="ml-kpi ${filtro === 'abertas' ? 'ativo' : ''}" data-filtro="abertas"><b>${conta(r => ['recebida', 'em_analise'].includes(r.situacao))}</b><small>Recebidas</small></button>
       <button type="button" class="ml-kpi ml-kpi-alerta ${filtro === 'aguardando' ? 'ativo' : ''}" data-filtro="aguardando"><b>${conta(r => r.situacao === 'aguardando')}</b><small>Aguardando você</small></button>
@@ -249,7 +250,7 @@ async function decidir(el, id, sit) {
   if (resposta && resposta.trim()) mud.resposta = resposta.trim();
   const { error } = await estado.cliente.from('app_melhorias').update(mud).eq('id', id);
   if (error) { toast('Não foi possível gravar: ' + error.message); return; }
-  toast(sit === 'aprovada' ? 'Aprovada. Entra na próxima leitura do Claude para publicar.' : 'Gravado.');
+  toast(sit === 'aprovada' ? 'Aprovada. Peça ao Claude para publicar.' : 'Gravado.');
   desenharPainelMelhorias(el);
 }
 
