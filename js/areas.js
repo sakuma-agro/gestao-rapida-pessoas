@@ -8,6 +8,7 @@
 // deste app — a moldura pede o token ao cliente daqui (window.grCliente).
 //
 // Área nova no futuro: um item em AREAS e a regra dela em liberada().
+import { desenharPainelMelhorias } from './melhorias.js';
 import { estado } from './store.js';
 import { desenharBackupInicio } from './backup.js';
 import { desenharFraseInicio, desenharAlertaAtividade } from './reuniao.js';
@@ -816,7 +817,20 @@ function desenharPrincipal() {
       <img src="icons/area-usuarios.v3.svg" alt="">
       <span class="ar-txt"><b>Usuários - Acessos</b></span>
     </button>
+    <button type="button" class="ar-cartao arb-tile" id="cfHubMelhorias" title="Melhorias e anomalias enviadas pelo botão 💡">
+      <img src="icons/area-melhorias.v1.svg" alt="">
+      <span class="ar-txt"><b>Melhorias e anomalias</b></span>
+    </button>
     <div id="cfHubBackup"></div>`;
+  /* 16/12/2026: Melhorias e anomalias do LOP (js/melhorias.js) — painel abaixo dos ícones. */
+  let painel = $('mlPainelPrincipal');
+  if (!painel) { painel = document.createElement('div'); painel.id = 'mlPainelPrincipal'; hub.after(painel); }
+  painel.hidden = true;
+  $('cfHubMelhorias').addEventListener('click', () => {
+    painel.hidden = !painel.hidden;
+    $('cfHubMelhorias').classList.toggle('cf-hub-ativo', !painel.hidden);
+    if (!painel.hidden) desenharPainelMelhorias(painel);
+  });
   $('cfHubUsuarios').addEventListener('click', () => {
     conteudo.hidden = !conteudo.hidden;
     $('cfHubUsuarios').classList.toggle('cf-hub-ativo', !conteudo.hidden);

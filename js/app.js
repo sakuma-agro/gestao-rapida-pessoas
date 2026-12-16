@@ -33,6 +33,7 @@ import { abrirRevisoesFicha } from './ficha-revisoes.js';
 import { abrirReuniao, TELAS_REUNIAO, limparReuniao, pendentesReuniao, sincronizarReuniao } from './reuniao.js';
 import { abrirCronograma, pendentesCronograma, enviarFila as enviarFilaCron } from './cronograma.js';
 import { abrirCompras } from './compras.js';
+import { ligarMelhorias } from './melhorias.js';   // Melhorias e anomalias do LOP (16/12/2026)
 import { abrirEventoCultura } from './evento-cultura.js';
 import { ligarAso, abrirFuncoes, ligarRiscos, abrirRiscos } from './aso.js';
 import { ligarRelExames, abrirRelExames, abrirAsoPadrao } from './sst-exames-rel.js';
@@ -377,6 +378,7 @@ $('formLogin').addEventListener('submit', async ev => {
 /* A logo da LOP e o nome do sistema, no alto, levam à escolha das áreas; a
    etiqueta da área leva ao início dela (js/areas.js, 09/10/2026). */
 ligarAreas(abrirAba);
+ligarMelhorias();
 
 /* Trocar a própria senha já logado. Usa a mesma tela do link do e-mail —
    é o caminho que não depende do e-mail de recuperação chegar certo. */
