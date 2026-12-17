@@ -161,9 +161,17 @@ const idadeLeitura = e => e.leitura_data ? diasEntre(String(e.leitura_data).slic
 const marcadasAh = new Set();
 
 /* Em que faixa a máquina cai. Serve para o filtro da tela e para as caixas
-   do resumo somarem o total: quem nunca foi lançado sai da de 30 dias,
-   senão aparece nas duas e a conta não fecha. */
+   do resumo somarem o total: cada máquina cai em uma faixa só, senão
+   aparece em duas e a conta não fecha.
+
+   17/12/2026: quem é lançado à mão sai das faixas de idade e vai para a
+   sua própria. Das 30 atrasadas, 20 estavam marcadas no cadastro como
+   "a leitura não vem da importação" — carros, motos e máquinas de
+   reserva, que não existem no relatório do Agro e nunca vão existir.
+   Misturadas, faziam o número vermelho não querer dizer nada. Separadas,
+   "mais de 30 dias" passa a ser problema de verdade: 10, não 30. */
 const faixaDe = e => {
+  if (e && e.leitura_por_importacao === false) return 'mao';
   const d = idadeLeitura(e);
   return d === Infinity ? 'nunca' : d >= 30 ? 'vm' : d >= 7 ? 'am' : 'ok';
 };
@@ -177,6 +185,7 @@ const FAIXAS_AH = [
   ['am',    '7 a 30 dias',     'am'],
   ['vm',    'mais de 30 dias', 'vm'],
   ['nunca', 'nunca lançado',   'vm'],
+  ['mao',   'à mão',           ''],   // não vem do Agro: é daqui que sai a prancheta
 ];
 
 /* Como o recorte se chama no papel. */
@@ -185,6 +194,7 @@ const TITULO_FAIXA = {
   am:    'Máquinas de 7 a 30 dias sem lançamento',
   vm:    'Máquinas há mais de 30 dias sem lançamento',
   nunca: 'Máquinas que nunca tiveram lançamento',
+  mao:   'Máquinas de lançamento à mão',
 };
 
 const listaFiltrada = local => {
@@ -214,7 +224,9 @@ function painelUltimos(local) {
   const todas = listaUltimos(local);          // para as caixas contarem tudo
   const lista = listaFiltrada(local);         // o que a tabela mostra
   const conta = f => todas.filter(e => faixaDe(e) === f).length;
-  const velhas = todas.filter(e => idade(e) >= 7).length;
+  // As de lançamento à mão ficam fora: elas não dependem do Agro, então
+  // somá-las aqui faria o aviso acusar atraso que ninguém pode resolver.
+  const velhas = todas.filter(e => faixaDe(e) !== 'mao' && idade(e) >= 7).length;
   return `<div class="ah-cartao ah-painel">
     <div class="ah-painel-top"><b>Último horímetro de cada máquina · ${esc(local.nome)}</b>
       <span>${todas.length} máquinas${velhas ? ` · <em class="ah-velho">${velhas} com mais de 7 dias</em>` : ' · todas em dia'}</span>
@@ -224,7 +236,7 @@ function painelUltimos(local) {
       </span></div>
     <div class="ah-faixas">${FAIXAS_AH.map(([id, nome, cor]) => {
       const n = conta(id);
-      if (!n && id === 'nunca') return '';   // só atrapalha quando é zero
+      if (!n && (id === 'nunca' || id === 'mao')) return '';   // só atrapalha quando é zero
       return `<button type="button" class="ah-faixa ${cor}${filtroAh === id ? ' on' : ''}" data-faixa="${id}"
         aria-pressed="${filtroAh === id}"><b>${n}</b><span>${nome}</span></button>`;
     }).join('')}</div>
@@ -233,7 +245,10 @@ function painelUltimos(local) {
       <th class="ah-marca"><input type="checkbox" id="ah-marca-todas" aria-label="Marcar todas"${marcadasAh.size && marcadasAh.size === lista.length ? ' checked' : ''}></th>
       <th>Máquina</th><th class="num">Último</th><th>Data</th><th>Há</th></tr></thead><tbody>
     ${lista.map(e => { const d = idade(e), u = unidadeDe(e);
-      const cls = d === Infinity || d >= 30 ? 'ah-r' : d >= 7 ? 'ah-y' : '';
+      // Quem é lançado à mão não fica vermelho: não está atrasada, é o jeito
+      // dela. Pintar de alarme o que ninguém pode resolver pelo Agro só
+      // ensina a ignorar a cor.
+      const cls = faixaDe(e) === 'mao' ? '' : d === Infinity || d >= 30 ? 'ah-r' : d >= 7 ? 'ah-y' : '';
       return `<tr class="${cls}">
         <td class="ah-marca"><input type="checkbox" data-marca="${esc(e.id)}"${marcadasAh.has(e.id) ? ' checked' : ''} aria-label="Marcar ${esc(e.codigo)}"></td>
         <td><span class="codigo">${esc(e.codigo)}</span> ${esc(e.descricao || '')}</td>
