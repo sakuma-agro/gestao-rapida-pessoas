@@ -160,9 +160,42 @@ const idadeLeitura = e => e.leitura_data ? diasEntre(String(e.leitura_data).slic
    significa a folha inteira, que é o caso de sempre. */
 const marcadasAh = new Set();
 
-/* As máquinas que vão para o papel: as marcadas, ou todas. */
-function paraImprimir(local) {
+/* Em que faixa a máquina cai. Serve para o filtro da tela e para as caixas
+   do resumo somarem o total: quem nunca foi lançado sai da de 30 dias,
+   senão aparece nas duas e a conta não fecha. */
+const faixaDe = e => {
+  const d = idadeLeitura(e);
+  return d === Infinity ? 'nunca' : d >= 30 ? 'vm' : d >= 7 ? 'am' : 'ok';
+};
+
+/* Faixa escolhida no resumo (17/12/2026, pedido dele: "máquinas acima de 30
+   dias sem lançamento, para escrever à mão"). Nada escolhido = tudo. */
+let filtroAh = null;
+
+const FAIXAS_AH = [
+  ['ok',    'em dia',          ''],
+  ['am',    '7 a 30 dias',     'am'],
+  ['vm',    'mais de 30 dias', 'vm'],
+  ['nunca', 'nunca lançado',   'vm'],
+];
+
+/* Como o recorte se chama no papel. */
+const TITULO_FAIXA = {
+  ok:    'Máquinas em dia',
+  am:    'Máquinas de 7 a 30 dias sem lançamento',
+  vm:    'Máquinas há mais de 30 dias sem lançamento',
+  nunca: 'Máquinas que nunca tiveram lançamento',
+};
+
+const listaFiltrada = local => {
   const lista = listaUltimos(local);
+  return filtroAh ? lista.filter(e => faixaDe(e) === filtroAh) : lista;
+};
+
+/* As máquinas que vão para o papel: o que o filtro deixou e, dentro disso,
+   as marcadas — ou todas as do filtro, quando nada está marcado. */
+function paraImprimir(local) {
+  const lista = listaFiltrada(local);
   return marcadasAh.size ? lista.filter(e => marcadasAh.has(e.id)) : lista;
 }
 
@@ -178,15 +211,24 @@ function painelUltimos(local) {
   const maqs = maquinasComMostrador(local.id).filter(e => typeof noGrupo !== 'function' || noGrupo(e));
   if (!maqs.length) return '';
   const idade = idadeLeitura;
-  const lista = listaUltimos(local);
-  const velhas = lista.filter(e => idade(e) >= 7).length;
+  const todas = listaUltimos(local);          // para as caixas contarem tudo
+  const lista = listaFiltrada(local);         // o que a tabela mostra
+  const conta = f => todas.filter(e => faixaDe(e) === f).length;
+  const velhas = todas.filter(e => idade(e) >= 7).length;
   return `<div class="ah-cartao ah-painel">
     <div class="ah-painel-top"><b>Último horímetro de cada máquina · ${esc(local.nome)}</b>
-      <span>${lista.length} máquinas${velhas ? ` · <em class="ah-velho">${velhas} com mais de 7 dias</em>` : ' · todas em dia'}</span>
+      <span>${todas.length} máquinas${velhas ? ` · <em class="ah-velho">${velhas} com mais de 7 dias</em>` : ' · todas em dia'}</span>
       <span class="ah-acoes">
         <button type="button" class="btn-fantasma ah-limpar" id="ah-limpar"${marcadasAh.size ? '' : ' hidden'}>Desmarcar</button>
         <button type="button" class="btn-fantasma ah-imprimir" id="ah-imprimir">${marcadasAh.size ? `Imprimir ${marcadasAh.size} marcada${marcadasAh.size > 1 ? 's' : ''}` : 'Imprimir'}</button>
       </span></div>
+    <div class="ah-faixas">${FAIXAS_AH.map(([id, nome, cor]) => {
+      const n = conta(id);
+      if (!n && id === 'nunca') return '';   // só atrapalha quando é zero
+      return `<button type="button" class="ah-faixa ${cor}${filtroAh === id ? ' on' : ''}" data-faixa="${id}"
+        aria-pressed="${filtroAh === id}"><b>${n}</b><span>${nome}</span></button>`;
+    }).join('')}</div>
+    ${filtroAh ? `<p class="ah-recorte">Mostrando só <b>${esc(TITULO_FAIXA[filtroAh].toLowerCase())}</b> · ${lista.length} de ${todas.length} · <button type="button" class="ah-tudo" id="ah-tudo">ver todas</button></p>` : ''}
     <table class="tabela ah-tab"><thead><tr>
       <th class="ah-marca"><input type="checkbox" id="ah-marca-todas" aria-label="Marcar todas"${marcadasAh.size && marcadasAh.size === lista.length ? ' checked' : ''}></th>
       <th>Máquina</th><th class="num">Último</th><th>Data</th><th>Há</th></tr></thead><tbody>
@@ -201,6 +243,20 @@ function painelUltimos(local) {
     </tbody></table></div>`;
 }
 
+/* Troca a faixa e redesenha SÓ o quadro — refazer a tela inteira perderia
+   o arquivo escolhido e o bloco do Agro logo acima. */
+function trocarFaixa(corpo, local, faixa) {
+  filtroAh = filtroAh === faixa ? null : faixa;
+  const velho = corpo.querySelector('.ah-painel');
+  if (!velho) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = painelUltimos(local);
+  const novo = tmp.firstElementChild;
+  if (!novo) return;
+  velho.replaceWith(novo);
+  ligarMarcacao(corpo, local);
+}
+
 /* Caixinhas do quadro: marcar as máquinas que vão para o papel. */
 function ligarMarcacao(corpo, local) {
   const btImp = corpo.querySelector('#ah-imprimir');
@@ -211,7 +267,9 @@ function ligarMarcacao(corpo, local) {
 
   // Só o rótulo muda; redesenhar o quadro inteiro perderia a rolagem.
   const arrumarBotao = () => {
-    const n = marcadasAh.size;
+    // Conta as que estão à vista: com um filtro ligado, uma marcada que
+    // ficou de fora não vai para o papel, e o botão não pode prometer.
+    const n = caixas.filter(c => c.checked).length;
     btImp.textContent = n ? `Imprimir ${n} marcada${n > 1 ? 's' : ''}` : 'Imprimir';
     const limpar = corpo.querySelector('#ah-limpar');
     if (limpar) limpar.hidden = !n;
@@ -244,6 +302,12 @@ function ligarMarcacao(corpo, local) {
     arrumarBotao();
   };
 
+  for (const b of corpo.querySelectorAll('[data-faixa]')) {
+    b.onclick = () => trocarFaixa(corpo, local, b.dataset.faixa);
+  }
+  const verTodas = corpo.querySelector('#ah-tudo');
+  if (verTodas) verTodas.onclick = () => trocarFaixa(corpo, local, filtroAh);
+
   arrumarBotao();
 }
 
@@ -273,37 +337,27 @@ function folhaUltimos(local) {
   const lista = paraImprimir(local);
   const soAsMarcadas = marcadasAh.size > 0;
   const agora = new Date();
-  // As caixas têm de somar o total: quem nunca foi lançado sai da de 30 dias,
-  // senão aparece nas duas e a conta não fecha.
-  const entre = (de, ate) => lista.filter(e => { const d = idadeLeitura(e); return d >= de && d < ate; }).length;
-  const nunca = lista.filter(e => idadeLeitura(e) === Infinity).length;
   return `<div class="ah-folha">
     <div class="cab">
       <img src="${urlDaqui('../img/sakuma-logo.png')}" alt="SAKUMA Agronegócios">
-      <div class="tit"><h2><small>MANUTENÇÃO · MÁQUINAS E PATRIMÔNIO</small>Último horímetro${soAsMarcadas ? '' : ' de cada máquina'}</h2></div>
+      <div class="tit"><h2><small>MANUTENÇÃO · MÁQUINAS E PATRIMÔNIO</small>${filtroAh ? esc(TITULO_FAIXA[filtroAh]) : soAsMarcadas ? 'Último horímetro' : 'Último horímetro de cada máquina'}</h2></div>
       <div class="cab-dir"><strong>${esc(local.nome)}</strong><span>${agora.toLocaleDateString('pt-BR')} ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>
     </div>
-    <div class="resumo">
-      <div><b>${lista.length}</b>${soAsMarcadas ? 'máquinas escolhidas' : 'máquinas'}</div>
-      <div><b>${entre(0, 7)}</b>em dia</div>
-      <div class="am"><b>${entre(7, 30)}</b>7 a 30 dias</div>
-      <div class="vm"><b>${entre(30, Infinity)}</b>mais de 30 dias</div>
-      ${nunca ? `<div class="vm"><b>${nunca}</b>nunca lançado</div>` : ''}
-    </div>
+    <p class="qtd">${lista.length} ${lista.length === 1 ? 'máquina' : 'máquinas'}${soAsMarcadas ? ' escolhidas' : ''}</p>
     <table class="lst"><thead><tr>
-      <th>Máquina</th><th class="num">Último</th><th>Data</th><th>Há</th><th class="vis">Conferido</th>
+      <th>Máquina</th><th class="num">Último</th><th>Data</th><th>Há</th>
+      <th class="vis">Horímetro / km hoje</th><th class="vis2">Data</th>
     </tr></thead><tbody>
     ${lista.map(e => { const d = idadeLeitura(e), u = unidadeDe(e);
-      const cls = d >= 30 ? 'vm' : d >= 7 ? 'am' : '';
-      return `<tr class="${cls}">
+      return `<tr>
         <td><span class="cod">${esc(e.codigo)}</span> ${esc(e.descricao || '')}</td>
         <td class="num"><b>${leituraDe(e) != null ? nHoras(leituraDe(e)) + ' ' + u : '—'}</b></td>
         <td>${e.leitura_data ? formatarData(e.leitura_data) : '—'}</td>
         <td>${d === Infinity ? 'nunca lançado' : d === 0 ? 'hoje' : d === 1 ? 'ontem' : d + ' dias'}</td>
-        <td class="vis"></td></tr>`; }).join('')}
+        <td class="vis"></td><td class="vis2"></td></tr>`; }).join('')}
     </tbody></table>
     <div class="rod">
-      <span>Amarelo: mais de 7 dias sem leitura. Vermelho: mais de 30.</span>
+      <span>Anote o horímetro no pátio e lance depois no app.</span>
       <span class="rod-lop"><img src="${urlDaqui('../img/lop-marca.png')}" alt="LOP"><span>Inteligência para o agronegócio</span></span>
     </div>
   </div>`;
@@ -337,7 +391,7 @@ const ESTILO_FOLHA_AH = `#ah-folha{display:none}
   html,body.imprimindo-ah{margin:0 !important;padding:0 !important;background:#fff !important}
   body.imprimindo-ah > *:not(#ah-folha){display:none !important}
   body.imprimindo-ah #ah-folha{display:block !important}
-  .ah-folha{background:#fff;color:#3F3B36;font-size:10pt;line-height:1.15;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  .ah-folha{background:#fff;color:#3F3B36;font-size:10pt;line-height:1.15;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:4mm;box-sizing:border-box}
   .ah-folha .cab{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:3px solid #84BD00;padding-bottom:6px;margin-bottom:8px}
   .ah-folha .cab img{height:34px;width:auto}
   .ah-folha .cab h2{margin:0;font-size:13pt;color:#5C4733;line-height:1.1}
@@ -345,21 +399,16 @@ const ESTILO_FOLHA_AH = `#ah-folha{display:none}
   .ah-folha .cab-dir{text-align:right;white-space:nowrap}
   .ah-folha .cab-dir strong{display:block;font-size:11pt;color:#5C4733}
   .ah-folha .cab-dir span{font-size:8pt;color:#8A8178}
-  .ah-folha .resumo{display:flex;gap:8px;margin:0 0 8px}
-  .ah-folha .resumo div{flex:1;border:1px solid #DED8D0;border-radius:4px;padding:5px 8px;text-align:center;font-size:8pt;color:#8A8178}
-  .ah-folha .resumo div b{display:block;font-size:14pt;color:#3F3B36}
-  .ah-folha .resumo div.am b{color:#8A6400}
-  .ah-folha .resumo div.vm b{color:#C0392B}
+  .ah-folha .qtd{margin:0 0 6px;font-size:9pt;color:#8A8178}
   .ah-folha table.lst{width:100%;border-collapse:collapse;font-size:9pt}
   .ah-folha table.lst thead{display:table-header-group}
   .ah-folha table.lst th{text-align:left;font-size:7.5pt;letter-spacing:.05em;color:#8A8178;border-bottom:1px solid #DED8D0;padding:3px 5px;text-transform:uppercase}
-  .ah-folha table.lst td{padding:2.6px 5px;border-bottom:1px solid #EFEBE5}
+  .ah-folha table.lst td{padding:6.5px 5px;border-bottom:1px solid #EFEBE5}
   .ah-folha table.lst tr{break-inside:avoid;page-break-inside:avoid}
   .ah-folha table.lst .num{text-align:right;white-space:nowrap}
   .ah-folha table.lst .cod{font-weight:bold;color:#5C4733}
-  .ah-folha table.lst .vis{width:22mm;border-left:1px solid #DED8D0}
-  .ah-folha table.lst tr.am td{background:#FFF8E6}
-  .ah-folha table.lst tr.vm td{background:#FDEDEA}
+  .ah-folha table.lst .vis{width:26mm;border-left:1px solid #DED8D0}
+  .ah-folha table.lst .vis2{width:17mm;border-left:1px solid #DED8D0}
   .ah-folha .rod{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding-top:5px;border-top:1px solid #DED8D0;font-size:7.5pt;color:#8A8178}
   .ah-folha .rod-lop{display:flex;align-items:center;gap:5px}
   .ah-folha .rod-lop img{height:15px;width:auto}
