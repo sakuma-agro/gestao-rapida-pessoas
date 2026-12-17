@@ -1665,3 +1665,31 @@ tr.ir-volta td{color:var(--cinza-claro)}
 .ps-f-ass{display:flex;gap:40px;margin-top:34px}.ps-f-ass span{flex:1;border-top:1px solid #51534A;text-align:center;padding-top:3px;font-size:11.5px}
 .ps-f-pe{position:absolute;bottom:0;left:0;right:0;border-top:1px solid #D3D1C7;padding-top:4px;font-size:10.5px}
 .ps-cfg .ps-avisa{color:#854F0B}
+
+/* Última atualização dos horímetros (17/12/2026, ultima-atualizacao.js) */
+.ua{margin:0 0 16px}
+.ua-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.ua-titulo{font-size:12px;font-weight:bold;color:var(--cinza-claro);text-transform:uppercase;letter-spacing:.3px}
+.ua-quando{font-size:22px;font-weight:bold;color:var(--verde-escuro);margin:2px 0}
+.ua-sub{font-size:13px;color:var(--cinza);margin-top:3px}
+.ua-auto{color:var(--ok);font-weight:bold}
+.ua-erro{color:var(--urgente);font-weight:bold}
+.ua-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
+.ua-k{border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.ua-k b{font-size:22px}.ua-k span{font-size:12px}
+.ua-k.ok{background:#EEF6DC;color:#4C7000}.ua-k.no{background:#FBE3E0;color:#A3332A}
+.ua-k.am{background:#FFF4D6;color:#8A6400}.ua-k.gr{background:#EDEEEA;color:var(--cinza)}
+.ua-sec{font-weight:bold;color:var(--cinza);margin:12px 0 6px}
+.ua-rolar{overflow-x:auto}
+.ua-tab{width:100%}
+.ua-tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:bold}
+.ua-tag.no{background:#FBE3E0;color:#A3332A}.ua-tag.am{background:#FFF4D6;color:#8A6400}.ua-tag.gr{background:#EDEEEA;color:var(--cinza)}
+.ua-hist{margin-top:12px}.ua-hist summary{cursor:pointer;font-weight:bold;color:var(--cinza);padding:6px 0}
+@media (max-width:640px){.ua-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ua-quando{font-size:19px}#ua-agora{width:100%}}
+@media (max-width:640px){
+  .ua-olho thead{display:none}
+  .ua-olho tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--linha)}
+  .ua-olho td{border:0!important;padding:0!important;text-align:left!important}
+  .ua-olho td:first-child,.ua-olho td:last-child{grid-column:1/-1}
+  .ua-olho td[data-r]::before{content:attr(data-r) ": ";color:var(--cinza-claro);font-size:12px}
+}

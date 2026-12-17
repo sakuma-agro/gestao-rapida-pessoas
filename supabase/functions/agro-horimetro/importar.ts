@@ -150,8 +150,20 @@ export interface Resultado {
   usosJaGravados: number;
   semCadastro: string[];
   naoSubiram: number;
+  // Para o painel "Última atualização" (17/12/2026): quem não subiu, quem
+  // deu salto grande e até que dia o Agro tem lançamento.
+  naoSubiramLista: Linha[];
+  saltos: Linha[];
+  agroAte: string | null;
   erro?: string;
 }
+
+// Mais que isto por dia, desde a última leitura, é salto grande. Só avisa:
+// o horímetro sobe mesmo assim.
+const SALTO_POR_DIA = 16;
+
+const diasEntre = (de: string, ate: string) =>
+  Math.round((Date.parse(ate + "T00:00:00Z") - Date.parse(de + "T00:00:00Z")) / 86400000);
 
 export async function importarDoAgro(
   db: Db, conteudo: string, nomeArquivo: string,
@@ -159,6 +171,7 @@ export async function importarDoAgro(
   const vazio: Resultado = {
     aplicada: false, lancamentos: 0, bens: 0, leiturasNovas: 0,
     usosNovos: 0, usosJaGravados: 0, semCadastro: [], naoSubiram: 0,
+    naoSubiramLista: [], saltos: [], agroAte: null,
   };
 
   const lanc = lerRelatorio(conteudo);
@@ -168,7 +181,7 @@ export async function importarDoAgro(
   // uma por vez, aqui não precisa escolher.
   const bens: Linha[] = await db(
     "equipamentos?select=id,codigo,codigo_importacao,unidade_controle," +
-    "rege_preventiva,leitura_atual,status,ativo" +
+    "rege_preventiva,leitura_atual,leitura_data,descricao,status,ativo" +
     "&ativo=not.is.false&status=not.in.(VENDIDO,BAIXADO)",
     {}, "manutencao",
   );
@@ -215,13 +228,30 @@ export async function importarDoAgro(
     }
   }
 
+  const agroAte = datas.length ? [...datas].sort()[datas.length - 1] : null;
+
   // Leitura não anda para trás — a mesma trava do navegador.
   let naoSubiram = 0;
+  const naoSubiramLista: Linha[] = [];
+  const saltos: Linha[] = [];
   const leituras: Linha[] = [];
   for (const x of leituraPorBem.values()) {
-    if (x.bem.leitura_atual != null && x.valor < Number(x.bem.leitura_atual)) {
+    const atualV = x.bem.leitura_atual != null ? Number(x.bem.leitura_atual) : null;
+    const quem = { codigo: x.bem.codigo, descricao: x.bem.descricao ?? null,
+                   valor: x.valor, atual: atualV, data: x.data };
+    if (atualV != null && x.valor < atualV) {
       naoSubiram++;
+      naoSubiramLista.push(quem);
       continue;
+    }
+    // Salto grande: só horímetro (km de carro anda muito mais por dia).
+    const ld = x.bem.leitura_data ? String(x.bem.leitura_data).slice(0, 10) : null;
+    if (atualV != null && ld && unidadeDoBem(x.bem) === "HORIMETRO" && x.valor > atualV) {
+      const dias = Math.max(1, diasEntre(ld, x.data));
+      const porDia = (x.valor - atualV) / dias;
+      if (porDia > SALTO_POR_DIA) {
+        saltos.push({ ...quem, dias, por_dia: Math.round(porDia * 10) / 10 });
+      }
     }
     leituras.push({
       id: await uuidEstavel(x.bem.id + "|" + x.data + "|" + x.valor),
@@ -234,7 +264,7 @@ export async function importarDoAgro(
 
   if (!usos.length && !leituras.length) {
     return { ...vazio, lancamentos: lanc.length, bens: leituraPorBem.size,
-             semCadastro: [...semCadastro], naoSubiram };
+             semCadastro: [...semCadastro], naoSubiram, naoSubiramLista, saltos, agroAte };
   }
 
   datas.sort();
@@ -262,7 +292,7 @@ export async function importarDoAgro(
       leituras.map(l => ({ ...l, importacao_id: imp.id })), 200);
   } catch (e) {
     return { ...vazio, lancamentos: lanc.length, bens: leituraPorBem.size,
-             semCadastro: [...semCadastro], naoSubiram,
+             semCadastro: [...semCadastro], naoSubiram, naoSubiramLista, saltos, agroAte,
              erro: String((e as Error).message || e) };
   }
 
@@ -271,7 +301,7 @@ export async function importarDoAgro(
     // mudou — senão o histórico enche de linha vazia, 12 vezes por dia.
     await db(`importacoes?id=eq.${imp.id}`, { method: "DELETE" }, "manutencao");
     return { ...vazio, lancamentos: lanc.length, bens: leituraPorBem.size,
-             usosJaGravados: usos.length, semCadastro: [...semCadastro], naoSubiram };
+             usosJaGravados: usos.length, semCadastro: [...semCadastro], naoSubiram, naoSubiramLista, saltos, agroAte };
   }
 
   await db(`importacoes?id=eq.${imp.id}`, {
@@ -291,5 +321,8 @@ export async function importarDoAgro(
     usosJaGravados: usos.length - usosNovos,
     semCadastro: [...semCadastro],
     naoSubiram,
+    naoSubiramLista,
+    saltos,
+    agroAte,
   };
 }

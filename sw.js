@@ -3,7 +3,7 @@
 // Estratégia: rede primeiro, cache como reserva.
 // Com internet, o app sempre carrega a versão publicada — nunca fica preso
 // numa versão antiga. Sem internet, cai no que estiver guardado.
-const VERSAO = 'gr-v831';
+const VERSAO = 'gr-v832';
 const ARQUIVOS = [
   './js/temas.js', './img/natal-gorro.v1.png', './img/lop-marca-natal.v1.png', './img/lop-marca-natal-escuro.v1.png',
   './', './index.html', './css/app.css',
@@ -41,7 +41,7 @@ const ARQUIVOS = [
   './manutencoes/', './manutencoes/index.html', './manutencoes/css/app.css',
   './manutencoes/js/config.js', './manutencoes/js/base.js', './manutencoes/js/comum.js',
   './manutencoes/js/acesso.js', './manutencoes/js/maquinas.js', './manutencoes/js/vasos.js', './manutencoes/js/laudos.js', './manutencoes/js/ordens.js',
-  './manutencoes/js/horimetro.js', './manutencoes/js/atualizar-horimetros.js', './manutencoes/js/checklist.js', './manutencoes/js/painel.js', './manutencoes/js/preventivas.js', './manutencoes/js/prev-simples.js', './manutencoes/js/horimetros-lancados.js', './manutencoes/js/vencimentos.js', './manutencoes/js/grupos.js', './manutencoes/js/modelos_ck.js', './manutencoes/js/patrimonio.js',
+  './manutencoes/js/horimetro.js', './manutencoes/js/atualizar-horimetros.js', './manutencoes/js/ultima-atualizacao.js', './manutencoes/js/checklist.js', './manutencoes/js/painel.js', './manutencoes/js/preventivas.js', './manutencoes/js/prev-simples.js', './manutencoes/js/horimetros-lancados.js', './manutencoes/js/vencimentos.js', './manutencoes/js/grupos.js', './manutencoes/js/modelos_ck.js', './manutencoes/js/patrimonio.js',
   // Vistorias e Segurança (14/10/2026): abre sem sinal no campo, como o app avulso abria.
   './icons/mod-vistorias.v1.png',
   /* ícones das áreas (14/10/2026): uma família, cor e símbolo por área */
