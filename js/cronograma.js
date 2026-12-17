@@ -2945,6 +2945,7 @@ const SETORES = [
   { id: 'AMB', nome: 'Ambiental', cor: '#F88A7A', tx: '#fff' },
   { id: 'CERT', nome: 'Certificação', cor: '#3EC6D9', tx: '#fff' },
   { id: 'DP', nome: 'Departamento Pessoal', cor: '#F0418C', tx: '#fff' },
+  { id: 'MAN', nome: 'Manutenção', cor: '#111111', tx: '#fff' },   // 17/12/2026
 ];
 const setorDe = id => SETORES.find(s => s.id === id) || null;
 const opcoesSetor = sel => `<option value="">Sem setor</option>` + SETORES.map(s => `<option value="${s.id}" ${sel === s.id ? 'selected' : ''}>${s.id} · ${esc(s.nome)}</option>`).join('');
@@ -3000,7 +3001,7 @@ function painelQuadro() {
       <b>${esc(t.codigo || '—')}</b> ${esc(nomeCurto(t.titulo))}
       <span class="qa-who">${rs.length ? rs.map(id => esc(ini2(pessoa(id)))).join(' ') : '—'}</span>${temPop(t) ? '<i class="qa-popi" title="Tem POP">📘</i>' : ''}</div>`;
   };
-  const linhaSetor = (s, l) => `<tr><td class="qa-dep">${s ? `<div class="qa-dl" style="background:${s.cor};color:${s.tx}"><b>${s.id}</b><small>${esc(s.nome)}</small></div>` : '<div class="qa-dl sem"><b>Sem setor</b><small>toque no cartão e escolha o setor</small></div>'}</td>
+  const linhaSetor = (s, l) => `<tr><td class="qa-dep">${s ? `<div class="qa-dl"><b style="background:${s.cor};color:${s.tx}">${s.id}</b><small>${esc(s.nome)}</small></div>` : '<div class="qa-dl sem"><b>Sem setor</b><small>toque no cartão e escolha o setor</small></div>'}</td>
     ${COLS_MAPA.map(c => `<td>${l.filter(t => colMapa(t) === c.id).sort((a, b) => String(a.codigo || '~').localeCompare(String(b.codigo || '~'), 'pt-BR', { numeric: true }) || a.titulo.localeCompare(b.titulo, 'pt-BR')).map(cartao).join('')}</td>`).join('')}</tr>`;
   const setoresVer = SETORES.filter(s => !est.qSetor || est.qSetor === s.id);
   const semSetor = noMapa.filter(t => !t.setor);
