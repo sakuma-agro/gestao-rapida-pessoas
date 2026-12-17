@@ -69,8 +69,7 @@ function horimetroArquivo(corpo, local) {
     corpo.querySelector('.ir-arq').firstChild.textContent = '📎 ' + arq.name;
     importarHorimetrosArquivo(arq, corpo.querySelector('#ir-passo'), local.id);
   };
-  const btImp = corpo.querySelector('#ah-imprimir');
-  if (btImp) btImp.onclick = () => imprimirUltimos(local);
+  ligarMarcacao(corpo, local);
   ofereceOAgro(corpo, local);
 }
 
@@ -155,6 +154,18 @@ async function ofereceOAgro(corpo, local) {
    amarelo a partir de 7 dias, vermelho a partir de 30. */
 const idadeLeitura = e => e.leitura_data ? diasEntre(String(e.leitura_data).slice(0, 10), hoje()) : Infinity;
 
+/* Máquinas marcadas para a folha (17/12/2026, pedido dele: "selecionar
+   quais máquinas aparecem"). Fica aqui fora para a marcação sobreviver ao
+   quadro ser redesenhado — mesmo jeito do Check list. Nenhuma marcada
+   significa a folha inteira, que é o caso de sempre. */
+const marcadasAh = new Set();
+
+/* As máquinas que vão para o papel: as marcadas, ou todas. */
+function paraImprimir(local) {
+  const lista = listaUltimos(local);
+  return marcadasAh.size ? lista.filter(e => marcadasAh.has(e.id)) : lista;
+}
+
 /* A lista do painel: as mais atrasadas primeiro. A folha impressa usa esta
    mesma, para o papel sair igual à tela. */
 function listaUltimos(local) {
@@ -172,15 +183,68 @@ function painelUltimos(local) {
   return `<div class="ah-cartao ah-painel">
     <div class="ah-painel-top"><b>Último horímetro de cada máquina · ${esc(local.nome)}</b>
       <span>${lista.length} máquinas${velhas ? ` · <em class="ah-velho">${velhas} com mais de 7 dias</em>` : ' · todas em dia'}</span>
-      <button type="button" class="btn-fantasma ah-imprimir" id="ah-imprimir">Imprimir</button></div>
-    <table class="tabela ah-tab"><thead><tr><th>Máquina</th><th class="num">Último</th><th>Data</th><th>Há</th></tr></thead><tbody>
+      <span class="ah-acoes">
+        <button type="button" class="btn-fantasma ah-limpar" id="ah-limpar"${marcadasAh.size ? '' : ' hidden'}>Desmarcar</button>
+        <button type="button" class="btn-fantasma ah-imprimir" id="ah-imprimir">${marcadasAh.size ? `Imprimir ${marcadasAh.size} marcada${marcadasAh.size > 1 ? 's' : ''}` : 'Imprimir'}</button>
+      </span></div>
+    <table class="tabela ah-tab"><thead><tr>
+      <th class="ah-marca"><input type="checkbox" id="ah-marca-todas" aria-label="Marcar todas"${marcadasAh.size && marcadasAh.size === lista.length ? ' checked' : ''}></th>
+      <th>Máquina</th><th class="num">Último</th><th>Data</th><th>Há</th></tr></thead><tbody>
     ${lista.map(e => { const d = idade(e), u = unidadeDe(e);
       const cls = d === Infinity || d >= 30 ? 'ah-r' : d >= 7 ? 'ah-y' : '';
-      return `<tr class="${cls}"><td><span class="codigo">${esc(e.codigo)}</span> ${esc(e.descricao || '')}</td>
+      return `<tr class="${cls}">
+        <td class="ah-marca"><input type="checkbox" data-marca="${esc(e.id)}"${marcadasAh.has(e.id) ? ' checked' : ''} aria-label="Marcar ${esc(e.codigo)}"></td>
+        <td><span class="codigo">${esc(e.codigo)}</span> ${esc(e.descricao || '')}</td>
         <td class="num"><b>${leituraDe(e) != null ? nHoras(leituraDe(e)) + ' ' + u : '—'}</b></td>
         <td>${e.leitura_data ? formatarData(e.leitura_data) : '—'}</td>
         <td>${d === Infinity ? 'nunca lançado' : d === 0 ? 'hoje' : d === 1 ? 'ontem' : d + ' dias'}</td></tr>`; }).join('')}
     </tbody></table></div>`;
+}
+
+/* Caixinhas do quadro: marcar as máquinas que vão para o papel. */
+function ligarMarcacao(corpo, local) {
+  const btImp = corpo.querySelector('#ah-imprimir');
+  if (!btImp) return;
+  btImp.onclick = () => imprimirUltimos(local);
+
+  const caixas = [...corpo.querySelectorAll('[data-marca]')];
+
+  // Só o rótulo muda; redesenhar o quadro inteiro perderia a rolagem.
+  const arrumarBotao = () => {
+    const n = marcadasAh.size;
+    btImp.textContent = n ? `Imprimir ${n} marcada${n > 1 ? 's' : ''}` : 'Imprimir';
+    const limpar = corpo.querySelector('#ah-limpar');
+    if (limpar) limpar.hidden = !n;
+    const todas = corpo.querySelector('#ah-marca-todas');
+    if (todas) todas.checked = n > 0 && n === caixas.length;
+  };
+
+  for (const c of caixas) {
+    c.onchange = () => {
+      if (c.checked) marcadasAh.add(c.dataset.marca);
+      else marcadasAh.delete(c.dataset.marca);
+      arrumarBotao();
+    };
+  }
+
+  const todas = corpo.querySelector('#ah-marca-todas');
+  if (todas) todas.onchange = () => {
+    marcadasAh.clear();
+    for (const c of caixas) {
+      c.checked = todas.checked;
+      if (todas.checked) marcadasAh.add(c.dataset.marca);
+    }
+    arrumarBotao();
+  };
+
+  const limpar = corpo.querySelector('#ah-limpar');
+  if (limpar) limpar.onclick = () => {
+    marcadasAh.clear();
+    for (const c of caixas) c.checked = false;
+    arrumarBotao();
+  };
+
+  arrumarBotao();
 }
 
 /* ====== folha impressa do painel (17/12/2026, pedido dele) ======
@@ -206,7 +270,8 @@ function limparFolhaUltimos(jan) {
 const urlDaqui = rel => new URL(rel, location.href).href;
 
 function folhaUltimos(local) {
-  const lista = listaUltimos(local);
+  const lista = paraImprimir(local);
+  const soAsMarcadas = marcadasAh.size > 0;
   const agora = new Date();
   // As caixas têm de somar o total: quem nunca foi lançado sai da de 30 dias,
   // senão aparece nas duas e a conta não fecha.
@@ -215,11 +280,11 @@ function folhaUltimos(local) {
   return `<div class="ah-folha">
     <div class="cab">
       <img src="${urlDaqui('../img/sakuma-logo.png')}" alt="SAKUMA Agronegócios">
-      <div class="tit"><h2><small>MANUTENÇÃO · MÁQUINAS E PATRIMÔNIO</small>Último horímetro de cada máquina</h2></div>
+      <div class="tit"><h2><small>MANUTENÇÃO · MÁQUINAS E PATRIMÔNIO</small>Último horímetro${soAsMarcadas ? '' : ' de cada máquina'}</h2></div>
       <div class="cab-dir"><strong>${esc(local.nome)}</strong><span>${agora.toLocaleDateString('pt-BR')} ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>
     </div>
     <div class="resumo">
-      <div><b>${lista.length}</b>máquinas</div>
+      <div><b>${lista.length}</b>${soAsMarcadas ? 'máquinas escolhidas' : 'máquinas'}</div>
       <div><b>${entre(0, 7)}</b>em dia</div>
       <div class="am"><b>${entre(7, 30)}</b>7 a 30 dias</div>
       <div class="vm"><b>${entre(30, Infinity)}</b>mais de 30 dias</div>
