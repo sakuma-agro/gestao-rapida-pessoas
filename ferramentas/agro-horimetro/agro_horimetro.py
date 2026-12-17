@@ -322,6 +322,33 @@ def mandar_para_o_lop(caminho, dados, tipo="dia"):
     return False
 
 
+MARCA_CONFERENCIA = os.path.join(SAIDA, ".ultima-conferencia")
+
+
+def conferencia_ja_foi_hoje() -> bool:
+    """A rotina roda de 2 em 2 horas, mas o arquivo largo é de uso mensal.
+
+    Gerar 660 KB doze vezes por dia não serve para nada: a Conferência de
+    horímetros é fechada uma vez por mês. Então o largo sai uma vez por dia,
+    na primeira rodada que der certo; as outras só mandam o arquivo curto,
+    que é o que a tela de Manutenções usa.
+    """
+    try:
+        with io.open(MARCA_CONFERENCIA, encoding="utf-8") as f:
+            return f.read().strip() == str(dt.date.today())
+    except OSError:
+        return False
+
+
+def anotar_conferencia_de_hoje() -> None:
+    try:
+        os.makedirs(SAIDA, exist_ok=True)
+        with io.open(MARCA_CONFERENCIA, "w", encoding="utf-8") as f:
+            f.write(str(dt.date.today()))
+    except OSError:
+        pass  # sem a marca ela sai de novo na próxima rodada; não é problema
+
+
 def mandar_conferencia():
     """Gera e manda o arquivo largo da Conferência de horímetros.
 
@@ -352,7 +379,7 @@ def mandar_conferencia():
     caminho = os.path.join(pasta, f"conferencia {hoje}.csv")
     try:
         gravar_csv(linhas, caminho)
-        return mandar_para_o_lop(caminho, {
+        ok = mandar_para_o_lop(caminho, {
             "lancamentos": r["lancamentos"],
             "maquinas": len(r["maquinas"]),
             "primeira_data": datas[0] if datas else None,
@@ -360,6 +387,9 @@ def mandar_conferencia():
             "ultimo_lancamento": None,
             "fora_sem_codigo": len(r["sem_identificacao"]),
         }, tipo="conferencia")
+        if ok:
+            anotar_conferencia_de_hoje()
+        return ok
     finally:
         try:
             os.remove(caminho)
@@ -511,7 +541,11 @@ def main(argv):
         "fora_sem_codigo": len(r["sem_identificacao"]),
     })
 
-    mandar_conferencia()
+    if conferencia_ja_foi_hoje():
+        print()
+        print("  Conferência: o arquivo largo de hoje já foi; não repete.")
+    else:
+        mandar_conferencia()
     print("Importe no LOP em: Horímetros > Matriz > Escolher o arquivo.")
     return 0
 

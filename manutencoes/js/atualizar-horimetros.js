@@ -69,6 +69,8 @@ function horimetroArquivo(corpo, local) {
     corpo.querySelector('.ir-arq').firstChild.textContent = '📎 ' + arq.name;
     importarHorimetrosArquivo(arq, corpo.querySelector('#ir-passo'), local.id);
   };
+  const btImp = corpo.querySelector('#ah-imprimir');
+  if (btImp) btImp.onclick = () => imprimirUltimos(local);
   ofereceOAgro(corpo, local);
 }
 
@@ -151,15 +153,26 @@ async function ofereceOAgro(corpo, local) {
    horímetro com data"). Cada máquina com horímetro ou km da fazenda: o último
    número, a data da leitura e há quantos dias — as mais velhas no topo,
    amarelo a partir de 7 dias, vermelho a partir de 30. */
+const idadeLeitura = e => e.leitura_data ? diasEntre(String(e.leitura_data).slice(0, 10), hoje()) : Infinity;
+
+/* A lista do painel: as mais atrasadas primeiro. A folha impressa usa esta
+   mesma, para o papel sair igual à tela. */
+function listaUltimos(local) {
+  return maquinasComMostrador(local.id)
+    .filter(e => typeof noGrupo !== 'function' || noGrupo(e))
+    .sort((a, b) => idadeLeitura(b) - idadeLeitura(a) || porCodigo(a, b));
+}
+
 function painelUltimos(local) {
   const maqs = maquinasComMostrador(local.id).filter(e => typeof noGrupo !== 'function' || noGrupo(e));
   if (!maqs.length) return '';
-  const idade = e => e.leitura_data ? diasEntre(String(e.leitura_data).slice(0, 10), hoje()) : Infinity;
-  const lista = maqs.slice().sort((a, b) => idade(b) - idade(a) || porCodigo(a, b));
+  const idade = idadeLeitura;
+  const lista = listaUltimos(local);
   const velhas = lista.filter(e => idade(e) >= 7).length;
   return `<div class="ah-cartao ah-painel">
     <div class="ah-painel-top"><b>Último horímetro de cada máquina · ${esc(local.nome)}</b>
-      <span>${lista.length} máquinas${velhas ? ` · <em class="ah-velho">${velhas} com mais de 7 dias</em>` : ' · todas em dia'}</span></div>
+      <span>${lista.length} máquinas${velhas ? ` · <em class="ah-velho">${velhas} com mais de 7 dias</em>` : ' · todas em dia'}</span>
+      <button type="button" class="btn-fantasma ah-imprimir" id="ah-imprimir">Imprimir</button></div>
     <table class="tabela ah-tab"><thead><tr><th>Máquina</th><th class="num">Último</th><th>Data</th><th>Há</th></tr></thead><tbody>
     ${lista.map(e => { const d = idade(e), u = unidadeDe(e);
       const cls = d === Infinity || d >= 30 ? 'ah-r' : d >= 7 ? 'ah-y' : '';
@@ -169,6 +182,123 @@ function painelUltimos(local) {
         <td>${d === Infinity ? 'nunca lançado' : d === 0 ? 'hoje' : d === 1 ? 'ontem' : d + ' dias'}</td></tr>`; }).join('')}
     </tbody></table></div>`;
 }
+
+/* ====== folha impressa do painel (17/12/2026, pedido dele) ======
+
+   Manutenções mora numa moldura do LOP. No Android o print() de dentro da
+   moldura não sai nada — mesma pedra em que a Programação Campo bateu em
+   11/12 —, então a folha é montada na janela de cima e impressa de lá. */
+function janelaDeImpressao() {
+  try { if (window.top && window.top !== window && window.top.document.body) return window.top; }
+  catch (e) { /* outra origem: imprime na própria */ }
+  return window;
+}
+
+function limparFolhaUltimos(jan) {
+  const d = jan.document;
+  d.body.classList.remove('imprimindo-ah');
+  const f = d.getElementById('ah-folha'); if (f) f.remove();
+  const e = d.getElementById('ah-folha-estilo'); if (e) e.remove();
+}
+
+/* O endereço das marcas tem de ser absoluto: a folha vai para a janela de
+   cima, que está noutra pasta, e caminho relativo deixaria o logo de fora. */
+const urlDaqui = rel => new URL(rel, location.href).href;
+
+function folhaUltimos(local) {
+  const lista = listaUltimos(local);
+  const agora = new Date();
+  // As caixas têm de somar o total: quem nunca foi lançado sai da de 30 dias,
+  // senão aparece nas duas e a conta não fecha.
+  const entre = (de, ate) => lista.filter(e => { const d = idadeLeitura(e); return d >= de && d < ate; }).length;
+  const nunca = lista.filter(e => idadeLeitura(e) === Infinity).length;
+  return `<div class="ah-folha">
+    <div class="cab">
+      <img src="${urlDaqui('../img/sakuma-logo.png')}" alt="SAKUMA Agronegócios">
+      <div class="tit"><h2><small>MANUTENÇÃO · MÁQUINAS E PATRIMÔNIO</small>Último horímetro de cada máquina</h2></div>
+      <div class="cab-dir"><strong>${esc(local.nome)}</strong><span>${agora.toLocaleDateString('pt-BR')} ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>
+    </div>
+    <div class="resumo">
+      <div><b>${lista.length}</b>máquinas</div>
+      <div><b>${entre(0, 7)}</b>em dia</div>
+      <div class="am"><b>${entre(7, 30)}</b>7 a 30 dias</div>
+      <div class="vm"><b>${entre(30, Infinity)}</b>mais de 30 dias</div>
+      ${nunca ? `<div class="vm"><b>${nunca}</b>nunca lançado</div>` : ''}
+    </div>
+    <table class="lst"><thead><tr>
+      <th>Máquina</th><th class="num">Último</th><th>Data</th><th>Há</th><th class="vis">Conferido</th>
+    </tr></thead><tbody>
+    ${lista.map(e => { const d = idadeLeitura(e), u = unidadeDe(e);
+      const cls = d >= 30 ? 'vm' : d >= 7 ? 'am' : '';
+      return `<tr class="${cls}">
+        <td><span class="cod">${esc(e.codigo)}</span> ${esc(e.descricao || '')}</td>
+        <td class="num"><b>${leituraDe(e) != null ? nHoras(leituraDe(e)) + ' ' + u : '—'}</b></td>
+        <td>${e.leitura_data ? formatarData(e.leitura_data) : '—'}</td>
+        <td>${d === Infinity ? 'nunca lançado' : d === 0 ? 'hoje' : d === 1 ? 'ontem' : d + ' dias'}</td>
+        <td class="vis"></td></tr>`; }).join('')}
+    </tbody></table>
+    <div class="rod">
+      <span>Amarelo: mais de 7 dias sem leitura. Vermelho: mais de 30.</span>
+      <span class="rod-lop"><img src="${urlDaqui('../img/lop-marca.png')}" alt="LOP"><span>Inteligência para o agronegócio</span></span>
+    </div>
+  </div>`;
+}
+
+async function imprimirUltimos(local) {
+  const jan = janelaDeImpressao(), d = jan.document;
+  limparFolhaUltimos(jan);
+  const area = d.createElement('div');
+  area.id = 'ah-folha';
+  area.innerHTML = folhaUltimos(local);
+  const est = d.createElement('style');
+  est.id = 'ah-folha-estilo';
+  est.textContent = ESTILO_FOLHA_AH;
+  d.head.appendChild(est);
+  d.body.appendChild(area);
+  // Espera as marcas carregarem: imprimir antes deixa o logo de fora.
+  await Promise.all([...area.querySelectorAll('img')].map(i =>
+    i.complete ? Promise.resolve() : new Promise(r => { i.onload = i.onerror = r; })));
+  d.body.classList.add('imprimindo-ah');
+  jan.addEventListener('afterprint', () => setTimeout(() => limparFolhaUltimos(jan), 1500), { once: true });
+  jan.focus();
+  jan.print();
+}
+
+/* O estilo vai junto com a folha porque ela é injetada na janela de cima,
+   que não carrega o css de Manutenções. */
+const ESTILO_FOLHA_AH = `#ah-folha{display:none}
+@media print{
+  @page{size:A4 portrait;margin:10mm}
+  html,body.imprimindo-ah{margin:0 !important;padding:0 !important;background:#fff !important}
+  body.imprimindo-ah > *:not(#ah-folha){display:none !important}
+  body.imprimindo-ah #ah-folha{display:block !important}
+  .ah-folha{background:#fff;color:#3F3B36;font-size:10pt;line-height:1.15;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  .ah-folha .cab{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:3px solid #84BD00;padding-bottom:6px;margin-bottom:8px}
+  .ah-folha .cab img{height:34px;width:auto}
+  .ah-folha .cab h2{margin:0;font-size:13pt;color:#5C4733;line-height:1.1}
+  .ah-folha .cab h2 small{display:block;font-size:8pt;color:#8A8178;font-weight:normal;letter-spacing:.05em}
+  .ah-folha .cab-dir{text-align:right;white-space:nowrap}
+  .ah-folha .cab-dir strong{display:block;font-size:11pt;color:#5C4733}
+  .ah-folha .cab-dir span{font-size:8pt;color:#8A8178}
+  .ah-folha .resumo{display:flex;gap:8px;margin:0 0 8px}
+  .ah-folha .resumo div{flex:1;border:1px solid #DED8D0;border-radius:4px;padding:5px 8px;text-align:center;font-size:8pt;color:#8A8178}
+  .ah-folha .resumo div b{display:block;font-size:14pt;color:#3F3B36}
+  .ah-folha .resumo div.am b{color:#8A6400}
+  .ah-folha .resumo div.vm b{color:#C0392B}
+  .ah-folha table.lst{width:100%;border-collapse:collapse;font-size:9pt}
+  .ah-folha table.lst thead{display:table-header-group}
+  .ah-folha table.lst th{text-align:left;font-size:7.5pt;letter-spacing:.05em;color:#8A8178;border-bottom:1px solid #DED8D0;padding:3px 5px;text-transform:uppercase}
+  .ah-folha table.lst td{padding:2.6px 5px;border-bottom:1px solid #EFEBE5}
+  .ah-folha table.lst tr{break-inside:avoid;page-break-inside:avoid}
+  .ah-folha table.lst .num{text-align:right;white-space:nowrap}
+  .ah-folha table.lst .cod{font-weight:bold;color:#5C4733}
+  .ah-folha table.lst .vis{width:22mm;border-left:1px solid #DED8D0}
+  .ah-folha table.lst tr.am td{background:#FFF8E6}
+  .ah-folha table.lst tr.vm td{background:#FDEDEA}
+  .ah-folha .rod{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding-top:5px;border-top:1px solid #DED8D0;font-size:7.5pt;color:#8A8178}
+  .ah-folha .rod-lop{display:flex;align-items:center;gap:5px}
+  .ah-folha .rod-lop img{height:15px;width:auto}
+}`;
 
 /* ---- Quebra Cocão: à mão ---- */
 function maquinasComMostrador(localId) {

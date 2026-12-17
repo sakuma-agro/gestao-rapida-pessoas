@@ -9,8 +9,8 @@
 // Quem lê: a tela Horímetros > Matriz (Manutenções) e a Conferência de
 // horímetros (Custo Base), esta pela visão public.agro_arquivo.
 //
-// Quem manda: a rotina das 5h30 em ferramentas/agro-horimetro, logo depois
-// de gerar o arquivo.
+// Quem manda: a rotina em ferramentas/agro-horimetro, de 2 em 2 horas,
+// logo depois de gerar o arquivo.
 //
 // Autenticação: cabeçalho x-sync-token, conferido pelo sha-256 na tabela
 // public.sync_tokens — mesmo padrão da função "onedrive-sync" (sem login de
@@ -24,9 +24,11 @@ const SERVICO  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
-// Quantos arquivos de cada tipo ficam guardados. O "dia" é pequeno (~60 KB);
-// o "conferencia" passa de 500 KB, por isso guarda menos.
-const GUARDAR: Record<string, number> = { dia: 10, conferencia: 5 };
+// Quantos arquivos de cada tipo ficam guardados. Isto conta ARQUIVOS, não
+// dias: a rotina passou a rodar de 2 em 2 horas (17/12/2026), então o "dia"
+// chega umas 12 vezes por dia — 40 cobre uns 3 dias. O "conferencia" sai uma
+// vez por dia só, e pesa mais de 500 KB, por isso guarda menos.
+const GUARDAR: Record<string, number> = { dia: 40, conferencia: 5 };
 
 const json = (o: unknown, s = 200) =>
   new Response(JSON.stringify(o), {
@@ -117,8 +119,8 @@ Deno.serve(async (req: Request) => {
     return json({ erro: "nao-parece-o-relatorio" }, 400);
   }
 
-  // Dois arquivos por dia, com alcances diferentes: "dia" alimenta a
-  // importação de Manutenções, "conferencia" a tela do Custo Base.
+  // Dois arquivos, com alcances diferentes: "dia" alimenta a importação de
+  // Manutenções, "conferencia" a tela do Custo Base.
   const tipo = corpo.tipo === "conferencia" ? "conferencia" : "dia";
 
   const linha = {
