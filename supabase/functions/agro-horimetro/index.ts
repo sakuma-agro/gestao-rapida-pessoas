@@ -19,6 +19,8 @@
 // Esta função só ESCREVE. Quem lê é o app, na tabela
 // manutencao.agro_arquivo, que tem RLS liberando só quem está logado.
 
+import { importarDoAgro } from "./importar.ts";
+
 const URL_BASE = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICO  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
@@ -166,6 +168,21 @@ Deno.serve(async (req: Request) => {
     // limpeza é secundária: se falhar, o arquivo do dia já está gravado
   }
 
+  // Aplicar as leituras sozinho (17/12/2026). A tela de importar foi usada
+  // uma vez, em 28/10, e nunca mais — as máquinas ficaram paradas em outubro
+  // com o Agro já em dezembro. Só o arquivo curto: o largo é da conferência.
+  //
+  // Nunca derruba o envio: se a importação falhar, o arquivo já está gravado
+  // e o botão "Buscar do Agro" continua servindo.
+  let importacao = null;
+  if (tipo === "dia") {
+    try {
+      importacao = await importarDoAgro(db, conteudo, nome);
+    } catch (e) {
+      importacao = { aplicada: false, erro: String((e as Error).message || e) };
+    }
+  }
+
   return json({
     ok: true,
     id: gravado?.[0]?.id ?? null,
@@ -173,5 +190,6 @@ Deno.serve(async (req: Request) => {
     bytes,
     lancamentos: linha.lancamentos,
     apagados,
+    importacao,
   });
 });
