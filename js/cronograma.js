@@ -2934,7 +2934,7 @@ function semanasMes() {
    Setor e código ficam na tarefa (cron_tarefas.setor / .codigo); o POP fica
    em cron_tarefas.pop. "Avulsa" aqui = tarefa que não repete (uma vez só):
    entra na carga da semana com borda tracejada e tem contagem própria.
-   Semana do mês: 1–7 = S1, 8–14 = S2, 15–21 = S3, 22–28 = S4, 29+ = S5. */
+   Semana do mês: 1–7 = S1, 8–14 = S2, 15–21 = S3, 22 até o fim do mês = S4 (o quadro só tem Semana 1 a 4; 17/12/2026). */
 const SETORES = [
   { id: 'GC', nome: 'Gestão de Custo', cor: '#C5D82E', tx: '#51534A' },
   { id: 'GE', nome: 'Gestão de Estoque', cor: '#8FD3B6', tx: '#51534A' },
@@ -2962,7 +2962,7 @@ function colMapa(t) {
   if (!f) return t.codigo ? 'quando' : null;
   return f === 'trimestral' || f === 'semestral' ? 'trisem' : f;
 }
-const semQ = d => { const n = Number(String(d).slice(8, 10)); return n <= 7 ? 1 : n <= 14 ? 2 : n <= 21 ? 3 : n <= 28 ? 4 : 5; };
+const semQ = d => { const n = Number(String(d).slice(8, 10)); return n <= 7 ? 1 : n <= 14 ? 2 : n <= 21 ? 3 : 4; };
 const ehAvulsa = t => !t.recorrencia || t.recorrencia === 'nenhuma';
 const temPop = t => !!(t?.pop && ((t.pop.passos || []).length || limpo(t.pop.objetivo)));
 const okVer = t => t.ativo !== false && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail());
@@ -2985,7 +2985,7 @@ function anomQuadro() {
 function painelQuadro() {
   const mes = est.qMes || hoje().slice(0, 7);
   const ini = mes + '-01', fim = iso(new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0));
-  const nSem = Number(fim.slice(8, 10)) > 28 ? 5 : 4;
+  const nSem = 4;
   const semAgora = hoje().slice(0, 7) === mes ? semQ(hoje()) : 0;
   const tarefas = dados.tarefas.filter(okVer).filter(t => !(t.ate && t.ate < ini));
   const passaS = t => !est.qSetor || (est.qSetor === '-' ? !t.setor : t.setor === est.qSetor);
