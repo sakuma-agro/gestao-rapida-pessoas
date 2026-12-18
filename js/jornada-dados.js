@@ -76,6 +76,10 @@ export const TABELAS = {
   /* Holerite do DP 2 (03/11/2026): o que foi alterado à mão no holerite de
      UM mês. Chave = funcionario_id|AAAA-MM; ajustes = { campo: valor }. */
   holerites:      'jor_holerites',
+  /* Recibo de serviços (18/12/2026): recibos de pagamento a prestadores
+     (turmeiro, fretes) e o cadastro de quem paga / quem recebe. */
+  rsPartes:       'jor_rs_partes',
+  rsRecibos:      'jor_recibos_servico',
 };
 
 /* Leituras de apoio que não são tabela própria: as faltas de todo o histórico
@@ -219,7 +223,7 @@ export async function carregar(competencia = competenciaAtual()) {
         : (bh.data || []).map(r => ({ ...(r.valor || {}), chave: r.chave, _base: r.atualizado_em ?? null }));
     }),
     // Ticket e vínculos dos indicadores: pequenos, vêm inteiros.
-    ...['ticketMes', 'ticketEmissoes', 'indVinculos', 'tiposDeslig', 'holerites'].map(k => lerTabela(k)),
+    ...['ticketMes', 'ticketEmissoes', 'indVinculos', 'tiposDeslig', 'holerites', 'rsPartes', 'rsRecibos'].map(k => lerTabela(k)),
     // Admissão e demissão: pequenas, vêm inteiras (painel do DP).
     carregarTarefas().catch(() => {}),
   ]);

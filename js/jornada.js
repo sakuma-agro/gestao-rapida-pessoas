@@ -17,6 +17,7 @@ import * as bol from './jornada-boletins.js';
 import * as tf from './dp-tarefas.js';
 import * as docm from './jornada-documentos.js';
 import * as tk from './jornada-ticket.js';
+import * as rsv from './recibo-servico.js';
 import * as hol from './jornada-holerite.js';
 import { podeTela } from './acesso.js';
 import { SENHA_SALARIO } from './rh-salarios.js';
@@ -2279,6 +2280,7 @@ export function ligarJornada(navegar) {
   bol.ligarBoletins(irPara, aviso);
   docm.ligarDocumentos(irPara, aviso);
   tk.ligarTicket(irPara, aviso);
+  rsv.ligarRecibosServico(irPara, aviso);
 
   /* Seletor de competência no cabeçalho de toda tela do DP (28/09/2026). O
      cabeçalho é redesenhado a cada tela, então o ouvinte fica no documento. */

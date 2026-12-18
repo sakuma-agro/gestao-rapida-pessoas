@@ -249,6 +249,15 @@ export const MODULOS = [
       ['empRecibos',      'Recibos emitidos'],
       ['empHistorico',    'Conta corrente'],
     ] },
+    /* Recibo de serviços (18/12/2026): substitui a planilha "Recibo NOVO -
+       José Dalmo Ferreira" — recibo de pagamento a prestador (turma, fretes),
+       com comissão, adiantamentos e valor por extenso. js/recibo-servico.js. */
+    { id: 'reciboServ', nome: 'Recibo de serviços', telas: [
+      ['rsvEmissao',      'Emissão recibo'],
+      ['rsvRecibos',      'Recibos emitidos'],
+      ['rsvPrestador',    'Por prestador'],
+      ['rsvCadastros',    'Cadastros'],
+    ] },
     /* Férias (23/09/2026): direito e prazo, sem valores. Afastamento mora aqui
        porque é ele que decide a perda do período aquisitivo — e o bloqueio da
        parcela do empréstimo lê o mesmo lançamento. */
@@ -877,7 +886,7 @@ const ICONE_SUB = {
   armarios: 'armario', sstInsp: 'capacete', sstEquip: 'extintor', sstRelVist: 'grafico',
   disc: 'disc', cargos: 'cargo', organograma: 'organograma', indicadores: 'grafico', salarioDigno: 'balanca',
   dpPainel: 'painel', gestaoJornada: 'relogio', boletinsDiarios: 'boletim', docMensais: 'recibo', ticket: 'cartao',
-  emprestimo: 'dinheiro', ferias: 'sol', dpRelatorios: 'grafico', dpConfig: 'config',
+  emprestimo: 'dinheiro', reciboServ: 'recibo', ferias: 'sol', dpRelatorios: 'grafico', dpConfig: 'config',
   vsSubVistoria: 'escudo', vsSubChecklists: 'boletim', vsSubAberto: 'relogio',
   vsSubAnNovo: 'mais', vsSubAnAberto: 'relogio', vsSubAnHist: 'historico',
   vsSubAdNovo: 'mais', vsSubAdAberto: 'relogio', vsSubAdFechados: 'check', vsSubAdHist: 'historico', vsSubEx: 'extintor', vsSubExSem: 'check', vsSubExTri: 'calendario', vsSubExHist: 'historico', vsSubKit: 'kit', vsSubPainel: 'painel', vsSubRelatorio: 'documento', vsSubConfig: 'config',

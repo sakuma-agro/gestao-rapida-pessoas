@@ -3324,3 +3324,58 @@ dialog.ml-dlg form{max-height:90vh;overflow:auto}
 .ml-toast.ver{opacity:1;transform:translate(-50%,0)}
 .ml-analise a{color:var(--verde-esc);font-weight:700}
 .ml-zap{display:inline-flex;align-items:center;gap:5px}.ml-zap img{width:15px;height:15px}
+
+/* ===== DP › Recibo de serviços (18/12/2026) — js/recibo-servico.js ===== */
+.rsv-grade{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+@media (max-width:980px){.rsv-grade{grid-template-columns:1fr}}
+.rsv-duas{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.rsv-tres{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-top:14px}
+@media (max-width:700px){.rsv-duas,.rsv-tres{grid-template-columns:1fr}}
+.rsv-quem{background:var(--fundo);border:1px solid var(--linha);border-radius:10px;padding:10px 12px}
+.rsv-quem select{font-weight:700}
+.rsv-quem small{display:block;color:var(--suave);font-size:12px;margin-top:6px;line-height:1.45}
+.rsv-bloco{border:1px solid var(--linha);border-radius:10px;padding:12px;margin-top:14px;background:var(--papel)}
+.rsv-bloco h3{margin:0 0 8px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rsv-bloco h3 .dc-sem{font-weight:400;font-size:12px}
+.rsv-tirar{margin-left:auto}
+.rsv-tab{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.rsv-tab th{background:#51534A;color:#fff;font-weight:700;padding:6px 8px;text-align:left;font-size:12px}
+.rsv-tab td{border-bottom:1px dashed #c9ccc2;padding:3px 6px}
+.rsv-tab tbody tr:nth-child(odd) td{background:var(--verde-fundo)}
+.rsv-tab input{width:100%;box-sizing:border-box;padding:6px 8px;font-size:13px}
+.rsv-tab tfoot td{background:#E3EDC8;color:#2f3a1a;font-weight:700;padding:6px 8px;border:0}
+.rsv-num{text-align:right;white-space:nowrap}
+.rsv-dir{text-align:right}
+.rsv-x{color:#a33;border:0;background:none;font-size:18px;cursor:pointer;line-height:1}
+.rsv-mais{margin-top:10px}
+.rsv-com{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;flex-wrap:wrap}
+.rsv-chk{display:flex;gap:6px;align-items:center}
+.rsv-pct{width:64px!important}
+.rsv-res{position:sticky;top:10px}
+.rsv-linha{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--linha);font-size:14px}
+.rsv-menos{color:#744F28}
+.rsv-total{font-size:19px;font-weight:800;color:var(--verde-esc);border:0;padding-top:10px}
+.rsv-ext{font-size:12.5px;font-style:italic;color:var(--suave);background:var(--verde-fundo);border-radius:8px;padding:8px 10px;margin:8px 0 12px}
+.rsv-res .btn{width:100%;justify-content:center;margin-top:8px}
+.rsv-nota{margin-top:10px}
+.rsv-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px}
+.rsv-card{background:var(--papel);border:1px solid var(--linha);border-radius:12px;padding:12px 14px}
+.rsv-card span{font-size:12px;color:var(--suave)} .rsv-card b{display:block;font-size:20px;margin-top:2px}
+.rsv-filtros{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.rsv-filtros .campo{min-width:170px}
+.rsv-busca{flex:1}
+.rsv-acoes{white-space:nowrap}
+.rsv-acoes .btn{margin:1px}
+.rsv-cads{display:grid;gap:16px}
+.rsv-cab-cad{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.rsv-inativo td{opacity:.55}
+.rsv-lista-dlg{max-height:55vh;overflow:auto;display:grid;gap:6px;margin:8px 0}
+.rsv-op{text-align:left;border:1px solid var(--linha);border-radius:8px;background:var(--papel);padding:8px 10px;cursor:pointer;color:var(--texto);font:inherit}
+.rsv-op:hover{border-color:var(--verde)}
+.rsv-op span{font-size:12px;color:var(--suave)}
+#dlgRsvCopiar{max-width:620px;width:94vw}
+.rsv-modelos{display:flex;gap:6px;align-items:center;margin-right:auto;font-size:13px}
+#telaRsvEmissao input:not([type=checkbox]):not([type=date]),#telaRsvEmissao select{width:100%;box-sizing:border-box;padding:7px 9px;font:inherit;font-size:13.5px;
+  border:1px solid var(--linha);border-radius:8px;background:var(--fundo);color:var(--texto)}
+#telaRsvEmissao input[type=date]{padding:6px 8px;border:1px solid var(--linha);border-radius:8px;background:var(--fundo);color:var(--texto);font:inherit;font-size:13.5px;width:100%;box-sizing:border-box}
+#telaRsvEmissao .rsv-pct{width:64px!important}

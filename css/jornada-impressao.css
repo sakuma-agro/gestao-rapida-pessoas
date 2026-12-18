@@ -685,3 +685,58 @@
 #telaCadRelatorios .jor-corpo { overflow: visible; }
 /* quadradinho vazio ao lado do nome, para marcar à caneta (borda: imprime sempre) */
 .rel-quad { display: inline-block; width: 3.4mm; height: 3.4mm; margin-right: 2.2mm; border: 1.2px solid #51534A; background: #fff; box-sizing: border-box; vertical-align: -0.6mm; }
+
+/* ===== Recibo de serviços (18/12/2026) — js/recibo-servico.js =====
+   Modelo "igual à planilha" (.rsp) e "detalhado" (.rsd). Sem preto. */
+.rsp{background:#fff;color:#51534A;font-family:Arial,Helvetica,sans-serif;width:210mm;min-height:297mm;
+  margin:0 auto 12px;padding:14mm 14mm 12mm;box-sizing:border-box;position:relative;border:1px solid #E1E2DE}
+.rsp-cab{display:grid;grid-template-columns:34mm 1fr 34mm;align-items:center;margin-bottom:9mm}
+.rsp-cab img{width:30mm;height:auto}
+.rsp-cab h1{text-align:center;font-size:19px;text-decoration:underline;margin:0;color:#51534A}
+.rsp-num{text-align:right;font-size:11px;color:#744F28;font-weight:700}
+.rsp-pg{font-size:17px;border-bottom:1px solid #51534A;padding-bottom:2px}
+.rsp-l2{display:flex;font-size:14px;border-bottom:1px solid #51534A;padding:2px 0}
+.rsp-l2 div{flex:1}
+.rsp-end{font-size:11.5px;border-bottom:2px solid #51534A;padding:3px 0}
+.rsp-imp{text-align:center;font-style:italic;text-decoration:underline;font-size:13.5px;margin:6mm 0 5mm}
+.rsp-tab{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:5mm}
+.rsp-tab td,.rsp-tab th{padding:2px 6px;border-bottom:1px dashed #51534A}
+.rsp-tab .c{text-align:center}.rsp-tab .r{text-align:right;white-space:nowrap}.rsp-tab .rs{width:8mm}
+.rsp-tit td{background:#D6D7D1;font-weight:700;border-top:2px solid #51534A;border-bottom:2px solid #51534A;padding:3px 6px}
+.rsp-th th{font-weight:700}
+.rsp-tot td{background:#D6D7D1;font-weight:700;border-top:3px double #51534A;border-bottom:3px double #51534A}
+.rsp-com td{font-weight:700;font-style:italic;border:0}
+.rsp-fr{width:68%;margin-left:32%}
+.rsp-final{margin-top:3mm;border:2px solid #51534A;display:flex;justify-content:space-between;padding:5px 10px;font-size:22px;font-weight:700}
+.rsp-ref{margin-top:5mm;font-size:12.5px}
+.rsp-data{margin-top:4mm;font-size:12.5px;font-weight:700;text-align:center}
+.rsp-ass{margin:20mm auto 0;width:75mm;border-top:1px solid #51534A;text-align:center;font-size:12px;font-weight:700;padding-top:4px;line-height:1.5}
+.rsp-pix{text-align:center;font-size:12px;margin-top:2px}
+.rsp-pe{position:absolute;right:14mm;bottom:9mm}
+.rsp-pe img{height:15px}
+
+.rsd .rsd-partes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.rsd .rsd-partes>div{border:1px solid #D6D7D1;border-left:4px solid #84BD00;border-radius:4px;padding:7px 10px;font-size:10.5px;line-height:1.5}
+.rsd .rsd-partes span{display:block;font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:#744F28;font-weight:700}
+.rsd .rsd-partes b{display:block;font-size:13px}
+.rsd .rsd-sec{font-weight:700;font-size:12px;color:#51534A;border-bottom:2px solid #84BD00;margin:10px 0 4px;padding-bottom:2px}
+.rsd .rsd-tab tfoot td{font-weight:700}
+.rsd .rsd-com td{font-style:italic;color:#744F28}
+.rsd .rsd-resumo{display:grid;grid-template-columns:1fr 1.1fr;gap:12px;margin:12px 0 8px;align-items:stretch}
+.rsd .rsd-contas{border:1px solid #D6D7D1;border-radius:4px;padding:6px 10px}
+.rsd .rsd-contas div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #D6D7D1;font-size:11px}
+.rsd .rsd-contas div:last-child{border:0}
+.rsd .rsd-liq{background:#EEF5DC;border:2px solid #84BD00;border-radius:4px;padding:8px 12px;display:flex;flex-direction:column;justify-content:center}
+.rsd .rsd-liq span{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#744F28;font-weight:700}
+.rsd .rsd-liq b{font-size:22px;color:#51534A}
+.rsd .rsd-liq em{font-size:10.5px}
+.rsd .rsd-ref{font-size:11px;margin:4px 0}
+.rsd .rsd-decl{font-size:11px;text-align:justify;margin:8px 0 0;line-height:1.6}
+.rsd .rsd-ass{margin-top:30px}
+
+@media print{
+  .rsp{border:none;margin:0;width:auto;min-height:0;height:296mm;padding:12mm 13mm 10mm;break-after:page;page-break-after:always;overflow:hidden}
+  .rsp:last-child{break-after:auto;page-break-after:auto}
+  .rsd{break-after:page;page-break-after:always}
+  .rsd:last-child{break-after:auto}
+}

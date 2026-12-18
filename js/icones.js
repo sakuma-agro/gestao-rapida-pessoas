@@ -81,6 +81,7 @@ export const ICONE_TELA = {
   tfPainel: 'check', tfModelos: 'lista',
   tkMes: 'cartao', tkHist: 'historico',
   empEmissao: 'recibo', empRecibos: 'lista', empHistorico: 'dinheiro',
+  rsvEmissao: 'recibo', rsvRecibos: 'lista', rsvPrestador: 'pessoa', rsvCadastros: 'lapis',
   ferPainel: 'sol', ferPrev: 'grafico', ferLanc: 'lista', ferAfast: 'calendario', ferRisco: 'risco', ferIni: 'lapis',
   jorRelatorios: 'grafico', jorConfig: 'config', empSalarios: 'dinheiro',
   vsVistoria: 'escudo', vsChecklists: 'boletim', vsAberto: 'relogio',

@@ -17,6 +17,7 @@ import { abrirFerias, etiquetaFicha } from './jornada-ferias.js';
 import { abrirBoletins, fecharDocBoletins, fecharMenuBoletins } from './jornada-boletins.js';
 import { abrirDocumentos, fecharDocDocumentos, fecharMenuDocumentos } from './jornada-documentos.js';
 import { abrirTicket } from './jornada-ticket.js';
+import { abrirRecibosServico } from './recibo-servico.js';
 import { desenharAtalhos, carregarAtalhos, ligarAtalhos, limparAtalhos } from './atalhos.js';
 import { ligarSst, abrirSst, limparSst, limparPreviaSst, enviarFilaSst, carregarSst, garantirSst, sstCarregado } from './sst.js';
 const sstPronto = () => sstCarregado() ? Promise.resolve() : garantirSst();
@@ -209,7 +210,7 @@ function abrirAba(nome) {
   $('telaEmpSalarios').hidden     = nome !== 'empSalarios';
   ['ferPainel', 'ferPrev', 'ferLanc', 'ferAfast', 'ferRisco', 'ferIni'].forEach(t =>
     { $('tela' + t[0].toUpperCase() + t.slice(1)).hidden = nome !== t; });
-  ['bdDia', 'bdMes', 'bdPend', 'dmPainel', 'dmMes', 'dmScan', 'tkMes', 'tkHist'].forEach(t =>
+  ['bdDia', 'bdMes', 'bdPend', 'dmPainel', 'dmMes', 'dmScan', 'tkMes', 'tkHist', 'rsvEmissao', 'rsvRecibos', 'rsvPrestador', 'rsvCadastros'].forEach(t =>
     { $('tela' + t[0].toUpperCase() + t.slice(1)).hidden = nome !== t; });
   if (nome === 'lista') { preencherLista(); desenharSelecaoLista(); }
   if (nome === 'termoSindical' || nome === 'termoContrato') abrirTermos(nome);
@@ -345,6 +346,7 @@ function abrirAba(nome) {
   for (const t of TELAS_TAREFAS) $('tela' + t[0].toUpperCase() + t.slice(1)).hidden = nome !== t;
   if (TELAS_TAREFAS.includes(nome)) abrirTarefas(nome);
   if (nome.startsWith('tk')) abrirTicket(nome);
+  if (nome.startsWith('rsv')) abrirRecibosServico(nome);
   // Certificação, etapa 4 (29/10/2026): modo auditor só vale dentro da Certificação
   document.body.classList.toggle('modo-auditor', auditorLigado() && moduloDe(nome) === 'cert');
   // Certificação, etapa 2 (29/10/2026): o histórico aparece logo abaixo do painel, na mesma aba
