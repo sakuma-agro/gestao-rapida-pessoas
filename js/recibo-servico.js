@@ -33,6 +33,11 @@ const brData = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('
 const hojeIso = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const usuario = () => estado.sessao?.user?.email || null;
 const numTxt = n => 'RS-' + String(n || 0).padStart(4, '0');
+/* Situação do pagamento (18/12/2026, pedido dele): a pagar ou pago, quando e como. */
+const FORMAS = ['Pix', 'Dinheiro', 'Transferência', 'Cheque', 'Boleto'];
+const tagSituacao = r => r.pago
+  ? `<span class="tag ativo" title="Pago${r.pago_em ? ' em ' + brData(r.pago_em) : ''}">Pago${r.forma ? ' · ' + esc(r.forma) : ''}</span>${r.pago_em ? `<br><span class="dc-sem">${brData(r.pago_em)}</span>` : ''}`
+  : '<span class="tag alerta">A pagar</span>';
 
 /* "1.035,86" / "1035,86" / "1035.86" → 1035.86 ; vazio → 0 */
 function lerValor(t) {
@@ -128,7 +133,7 @@ let irPara = () => {};
 const est = {
   form: null,            // rascunho da Emissão
   editId: null,          // recibo sendo corrigido
-  filtro: { prestador: '', pagador: '', ano: '', busca: '' },
+  filtro: { prestador: '', pagador: '', ano: '', situacao: '', busca: '' },
   extrato: { prestador: '', de: '', ate: '' },
   cad: null,             // parte em edição nos Cadastros
 };
@@ -374,7 +379,8 @@ function montarRecibo() {
   if (!base.servicos.length && !base.fretes.length) { avisar('Lance pelo menos uma linha com quantidade e valor.'); return null; }
   const ant = est.editId ? reciboDe(est.editId) : null;
   const rec = {
-    ...(ant ? { id: ant.id, numero: ant.numero, origem: ant.origem, criado_por: ant.criado_por } : { numero: null }),
+    ...(ant ? { id: ant.id, numero: ant.numero, origem: ant.origem, criado_por: ant.criado_por, pago: ant.pago, pago_em: ant.pago_em, forma: ant.forma }
+      : { numero: null, pago: false, pago_em: null, forma: null }),
     data: f.data || null, cidade: f.cidade || '', referencia: f.referencia || null,
     pagador_id: pag.id, prestador_id: pre.id,
     pagador: snapPagador(pag), prestador: snapPrestador(pre),
@@ -445,6 +451,7 @@ function filtrados() {
     (!F.prestador || r.prestador_id === F.prestador) &&
     (!F.pagador || r.pagador_id === F.pagador) &&
     (!F.ano || String(r.data || '').startsWith(F.ano)) &&
+    (!F.situacao || (F.situacao === 'pago') === !!r.pago) &&
     (!b || [numTxt(r.numero), r.prestador?.nome, r.pagador?.nome, r.referencia, r.observacao,
       ...(r.servicos || []).flatMap(s => [s.descricao, ...(s.itens || []).map(i => i.descricao)])]
       .join(' ').toLowerCase().includes(b)))
@@ -456,8 +463,8 @@ function desenharRecibos() {
   const anos = [...new Set(recibos().map(r => String(r.data || '').slice(0, 4)).filter(Boolean))].sort().reverse();
   const lista = filtrados();
   const tot = r2(lista.reduce((a, r) => a + Number(r.total || 0), 0));
-  const porPagador = {};
-  lista.forEach(r => { const k = r.pagador?.nome || '—'; porPagador[k] = r2((porPagador[k] || 0) + Number(r.total || 0)); });
+  const aPagar = lista.filter(r => !r.pago), pagos = lista.filter(r => r.pago);
+  const soma = ls => r2(ls.reduce((a, r) => a + Number(r.total || 0), 0));
   const pode = podeTela('rsvEmissao');
   const opc = (tipo, sel) => `<option value="">Todos</option>` + partes(tipo).map(p =>
     `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>${esc(tipo === 'pagador' ? rotuloPagador(p) : p.nome)}</option>`).join('');
@@ -467,26 +474,30 @@ function desenharRecibos() {
    <div class="rsv-cards">
     <div class="rsv-card"><span>Recibos</span><b>${lista.length}</b></div>
     <div class="rsv-card"><span>Total</span><b>${brl(tot)}</b></div>
-    ${Object.entries(porPagador).slice(0, 2).map(([k, v]) => `<div class="rsv-card"><span>${esc(k)}</span><b>${brl(v)}</b></div>`).join('')}
+    <div class="rsv-card rsv-card-apagar"><span>A pagar · ${aPagar.length} recibo(s)</span><b>${brl(soma(aPagar))}</b></div>
+    <div class="rsv-card"><span>Pago · ${pagos.length} recibo(s)</span><b>${brl(soma(pagos))}</b></div>
    </div>
    <div class="jor-barra rsv-filtros">
     <label class="campo">Prestador<select data-f="prestador">${opc('prestador', F.prestador)}</select></label>
     <label class="campo">Quem paga<select data-f="pagador">${opc('pagador', F.pagador)}</select></label>
+    <label class="campo">Situação<select data-f="situacao">${[['', 'Todas'], ['apagar', 'A pagar'], ['pago', 'Pagos']].map(([v, t]) =>
+      `<option value="${v}"${v === F.situacao ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="campo">Ano<select data-f="ano"><option value="">Todos</option>${anos.map(a => `<option${a === F.ano ? ' selected' : ''}>${a}</option>`).join('')}</select></label>
     <label class="campo rsv-busca">Procurar<input type="search" data-f="busca" value="${esc(F.busca)}" placeholder="serviço, pivô, talhão, nº…"></label>
     <button class="btn" type="button" id="rsvCsv">Excel (CSV)</button>
    </div>
    ${lista.length ? `<table class="dc-planilha rsv-lista"><thead><tr><th>Nº</th><th>Data</th><th>Prestador</th><th>Quem paga</th><th>Serviço</th>
-     <th class="ce">Total a receber</th><th></th></tr></thead><tbody>
+     <th class="ce">Total a receber</th><th class="ce">Situação</th><th></th></tr></thead><tbody>
      ${lista.map(r => `<tr><td><b>${numTxt(r.numero)}</b>${r.origem === 'planilha' ? ' <span class="tag neutra" title="Trazido da planilha antiga">planilha</span>' : ''}</td>
        <td>${esc(brData(r.data) || '—')}</td><td>${esc(r.prestador?.nome || '')}</td>
        <td>${esc(r.pagador?.nome || '')}<br><span class="dc-sem">${esc(local(r.pagador?.endereco))}</span></td>
        <td>${esc(descServicos(r))}</td>
        <td class="ce"><b${Number(r.total) < 0 ? ' class="jor-pend"' : ''}>${brl(r.total)}</b></td>
-       <td class="rsv-acoes"><button class="btn mini" data-ver="${esc(r.id)}">Imprimir</button>
+       <td class="ce">${tagSituacao(r)}</td>
+       <td class="rsv-acoes">${pode ? `<button class="btn mini${r.pago ? '' : ' principal'}" data-pagar="${esc(r.id)}">${r.pago ? 'Pagamento' : 'Pagar'}</button>` : ''}<button class="btn mini" data-ver="${esc(r.id)}">Imprimir</button>
          ${pode ? `<button class="btn mini" data-editar="${esc(r.id)}">Corrigir</button><button class="btn mini" data-copia="${esc(r.id)}">Copiar</button>
          <button class="btn mini perigo" data-excluir="${esc(r.id)}" title="Cancelar o recibo">×</button>` : ''}</td></tr>`).join('')}</tbody>
-     <tfoot><tr class="jor-total"><td colspan="5">Total — ${lista.length} recibo(s)</td><td class="ce">${brl(tot)}</td><td></td></tr></tfoot></table>`
+     <tfoot><tr class="jor-total"><td colspan="5">Total — ${lista.length} recibo(s)</td><td class="ce">${brl(tot)}</td><td class="ce">${aPagar.length ? `a pagar ${brl(soma(aPagar))}` : ''}</td><td></td></tr></tfoot></table>`
      : '<div class="vazio">Nenhum recibo com esses filtros.</div>'}
    <p class="dc-sem jor-nota">"planilha" = recibo trazido da planilha antiga (as abas viraram RS-0001 a RS-0020, pela data).</p>
   </div>`;
@@ -515,16 +526,52 @@ function desenharRecibos() {
     avisar(`Recibo ${numTxt(r.numero)} cancelado.`, true);
     desenharRecibos();
   });
+  tela.querySelectorAll('[data-pagar]').forEach(b => b.onclick = () => abrirPagamento(reciboDe(b.dataset.pagar), desenharRecibos));
   $('rsvCsv').onclick = () => csv(lista);
 }
 const semBase = r => { const { _base, ...x } = r; return x; };
 
+/* Registrar o pagamento: data, forma e observação. "Voltar para a pagar" desfaz. */
+function abrirPagamento(r, depois) {
+  if (!r) return;
+  let d = $('dlgRsvPagar');
+  if (!d) { d = document.createElement('dialog'); d.id = 'dlgRsvPagar'; document.body.appendChild(d); }
+  const forma = r.forma || (r.prestador?.pix ? 'Pix' : 'Pix');
+  d.innerHTML = `<form method="dialog" onsubmit="return false">
+    <h3>${r.pago ? 'Pagamento do' : 'Pagar o'} recibo ${numTxt(r.numero)}</h3>
+    <p class="dica">${esc(r.prestador?.nome || '')} · <b>${brl(r.total)}</b> · ${esc(descServicos(r))}</p>
+    <div class="grade">
+      <label class="campo">Pago em<input type="date" id="rsvPgData" value="${esc(r.pago_em || hojeIso())}"></label>
+      <div class="campo plena"><span>Como foi pago</span><div class="rsv-formas">${FORMAS.map(f =>
+        `<label class="rsv-forma"><input type="radio" name="rsvPgForma" value="${f}"${f === forma ? ' checked' : ''}> ${f}</label>`).join('')}</div></div>
+      ${r.prestador?.pix ? `<p class="dc-sem plena">Pix do prestador: <b>${esc(r.prestador.pix)}</b></p>` : ''}
+    </div>
+    <div class="barra entre">
+      <span>${r.pago ? '<button class="btn perigo" type="button" id="rsvPgVoltar">Voltar para a pagar</button>' : ''}</span>
+      <span><button class="btn" type="button" data-fechar>Cancelar</button>
+      <button class="btn principal" type="button" id="rsvPgOk">${r.pago ? 'Salvar' : 'Marcar como pago'}</button></span></div></form>`;
+  d.querySelector('[data-fechar]').onclick = () => d.close();
+  $('rsvPgOk').onclick = async () => {
+    const f = d.querySelector('[name="rsvPgForma"]:checked')?.value || null;
+    const data = $('rsvPgData').value || hojeIso();
+    try {
+      await jd.salvar('rsRecibos', { ...semBase(reciboDe(r.id)), pago: true, pago_em: data, forma: f });
+      d.close(); avisar(`${numTxt(r.numero)} pago em ${brData(data)}${f ? ' · ' + f : ''}.`, true); depois?.();
+    } catch (e) { avisar('Não consegui salvar o pagamento: ' + e.message); }
+  };
+  $('rsvPgVoltar') && ($('rsvPgVoltar').onclick = async () => {
+    await jd.salvar('rsRecibos', { ...semBase(reciboDe(r.id)), pago: false, pago_em: null, forma: null });
+    d.close(); avisar(`${numTxt(r.numero)} voltou para a pagar.`, true); depois?.();
+  });
+  d.showModal();
+}
+
 function csv(lista) {
   const q = c => `"${String(c == null ? '' : c).replace(/"/g, '""')}"`;
   const v = n => fmt(n);
-  const cols = ['Numero', 'Data', 'Prestador', 'Quem paga', 'Local', 'Servico', 'Servicos', 'Comissao', 'Fretes', 'Adiantamentos', 'Total a receber', 'Referencia'];
+  const cols = ['Numero', 'Data', 'Prestador', 'Quem paga', 'Local', 'Servico', 'Servicos', 'Comissao', 'Fretes', 'Adiantamentos', 'Total a receber', 'Situacao', 'Pago em', 'Forma', 'Referencia'];
   const ls = lista.map(r => { const c = contas(r); return [numTxt(r.numero), brData(r.data), r.prestador?.nome, r.pagador?.nome, local(r.pagador?.endereco),
-    (r.servicos || []).map(s => s.descricao).filter(Boolean).join(' | '), v(c.servicos), v(c.comissao), v(c.fretes), v(c.descontos), v(r.total), r.referencia || '']; });
+    (r.servicos || []).map(s => s.descricao).filter(Boolean).join(' | '), v(c.servicos), v(c.comissao), v(c.fretes), v(c.descontos), v(r.total), r.pago ? 'Pago' : 'A pagar', brData(r.pago_em), r.forma || '', r.referencia || '']; });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + [cols, ...ls].map(l => l.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8;' }));
   a.download = 'Recibos_de_servico.csv';
@@ -556,16 +603,17 @@ function desenharExtrato() {
     <div class="rsv-card"><span>Recibos</span><b>${lista.length}</b></div>
     <div class="rsv-card"><span>Serviços + comissão</span><b>${brl(c.servicos + c.comissao)}</b></div>
     <div class="rsv-card"><span>Fretes</span><b>${brl(c.fretes)}</b></div>
-    <div class="rsv-card"><span>Líquido recebido</span><b>${brl(c.total)}</b></div>
+    <div class="rsv-card"><span>Líquido do período</span><b>${brl(c.total)}</b></div>
+    <div class="rsv-card rsv-card-apagar"><span>Ainda a pagar</span><b>${brl(lista.filter(r => !r.pago).reduce((a, r) => r2(a + Number(r.total || 0)), 0))}</b></div>
    </div>
    ${lista.length ? `<table class="dc-planilha"><thead><tr><th>Nº</th><th>Data</th><th>Quem paga</th><th>Serviço</th>
-     <th class="ce">Serviços</th><th class="ce">Comissão</th><th class="ce">Fretes</th><th class="ce">Adiantamentos</th><th class="ce">Líquido</th></tr></thead><tbody>
+     <th class="ce">Serviços</th><th class="ce">Comissão</th><th class="ce">Fretes</th><th class="ce">Adiantamentos</th><th class="ce">Líquido</th><th class="ce">Situação</th></tr></thead><tbody>
      ${lista.map(r => { const k = contas(r); return `<tr><td>${numTxt(r.numero)}</td><td>${esc(brData(r.data) || '—')}</td>
        <td>${esc(r.pagador?.nome || '')} <span class="dc-sem">${esc(local(r.pagador?.endereco))}</span></td><td>${esc(descServicos(r))}</td>
        <td class="ce">${brl(k.servicos)}</td><td class="ce">${k.comissao ? brl(k.comissao) : '—'}</td><td class="ce">${k.fretes ? brl(k.fretes) : '—'}</td>
-       <td class="ce">${k.descontos ? '− ' + brl(k.descontos) : '—'}</td><td class="ce"><b>${brl(r.total)}</b></td></tr>`; }).join('')}</tbody>
+       <td class="ce">${k.descontos ? '− ' + brl(k.descontos) : '—'}</td><td class="ce"><b>${brl(r.total)}</b></td><td class="ce">${tagSituacao(r)}</td></tr>`; }).join('')}</tbody>
      <tfoot><tr class="jor-total"><td colspan="4">Total</td><td class="ce">${brl(c.servicos)}</td><td class="ce">${brl(c.comissao)}</td>
-       <td class="ce">${brl(c.fretes)}</td><td class="ce">${c.descontos ? '− ' + brl(c.descontos) : '—'}</td><td class="ce">${brl(c.total)}</td></tr></tfoot></table>
+       <td class="ce">${brl(c.fretes)}</td><td class="ce">${c.descontos ? '− ' + brl(c.descontos) : '—'}</td><td class="ce">${brl(c.total)}</td><td></td></tr></tfoot></table>
      <h3 class="jor-h3">Quantidades no período</h3>${tabelaQuantidades(lista, 'dc-planilha')}`
      : '<div class="vazio">Nenhum recibo desse prestador no período.</div>'}
   </div>`;
@@ -609,14 +657,15 @@ function extratoHTML(p, lista) {
       <div class="rel-titulo"><h1>Extrato de serviços prestados</h1><p>${esc(p?.nome || '')}${p?.cpf ? ' · CPF ' + esc(p.cpf) : ''}</p></div>
       <div class="rel-comp">período<strong>${esc(per)}</strong></div></header>
     <table class="rel-tabela"><thead><tr><th>Nº</th><th>Data</th><th>Quem paga</th><th>Serviço</th><th class="rel-num">Serviços</th>
-      <th class="rel-num">Comissão</th><th class="rel-num">Fretes</th><th class="rel-num">Adiant.</th><th class="rel-num">Líquido</th></tr></thead><tbody>
+      <th class="rel-num">Comissão</th><th class="rel-num">Fretes</th><th class="rel-num">Adiant.</th><th class="rel-num">Líquido</th><th>Situação</th></tr></thead><tbody>
       ${lista.map(r => { const k = contas(r); return `<tr><td>${numTxt(r.numero)}</td><td>${esc(brData(r.data) || '—')}</td>
         <td>${esc(r.pagador?.nome || '')}<br><span class="rel-mini">${esc(local(r.pagador?.endereco))}</span></td><td>${esc(descServicos(r))}</td>
         <td class="rel-num">${brl(k.servicos)}</td><td class="rel-num">${k.comissao ? brl(k.comissao) : '—'}</td>
         <td class="rel-num">${k.fretes ? brl(k.fretes) : '—'}</td><td class="rel-num">${k.descontos ? '− ' + brl(k.descontos) : '—'}</td>
-        <td class="rel-num"><b>${brl(r.total)}</b></td></tr>`; }).join('')}</tbody>
+        <td class="rel-num"><b>${brl(r.total)}</b></td><td>${r.pago ? `Pago${r.forma ? ' · ' + esc(r.forma) : ''}${r.pago_em ? '<br><span class="rel-mini">' + brData(r.pago_em) + '</span>' : ''}` : '<b class="rel-obs">A pagar</b>'}</td></tr>`; }).join('')}</tbody>
       <tfoot><tr><td colspan="4">Total — ${lista.length} recibo(s)</td><td class="rel-num">${brl(c.servicos)}</td><td class="rel-num">${brl(c.comissao)}</td>
-        <td class="rel-num">${brl(c.fretes)}</td><td class="rel-num">${c.descontos ? '− ' + brl(c.descontos) : '—'}</td><td class="rel-num">${brl(c.total)}</td></tr></tfoot></table>
+        <td class="rel-num">${brl(c.fretes)}</td><td class="rel-num">${c.descontos ? '− ' + brl(c.descontos) : '—'}</td><td class="rel-num">${brl(c.total)}</td><td></td></tr></tfoot></table>
+    ${lista.some(r => !r.pago) ? `<p class="rel-obs"><b>Ainda a pagar: ${brl(lista.filter(r => !r.pago).reduce((a, r) => r2(a + Number(r.total || 0)), 0))}</b></p>` : ''}
     <div class="rel-secao">Quantidades no período</div>
     ${tabelaQuantidades(lista, 'rel-tabela')}
     <footer class="rel-rodape"><img src="img/lop-marca.png" alt="LOP"><span class="rel-lop">Inteligência para o agronegócio</span></footer>
@@ -797,7 +846,7 @@ export function reciboDetalhado(r) {
     </div>
     ${r.referencia ? `<p class="rsd-ref"><b>Referência:</b> ${esc(r.referencia)}</p>` : ''}
     <p class="rsd-decl">Declaro que recebi de <b>${esc(pg.nome)}</b> a importância líquida de <b>${brl(c.total)}</b>
-      (${esc(extenso(c.total).toLowerCase())}), referente aos serviços discriminados acima${c.descontos ? ', já descontados os adiantamentos recebidos' : ''}${pr.pix ? `, paga por Pix na chave ${esc(pr.pix)}` : ''},
+      (${esc(extenso(c.total).toLowerCase())}), referente aos serviços discriminados acima${c.descontos ? ', já descontados os adiantamentos recebidos' : ''}${r.pago && r.forma ? (r.forma === 'Pix' && pr.pix ? `, paga por Pix na chave ${esc(pr.pix)}` : `, paga em ${esc(r.forma.toLowerCase())}`) : (pr.pix ? `, a ser paga por Pix na chave ${esc(pr.pix)}` : '')},
       e dou plena quitação dos valores deste recibo.</p>
     <div class="rel-assinaturas rsd-ass">
       <div class="rel-assina"><span></span><small>${esc(pr.nome)} · CPF ${esc(pr.cpf || '')}<br>Prestador</small></div>
