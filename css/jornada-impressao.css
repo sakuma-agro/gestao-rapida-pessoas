@@ -818,3 +818,9 @@
 @media print{ .rsd .rsd-quem{font-size:12px} .rsd .rsd-quem b{font-size:13.5px} .rsd .rsd-quem span{font-size:11px} .rsd .rsd-topo h1{font-size:19px} }
 .rsv-medir .rsd .rsd-quem{font-size:12px} .rsv-medir .rsd .rsd-quem b{font-size:13.5px} .rsv-medir .rsd .rsd-quem span{font-size:11px} .rsv-medir .rsd .rsd-topo h1{font-size:19px}
 @media print{ .rsp.rsv-longo{height:auto;overflow:visible} }
+
+/* Detalhado em uma tabela só (18/12/2026). */
+.rsd .rsd-tab .rsd-grupo td{background:#E4E4E0 !important;color:#744F28;font-weight:700;border-top:2px solid #51534A}
+.rsd .rsd-tab .rsd-sub td{font-weight:700;background:#F7F7F5 !important}
+.rsd .rsd-tab .rsd-com td{background:#F7F7F5 !important}
+.rsd .rsd-fim{break-inside:avoid;page-break-inside:avoid}

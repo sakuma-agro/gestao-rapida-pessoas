@@ -776,10 +776,11 @@ function caberNaFolha(alvo) {
     const h = el.getBoundingClientRect().height;
     // Nunca menos de 85%: a letra continua legível (recibo maior que isso
     // passa para a segunda folha em vez de virar letra miúda).
-    const z = Math.max(0.85, Math.min(1, (folha - 4 * pxMm) / h));
+    // Folga de 12 mm: navegador e impressora variam um pouco na altura das linhas.
+    const z = Math.max(0.85, Math.min(1, (folha - 12 * pxMm) / h));
     if (z < 1) el.style.setProperty('--rsv-zoom', z.toFixed(3));
     // Não coube nem em 85%: deixa correr para a segunda folha (nada cortado).
-    el.classList.toggle('rsv-longo', (folha - 4 * pxMm) / h < 0.85);
+    el.classList.toggle('rsv-longo', (folha - 12 * pxMm) / h < 0.85);
   });
   alvo.classList.remove('rsv-medir');
 }
@@ -833,13 +834,20 @@ export function reciboPlanilha(r) {
 export function reciboDetalhado(r) {
   const c = contas(r);
   const pg = r.pagador || {}, pr = r.prestador || {};
-  const tabServ = s => `<div class="rsd-sec">${esc(s.descricao || 'Serviço')}</div>
-    <table class="rel-tabela rsd-tab"><thead><tr><th class="rel-num" style="width:16%">Qtde</th><th>Descrição</th>
-      <th class="rel-num" style="width:20%">Valor unitário</th><th class="rel-num" style="width:20%">Total</th></tr></thead><tbody>
-      ${(s.itens || []).map(i => `<tr><td class="rel-num">${fmt(i.qtde, Number(i.qtde) % 1 ? 2 : 0)}</td><td>${esc(i.descricao)}</td>
-        <td class="rel-num">${brl(i.valor)}</td><td class="rel-num">${brl((Number(i.qtde) || 0) * (Number(i.valor) || 0))}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="3">Subtotal do serviço</td><td class="rel-num">${brl(totalItens(s))}</td></tr>
-      ${Number(s.comissao) ? `<tr class="rsd-com"><td colspan="3">Comissão do turmeiro — ${fmt(s.comissao, Number(s.comissao) % 1 ? 1 : 0)}% sobre ${brl(totalItens(s))}</td><td class="rel-num">${brl(comissaoDe(s))}</td></tr>` : ''}</tfoot></table>`;
+  const q = v => fmt(v, Number(v) % 1 ? 2 : 0);
+  const linha = (qt, desc, val) => `<tr><td class="rel-num">${q(qt)}</td><td>${esc(desc)}</td>
+    <td class="rel-num">${brl(val)}</td><td class="rel-num">${brl((Number(qt) || 0) * (Number(val) || 0))}</td></tr>`;
+  /* Uma tabela só (18/12/2026): cada serviço é uma faixa, com subtotal e
+     comissão logo abaixo; os fretes entram como a última faixa. */
+  const grupo = s => `<tr class="rsd-grupo"><td colspan="4">${esc(s.descricao || 'Serviço')}</td></tr>
+    ${(s.itens || []).map(i => linha(i.qtde, i.descricao, i.valor)).join('')}
+    <tr class="rsd-sub"><td colspan="3">Subtotal do serviço</td><td class="rel-num">${brl(totalItens(s))}</td></tr>
+    ${Number(s.comissao) ? `<tr class="rsd-com"><td colspan="3">Comissão do turmeiro — ${fmt(s.comissao, Number(s.comissao) % 1 ? 1 : 0)}% sobre ${brl(totalItens(s))}</td><td class="rel-num">${brl(comissaoDe(s))}</td></tr>` : ''}`;
+  const fretes = (r.fretes || []).length ? `<tr class="rsd-grupo"><td colspan="4">Fretes</td></tr>
+    ${r.fretes.map(f => linha(f.qtde, f.descricao || 'Frete', f.valor)).join('')}
+    <tr class="rsd-sub"><td colspan="3">Total de fretes</td><td class="rel-num">${brl(c.fretes)}</td></tr>` : '';
+  const forma = r.pago && r.forma ? (r.forma === 'Pix' && pr.pix ? `, paga por Pix na chave ${esc(pr.pix)}` : `, paga em ${esc(r.forma.toLowerCase())}`)
+    : (pr.pix ? `, a ser paga por Pix na chave ${esc(pr.pix)}` : '');
   return `<article class="rel rsd">
     <header class="rsd-topo"><img src="img/sakuma-logo.png" alt="SAKUMA Agronegócios">
       <h1>Recibo de Pagamento de Serviços</h1>
@@ -848,14 +856,13 @@ export function reciboDetalhado(r) {
       <tr><th>Pagador</th><td><b>${esc(pg.nome)}</b> · CPF ${esc(pg.cpf || '—')} · Inscr. Produtor ${esc(pg.ie || '—')}<br><span>${esc(pg.endereco || '')}</span></td></tr>
       <tr><th>Prestador</th><td><b>${esc(pr.nome)}</b> · CPF ${esc(pr.cpf || '—')}${pr.pix ? ' · Pix ' + esc(pr.pix) : ''}</td></tr>
     </tbody></table>
-    ${(r.servicos || []).map(tabServ).join('')}
-    ${(r.fretes || []).length ? `<div class="rsd-sec">Fretes</div><table class="rel-tabela rsd-tab"><thead><tr><th class="rel-num" style="width:16%">Qtde</th><th>Descrição</th>
-      <th class="rel-num" style="width:20%">Valor unitário</th><th class="rel-num" style="width:20%">Total</th></tr></thead><tbody>
-      ${r.fretes.map(f => `<tr><td class="rel-num">${fmt(f.qtde, f.qtde % 1 ? 2 : 0)}</td><td>${esc(f.descricao || 'Frete')}</td><td class="rel-num">${brl(f.valor)}</td><td class="rel-num">${brl(f.qtde * f.valor)}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="3">Total de fretes</td><td class="rel-num">${brl(c.fretes)}</td></tr></tfoot></table>` : ''}
-    ${(r.descontos || []).length ? `<div class="rsd-sec">Adiantamentos e descontos já pagos</div><table class="rel-tabela rsd-tab"><thead><tr><th style="width:16%">Data</th><th>Descrição</th><th class="rel-num" style="width:20%">Valor</th></tr></thead><tbody>
+    <table class="rel-tabela rsd-tab"><thead><tr><th class="rel-num" style="width:13%">Qtde</th><th>Descrição</th>
+      <th class="rel-num" style="width:19%">Valor unitário</th><th class="rel-num" style="width:19%">Total</th></tr></thead>
+      <tbody>${(r.servicos || []).map(grupo).join('')}${fretes}</tbody></table>
+    ${(r.descontos || []).length ? `<table class="rel-tabela rsd-tab"><thead><tr><th style="width:13%">Data</th><th>Adiantamentos e descontos já pagos</th><th class="rel-num" style="width:19%">Valor</th></tr></thead><tbody>
       ${r.descontos.map(d => `<tr><td>${esc(brData(d.data) || '—')}</td><td>${esc(d.descricao)}</td><td class="rel-num">${brl(d.valor)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="2">Total já adiantado</td><td class="rel-num">${brl(c.descontos)}</td></tr></tfoot></table>` : ''}
+    <div class="rsd-fim">
     <div class="rsd-resumo">
       <div class="rsd-contas">
         <div><span>Serviços</span><b>${brl(c.servicos)}</b></div>
@@ -865,15 +872,15 @@ export function reciboDetalhado(r) {
       </div>
       <div class="rsd-liq"><span>Líquido a receber</span><b>${brl(c.total)}</b><em>${esc(extenso(c.total))}</em></div>
     </div>
-    ${r.referencia ? `<p class="rsd-ref"><b>Referência:</b> ${esc(r.referencia)}</p>` : ''}
-    <p class="rsd-decl">Declaro que recebi de <b>${esc(pg.nome)}</b> a importância líquida de <b>${brl(c.total)}</b>
-      (${esc(extenso(c.total).toLowerCase())}), referente aos serviços discriminados acima${c.descontos ? ', já descontados os adiantamentos recebidos' : ''}${r.pago && r.forma ? (r.forma === 'Pix' && pr.pix ? `, paga por Pix na chave ${esc(pr.pix)}` : `, paga em ${esc(r.forma.toLowerCase())}`) : (pr.pix ? `, a ser paga por Pix na chave ${esc(pr.pix)}` : '')},
+    <p class="rsd-decl">${r.referencia ? `<b>Referência:</b> ${esc(r.referencia)}.<br>` : ''}Declaro que recebi de <b>${esc(pg.nome)}</b> a importância líquida de <b>${brl(c.total)}</b>,
+      referente aos serviços discriminados acima${c.descontos ? ', já descontados os adiantamentos recebidos' : ''}${forma},
       e dou plena quitação dos valores deste recibo.</p>
     <div class="rel-assinaturas rsd-ass">
       <div class="rel-assina"><span></span><small>${esc(pr.nome)} · CPF ${esc(pr.cpf || '')}<br>Prestador</small></div>
       <div class="rel-assina"><span></span><small>Conferido por<br>SAKUMA Agronegócios</small></div>
     </div>
     <footer class="rel-rodape"><img src="img/lop-marca.png" alt="LOP"><span class="rel-lop">Inteligência para o agronegócio</span></footer>
+    </div>
   </article>`;
 }
 
