@@ -771,3 +771,50 @@
 .rsv-medir .rsd .rsd-resumo{margin:8px 0 6px}
 .rsv-medir .rsd .rsd-ass{margin-top:22px}
 .rsv-medir .rsd .rel-rodape{margin-top:6px}
+
+/* 18/12/2026, pedido dele: letra de tamanho bom no papel (≈9–10 pt). Vale na
+   impressão e na medição (.rsv-medir), para a conta do zoom bater. */
+@media print{
+  .rsd{font-size:12.5px !important}
+  .rsd .rel-titulo h1{font-size:19px}
+  .rsd .rsd-partes>div{font-size:12px}
+  .rsd .rsd-partes b{font-size:14.5px}
+  .rsd .rsd-sec{font-size:13.5px}
+  .rsd .rel-tabela{font-size:12.5px}
+  .rsd .rel-tabela thead th{font-size:11.5px}
+  .rsd .rel-tabela th,.rsd .rel-tabela td{padding:2.5px 7px}
+  .rsd .rsd-contas div{font-size:12.5px}
+  .rsd .rsd-liq b{font-size:26px} .rsd .rsd-liq em{font-size:12px} .rsd .rsd-liq span{font-size:11px}
+  .rsd .rsd-decl,.rsd .rsd-ref{font-size:12.5px}
+  .rsd .rel-assina small{font-size:11.5px}
+  .rsp-cab{margin-bottom:5mm} .rsp-imp{margin:4mm 0 4mm} .rsp-tab{margin-bottom:3.5mm} .rsp-ass{margin-top:14mm} .rsp-ref{margin-top:4mm}
+}
+.rsv-medir .rsd{font-size:12.5px !important}
+.rsv-medir .rsd .rel-titulo h1{font-size:19px}
+.rsv-medir .rsd .rsd-partes>div{font-size:12px}
+.rsv-medir .rsd .rsd-partes b{font-size:14.5px}
+.rsv-medir .rsd .rsd-sec{font-size:13.5px}
+.rsv-medir .rsd .rel-tabela{font-size:12.5px}
+.rsv-medir .rsd .rel-tabela thead th{font-size:11.5px}
+.rsv-medir .rsd .rel-tabela th,.rsv-medir .rsd .rel-tabela td{padding:2.5px 7px}
+.rsv-medir .rsd .rsd-contas div{font-size:12.5px}
+.rsv-medir .rsd .rsd-liq b{font-size:26px} .rsv-medir .rsd .rsd-liq em{font-size:12px} .rsv-medir .rsd .rsd-liq span{font-size:11px}
+.rsv-medir .rsd .rsd-decl,.rsv-medir .rsd .rsd-ref{font-size:12.5px}
+.rsv-medir .rsd .rel-assina small{font-size:11.5px}
+.rsv-medir .rsp-cab{margin-bottom:5mm} .rsv-medir .rsp-imp{margin:4mm 0 4mm} .rsv-medir .rsp-tab{margin-bottom:3.5mm} .rsv-medir .rsp-ass{margin-top:14mm} .rsv-medir .rsp-ref{margin-top:4mm}
+
+/* Cabeçalho compacto do Detalhado (18/12/2026, pedido dele: ganhar espaço em cima). */
+.rsd .rsd-topo{display:flex;align-items:center;gap:12px;border-bottom:2px solid #51534A;padding-bottom:5px;margin-bottom:6px}
+.rsd .rsd-topo img{height:34px;width:auto}
+.rsd .rsd-topo h1{flex:1;margin:0;font-size:17px;color:#744F28}
+.rsd .rsd-num{text-align:right;line-height:1.25}
+.rsd .rsd-num b{display:block;font-size:15px;color:#744F28}
+.rsd .rsd-num span{font-size:10.5px}
+.rsd .rsd-quem{width:100%;border-collapse:collapse;margin-bottom:6px;font-size:11px}
+.rsd .rsd-quem th{width:20mm;text-align:left;vertical-align:top;font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:#744F28;padding:3px 6px 3px 0}
+.rsd .rsd-quem td{padding:3px 0;border-bottom:1px solid #D6D7D1;line-height:1.4}
+.rsd .rsd-quem b{font-size:12.5px}
+.rsd .rsd-quem span{font-size:10px}
+@media print{ .rsd .rsd-quem{font-size:12px} .rsd .rsd-quem b{font-size:13.5px} .rsd .rsd-quem span{font-size:11px} .rsd .rsd-topo h1{font-size:19px} }
+.rsv-medir .rsd .rsd-quem{font-size:12px} .rsv-medir .rsd .rsd-quem b{font-size:13.5px} .rsv-medir .rsd .rsd-quem span{font-size:11px} .rsv-medir .rsd .rsd-topo h1{font-size:19px}
+@media print{ .rsp.rsv-longo{height:auto;overflow:visible} }

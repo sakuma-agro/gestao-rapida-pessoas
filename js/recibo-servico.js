@@ -774,8 +774,12 @@ function caberNaFolha(alvo) {
   alvo.querySelectorAll('.rsp, .rsd').forEach(el => {
     el.style.removeProperty('--rsv-zoom');
     const h = el.getBoundingClientRect().height;
-    const z = Math.min(1, (folha - 4 * pxMm) / h);
+    // Nunca menos de 85%: a letra continua legível (recibo maior que isso
+    // passa para a segunda folha em vez de virar letra miúda).
+    const z = Math.max(0.85, Math.min(1, (folha - 4 * pxMm) / h));
     if (z < 1) el.style.setProperty('--rsv-zoom', z.toFixed(3));
+    // Não coube nem em 85%: deixa correr para a segunda folha (nada cortado).
+    el.classList.toggle('rsv-longo', (folha - 4 * pxMm) / h < 0.85);
   });
   alvo.classList.remove('rsv-medir');
 }
@@ -837,13 +841,13 @@ export function reciboDetalhado(r) {
       <tfoot><tr><td colspan="3">Subtotal do serviço</td><td class="rel-num">${brl(totalItens(s))}</td></tr>
       ${Number(s.comissao) ? `<tr class="rsd-com"><td colspan="3">Comissão do turmeiro — ${fmt(s.comissao, Number(s.comissao) % 1 ? 1 : 0)}% sobre ${brl(totalItens(s))}</td><td class="rel-num">${brl(comissaoDe(s))}</td></tr>` : ''}</tfoot></table>`;
   return `<article class="rel rsd">
-    <header class="rel-cabecalho"><img src="img/sakuma-logo.png" alt="SAKUMA Agronegócios">
-      <div class="rel-titulo"><h1>Recibo de Pagamento de Serviços</h1><p>${esc(r.cidade || '')}${r.data ? ', ' + esc(brData(r.data)) : ''}</p></div>
-      <div class="rel-comp">recibo nº<strong>${numTxt(r.numero)}</strong></div></header>
-    <div class="rsd-partes">
-      <div><span>Pagador</span><b>${esc(pg.nome)}</b>CPF ${esc(pg.cpf || '—')} · Inscr. Produtor ${esc(pg.ie || '—')}<br>${esc(pg.endereco || '')}</div>
-      <div><span>Prestador (recebedor)</span><b>${esc(pr.nome)}</b>CPF ${esc(pr.cpf || '—')}${pr.pix ? `<br>Pix: ${esc(pr.pix)}` : ''}</div>
-    </div>
+    <header class="rsd-topo"><img src="img/sakuma-logo.png" alt="SAKUMA Agronegócios">
+      <h1>Recibo de Pagamento de Serviços</h1>
+      <div class="rsd-num"><b>${numTxt(r.numero)}</b><span>${esc(r.cidade || '')}${r.data ? ', ' + esc(brData(r.data)) : ''}</span></div></header>
+    <table class="rsd-quem"><tbody>
+      <tr><th>Pagador</th><td><b>${esc(pg.nome)}</b> · CPF ${esc(pg.cpf || '—')} · Inscr. Produtor ${esc(pg.ie || '—')}<br><span>${esc(pg.endereco || '')}</span></td></tr>
+      <tr><th>Prestador</th><td><b>${esc(pr.nome)}</b> · CPF ${esc(pr.cpf || '—')}${pr.pix ? ' · Pix ' + esc(pr.pix) : ''}</td></tr>
+    </tbody></table>
     ${(r.servicos || []).map(tabServ).join('')}
     ${(r.fretes || []).length ? `<div class="rsd-sec">Fretes</div><table class="rel-tabela rsd-tab"><thead><tr><th class="rel-num" style="width:16%">Qtde</th><th>Descrição</th>
       <th class="rel-num" style="width:20%">Valor unitário</th><th class="rel-num" style="width:20%">Total</th></tr></thead><tbody>
