@@ -735,10 +735,23 @@
 .rsd .rsd-ass{margin-top:30px}
 
 @media print{
-  .rsp{border:none;margin:0;width:auto;min-height:0;height:296mm;padding:12mm 13mm 10mm;break-after:page;page-break-after:always;overflow:hidden}
+  /* Uma folha só: margens mínimas e, se ainda não couber, zoom calculado no
+     js (caberNaFolha). A altura da folha é dividida pelo zoom para continuar
+     ocupando a A4 inteira depois de encolhida. */
+  .rsp{border:none;margin:0;width:auto;min-height:0;padding:7mm 8mm 6mm;break-after:page;page-break-after:always;overflow:hidden;
+    zoom:var(--rsv-zoom,1);height:calc(296mm / var(--rsv-zoom,1))}
+  .rsp-pe{right:8mm;bottom:5mm}
   .rsp:last-child{break-after:auto;page-break-after:auto}
-  .rsd{break-after:page;page-break-after:always}
+  .rsd{padding:5mm 7mm !important;zoom:var(--rsv-zoom,1);break-after:page;page-break-after:always;break-inside:avoid}
   .rsd:last-child{break-after:auto}
+  .rsd .rel-cabecalho{padding-bottom:6px;margin-bottom:8px}
+  .rsd .rsd-partes{margin-bottom:6px}
+  .rsd .rsd-sec{margin:6px 0 3px}
+  .rsd .rel-tabela{margin-bottom:3px}
+  .rsd .rel-tabela th,.rsd .rel-tabela td{padding:1.5px 6px}
+  .rsd .rsd-resumo{margin:8px 0 6px}
+  .rsd .rsd-ass{margin-top:22px}
+  .rsd .rel-rodape{margin-top:6px}
 }
 
 /* 18/12/2026, pedido dele: modelo Detalhado sem verde — só cinza e marrom. */
@@ -746,3 +759,15 @@
 .rsd .rel-tabela thead th{background:#51534A;color:#fff}
 .rsd .rel-tabela tbody tr:nth-child(odd) td{background:#F1F1EE}
 .rsd .rel-tabela tfoot td{background:#E4E4E0}
+
+/* Mesma folha da impressão, só para medir na tela (js caberNaFolha). */
+.rsv-medir .rsp{border:none;margin:0;width:210mm;min-height:0 !important;height:auto;padding:7mm 8mm 6mm}
+.rsv-medir .rsd{border:none;max-width:none;width:210mm;box-sizing:border-box;padding:5mm 7mm !important;font-size:10px}
+.rsv-medir .rsd .rel-cabecalho{padding-bottom:6px;margin-bottom:8px}
+.rsv-medir .rsd .rsd-partes{margin-bottom:6px}
+.rsv-medir .rsd .rsd-sec{margin:6px 0 3px}
+.rsv-medir .rsd .rel-tabela{margin-bottom:3px}
+.rsv-medir .rsd .rel-tabela th,.rsv-medir .rsd .rel-tabela td{padding:1.5px 6px}
+.rsv-medir .rsd .rsd-resumo{margin:8px 0 6px}
+.rsv-medir .rsd .rsd-ass{margin-top:22px}
+.rsv-medir .rsd .rel-rodape{margin-top:6px}

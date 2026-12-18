@@ -752,6 +752,7 @@ function mostrarHTML(html, recs) {
       <button class="btn mini" type="button" data-rsv-fechar>Fechar prévia</button></div>` + corpo();
   alvo.querySelectorAll('[data-modelo]').forEach(b => b.onclick = () => { setModelo(b.dataset.modelo); mostrarHTML(html, recs); });
   alvo.querySelector('[data-rsv-imprimir]').onclick = () => {
+    caberNaFolha(alvo);
     document.body.classList.add('jor-imprimindo');
     const soltar = () => { document.body.classList.remove('jor-imprimindo'); removeEventListener('afterprint', soltar); };
     addEventListener('afterprint', soltar);
@@ -760,7 +761,23 @@ function mostrarHTML(html, recs) {
   };
   alvo.querySelector('[data-rsv-fechar]').onclick = () => { alvo.hidden = true; alvo.innerHTML = ''; };
   alvo.hidden = false;
+  caberNaFolha(alvo);
   alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* Uma folha só (18/12/2026, pedido dele): mede a altura do recibo na tela e,
+   se passar da A4, encolhe tudo por igual na impressão (--rsv-zoom). A medida
+   usa a classe .rsv-medir, que copia a margem e a letra do papel. */
+function caberNaFolha(alvo) {
+  const pxMm = 96 / 25.4, folha = 297 * pxMm;
+  alvo.classList.add('rsv-medir');   // mede com a margem e a letra do papel
+  alvo.querySelectorAll('.rsp, .rsd').forEach(el => {
+    el.style.removeProperty('--rsv-zoom');
+    const h = el.getBoundingClientRect().height;
+    const z = Math.min(1, (folha - 4 * pxMm) / h);
+    if (z < 1) el.style.setProperty('--rsv-zoom', z.toFixed(3));
+  });
+  alvo.classList.remove('rsv-medir');
 }
 
 const q2 = v => fmt(v, 2);
