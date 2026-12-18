@@ -604,7 +604,7 @@ function tabelaQuantidades(lista, cls) {
 function extratoHTML(p, lista) {
   const c = somaContas(lista), E = est.extrato;
   const per = E.de || E.ate ? `${brData(E.de) || 'início'} a ${brData(E.ate) || 'hoje'}` : 'todo o período';
-  return `<article class="rel">
+  return `<article class="rel rsd">
     <header class="rel-cabecalho"><img src="img/sakuma-logo.png" alt="SAKUMA Agronegócios">
       <div class="rel-titulo"><h1>Extrato de serviços prestados</h1><p>${esc(p?.nome || '')}${p?.cpf ? ' · CPF ' + esc(p.cpf) : ''}</p></div>
       <div class="rel-comp">período<strong>${esc(per)}</strong></div></header>

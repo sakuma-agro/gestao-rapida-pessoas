@@ -716,17 +716,17 @@
 .rsp-pe img{height:15px}
 
 .rsd .rsd-partes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
-.rsd .rsd-partes>div{border:1px solid #D6D7D1;border-left:4px solid #84BD00;border-radius:4px;padding:7px 10px;font-size:10.5px;line-height:1.5}
+.rsd .rsd-partes>div{border:1px solid #D6D7D1;border-left:4px solid #51534A;border-radius:4px;padding:7px 10px;font-size:10.5px;line-height:1.5}
 .rsd .rsd-partes span{display:block;font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:#744F28;font-weight:700}
 .rsd .rsd-partes b{display:block;font-size:13px}
-.rsd .rsd-sec{font-weight:700;font-size:12px;color:#51534A;border-bottom:2px solid #84BD00;margin:10px 0 4px;padding-bottom:2px}
+.rsd .rsd-sec{font-weight:700;font-size:12px;color:#51534A;border-bottom:2px solid #51534A;margin:10px 0 4px;padding-bottom:2px}
 .rsd .rsd-tab tfoot td{font-weight:700}
 .rsd .rsd-com td{font-style:italic;color:#744F28}
 .rsd .rsd-resumo{display:grid;grid-template-columns:1fr 1.1fr;gap:12px;margin:12px 0 8px;align-items:stretch}
 .rsd .rsd-contas{border:1px solid #D6D7D1;border-radius:4px;padding:6px 10px}
 .rsd .rsd-contas div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #D6D7D1;font-size:11px}
 .rsd .rsd-contas div:last-child{border:0}
-.rsd .rsd-liq{background:#EEF5DC;border:2px solid #84BD00;border-radius:4px;padding:8px 12px;display:flex;flex-direction:column;justify-content:center}
+.rsd .rsd-liq{background:#F1F1EE;border:2px solid #51534A;border-radius:4px;padding:8px 12px;display:flex;flex-direction:column;justify-content:center}
 .rsd .rsd-liq span{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#744F28;font-weight:700}
 .rsd .rsd-liq b{font-size:22px;color:#51534A}
 .rsd .rsd-liq em{font-size:10.5px}
@@ -740,3 +740,9 @@
   .rsd{break-after:page;page-break-after:always}
   .rsd:last-child{break-after:auto}
 }
+
+/* 18/12/2026, pedido dele: modelo Detalhado sem verde — só cinza e marrom. */
+.rsd .rel-cabecalho{border-bottom-color:#51534A}
+.rsd .rel-tabela thead th{background:#51534A;color:#fff}
+.rsd .rel-tabela tbody tr:nth-child(odd) td{background:#F1F1EE}
+.rsd .rel-tabela tfoot td{background:#E4E4E0}
