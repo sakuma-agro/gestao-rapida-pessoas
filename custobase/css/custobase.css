@@ -330,3 +330,9 @@ table.hz-gaps tbody tr.fixed td{background:rgba(132,189,0,.16)}
 @media (max-width:640px){ .ir-conta-valor{width:110px} .ir-tab input[data-c=plantio]{width:130px} }
 #irFaz{min-width:180px}
 @media (max-width:640px){ #irMesCorpo .cb-mes-nav label:first-child{flex:1 1 100%} #irFaz{width:100%} }
+/* Adm mensais: partes Fixas × Variáveis (21/12/2026) */
+.am-tab .am-secao td{background:var(--verde,#7ab317) !important;color:#fff;font-size:14px;padding-top:8px;padding-bottom:8px}
+.am-tab .am-secao small{opacity:.85;font-weight:400;margin-left:6px}
+.am-tab .am-secao .btn{background:#fff}
+.am-tipo{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;background:rgba(116,79,40,.10);color:var(--marrom)}
+.am-tipo.fixo{background:rgba(122,179,23,.18);color:#3d5c0b}

@@ -26,7 +26,18 @@ const grupos = lista => {
   for (const i of lista) { const k = i.grupo || 'Outros'; if (!g.has(k)) g.set(k, []); g.get(k).push(i); }
   return [...g.entries()];
 };
-const repeteTxt = i => i.periodicidade === 'anual' ? 'todo ano em ' + MESES[(Number(i.mes_anual) || 1) - 1] : 'todo mês';
+/* Fixos × variáveis (21/12/2026, pedido do Guilherme): cb_adm_itens.tipo.
+   Fixo = mesmo valor todo mês — a rotina do Claude lança no Agro na 2ª
+   quarta-feira do mês. A tela do mês mostra quatro partes, por tipo e por
+   unidade (Quebra Cocão × o resto, que é rateado como Matriz). */
+const ehQC = i => semAcento(i.unidade || '').includes('quebra cocao');
+const SECOES = [
+  { nome: 'Matriz – Fixas', f: i => i.tipo === 'fixo' && !ehQC(i) },
+  { nome: 'Quebra Cocão – Fixas', f: i => i.tipo === 'fixo' && ehQC(i) },
+  { nome: 'Matriz – Variáveis', f: i => i.tipo !== 'fixo' && !ehQC(i) },
+  { nome: 'Quebra Cocão – Variáveis', f: i => i.tipo !== 'fixo' && ehQC(i) },
+];
+const repeteTxt = i =>i.periodicidade === 'anual' ? 'todo ano em ' + MESES[(Number(i.mes_anual) || 1) - 1] : 'todo mês';
 
 let mesSel = mesAtual();
 let ouvindo = false;
@@ -79,10 +90,14 @@ function desenharMes() {
     <p class="dc-sem" style="margin:0 0 8px">Valor em cinza é o <b>previsto</b> (cadastro). Digite o valor da fatura do mês e marque <b>Lançado</b> quando estiver no sistema. Marcar sem digitar leva o previsto.</p>
     <div class="cb-rolagem"><table class="dc-planilha cb-tab am-tab">
       <thead><tr><th>Lançamento</th><th>Unidade</th><th class="dir">Previsto</th><th class="dir">Valor do mês</th><th class="ce">Lançado</th><th>Quem / quando</th></tr></thead>
-      <tbody>${grupos(lista).map(([g, its]) => {
+      ${SECOES.map((sec, k) => [k, sec, lista.filter(sec.f)]).filter(([, , its]) => its.length).map(([k, sec, doSec]) => {
+        const subSec = doSec.reduce((s, i) => s + (valorDe(i, lancDe(mesSel, i.id)) ?? (Number(i.valor_padrao) || 0)), 0);
+        const okSec = doSec.filter(i => lancDe(mesSel, i.id)?.lancado).length;
+        return `<tbody><tr class="am-secao"><td colspan="3"><b>${esc(sec.nome)}</b> <small>${okSec}/${doSec.length} lançados</small></td><td class="dir"><b>${esc(num(subSec))}</b></td><td class="ce"><button class="btn mini" type="button" data-secao="${k}">marcar parte</button></td><td></td></tr>
+      ${grupos(doSec).map(([g, its]) => {
         const sub = its.reduce((s, i) => s + (valorDe(i, lancDe(mesSel, i.id)) ?? (Number(i.valor_padrao) || 0)), 0);
         const ok = its.filter(i => lancDe(mesSel, i.id)?.lancado).length;
-        return `<tr class="am-grupo"><td colspan="2"><b>${esc(g)}</b> <small class="dc-sem">${ok}/${its.length}</small></td><td></td><td class="dir"><b>${esc(num(sub))}</b></td><td class="ce"><button class="btn mini" type="button" data-grupo="${esc(g)}">marcar grupo</button></td><td></td></tr>` +
+        return `<tr class="am-grupo"><td colspan="2"><b>${esc(g)}</b> <small class="dc-sem">${ok}/${its.length}</small></td><td></td><td class="dir"><b>${esc(num(sub))}</b></td><td class="ce"><button class="btn mini" type="button" data-grupo="${esc(g)}" data-gsec="${k}">marcar grupo</button></td><td></td></tr>` +
         its.map(i => {
           const l = lancDe(mesSel, i.id), v = valorDe(i, l);
           return `<tr class="${l?.lancado ? 'am-ok' : 'am-pend'}">
@@ -92,8 +107,7 @@ function desenharMes() {
             <td class="dir"><input class="am-valor" type="text" inputmode="decimal" data-valor="${esc(i.id)}" value="${v === null ? '' : esc(num(v))}" placeholder="${esc(num(i.valor_padrao))}" aria-label="Valor de ${esc(i.nome)}"></td>
             <td class="ce"><input type="checkbox" data-lanc="${esc(i.id)}"${l?.lancado ? ' checked' : ''} aria-label="${esc(i.nome)} lançado"></td>
             <td class="dc-sem">${l?.lancado ? esc(l.lancado_por || '') + (l.lancado_em ? ' · ' + new Date(l.lancado_em).toLocaleDateString('pt-BR') : '') : '<span class="am-tag">pendente</span>'}</td>
-          </tr>`; }).join(''); }).join('') || '<tr><td colspan="6" class="vazio">Nenhum lançamento cadastrado para este mês.</td></tr>'}
-      </tbody>
+          </tr>`; }).join(''); }).join('')}</tbody>`; }).join('') || '<tbody><tr><td colspan="6" class="vazio">Nenhum lançamento cadastrado para este mês.</td></tr></tbody>'}
       <tfoot><tr class="am-total"><td colspan="3"><b>Total</b></td><td class="dir"><b>${esc(num(total))}</b></td><td class="ce"><b>${feitos}/${lista.length}</b></td><td></td></tr></tfoot>
     </table></div>`;
 
@@ -124,7 +138,8 @@ function desenharMes() {
     desenharMes();
   };
   $('amTodos').onclick = () => marcar(lista);
-  alvo.querySelectorAll('[data-grupo]').forEach(b => b.onclick = () => marcar(lista.filter(i => (i.grupo || 'Outros') === b.dataset.grupo)));
+  alvo.querySelectorAll('[data-grupo]').forEach(b => b.onclick = () => marcar(lista.filter(i => (i.grupo || 'Outros') === b.dataset.grupo && SECOES[Number(b.dataset.gsec)].f(i))));
+  alvo.querySelectorAll('[data-secao]').forEach(b => b.onclick = () => marcar(lista.filter(SECOES[Number(b.dataset.secao)].f)));
 }
 
 /* ---------------- histórico (como a planilha) ---------------- */
@@ -167,6 +182,10 @@ function formCampos(i = {}) {
     <label class="campo">Lançamento <input type="text" name="nome" required value="${esc(i.nome || '')}" placeholder="ex.: Starlink QC 4"></label>
     <label class="campo">Grupo <input type="text" name="grupo" list="amGrupos" value="${esc(i.grupo || '')}" placeholder="ex.: Starlink"></label>
     <label class="campo">Unidade <input type="text" name="unidade" list="amUnids" value="${esc(i.unidade || '')}" placeholder="ex.: Matriz"></label>
+    <label class="campo">Tipo <select name="tipo">
+      <option value="fixo"${i.tipo === 'fixo' ? ' selected' : ''}>Fixo (mesmo valor todo mês)</option>
+      <option value="variavel"${i.tipo !== 'fixo' ? ' selected' : ''}>Variável (fatura do mês)</option>
+    </select></label>
     <label class="campo">Valor previsto (R$) <input type="text" name="valor" inputmode="decimal" value="${i.valor_padrao === null || i.valor_padrao === undefined ? '' : esc(num(i.valor_padrao))}" placeholder="ex.: 249,00"></label>
     <label class="campo">Repete <select name="per">
       <option value="mensal"${i.periodicidade !== 'anual' ? ' selected' : ''}>Todo mês</option>
@@ -185,6 +204,7 @@ function lerForm(f) {
   const limpa = k => String(f.get(k) || '').trim() || null;
   return {
     nome, grupo: limpa('grupo'), unidade: limpa('unidade'), detalhe: limpa('detalhe'), valor_padrao: v,
+    tipo: f.get('tipo') === 'fixo' ? 'fixo' : 'variavel',
     periodicidade: per.startsWith('anual') ? 'anual' : 'mensal', mes_anual: per.startsWith('anual') ? Number(per.split(':')[1]) : null,
   };
 }
@@ -203,16 +223,17 @@ function desenharItens() {
       <label class="cb-check"><input type="checkbox" id="amInativos"${verInativos ? ' checked' : ''}> mostrar desativados</label>
     </div>
     <div class="cb-rolagem"><table class="dc-planilha cb-tab am-tab">
-      <thead><tr><th>Lançamento</th><th>Unidade</th><th>Detalhe</th><th class="dir">Previsto</th><th>Repete</th><th></th></tr></thead>
-      <tbody>${grupos(lista).map(([g, its]) => `<tr class="am-grupo"><td colspan="6"><b>${esc(g)}</b> <small class="dc-sem">${its.length}</small></td></tr>` + its.map(i => `
+      <thead><tr><th>Lançamento</th><th>Unidade</th><th>Detalhe</th><th>Tipo</th><th class="dir">Previsto</th><th>Repete</th><th></th></tr></thead>
+      <tbody>${grupos(lista).map(([g, its]) => `<tr class="am-grupo"><td colspan="7"><b>${esc(g)}</b> <small class="dc-sem">${its.length}</small></td></tr>` + its.map(i => `
         <tr${i.ativo === false ? ' class="cb-inativa"' : ''}>
           <td><b>${esc(i.nome)}</b>${i.ativo === false ? ' <span class="tag inativo">desativado</span>' : ''}</td>
           <td>${esc(i.unidade || '—')}</td>
           <td class="dc-sem">${esc(i.detalhe || '')}</td>
+          <td>${i.tipo === 'fixo' ? '<span class="am-tipo fixo">fixo</span>' : '<span class="am-tipo">variável</span>'}</td>
           <td class="dir">${esc(num(i.valor_padrao))}</td>
           <td>${esc(repeteTxt(i))}</td>
           <td class="dir"><button class="btn mini" type="button" data-editar="${esc(i.id)}">Editar</button></td>
-        </tr>`).join('')).join('') || '<tr><td colspan="6" class="vazio">Nenhum lançamento cadastrado.</td></tr>'}
+        </tr>`).join('')).join('') || '<tr><td colspan="7" class="vazio">Nenhum lançamento cadastrado.</td></tr>'}
       </tbody></table></div>`;
   $('amNovo').addEventListener('submit', async e => {
     e.preventDefault();
