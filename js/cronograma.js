@@ -1793,6 +1793,7 @@ function desenhar() {
       <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Boletins</button>
       <button type="button" role="tab" data-visao="irrigacao" aria-selected="${est.visao === 'irrigacao'}">💧 Irrigação</button>
       <button type="button" role="tab" data-visao="agroclaude" aria-selected="${est.visao === 'agroclaude'}">🤖 Lançamentos Agro</button>
+      <button type="button" role="tab" data-visao="kmclaude" aria-selected="${est.visao === 'kmclaude'}">🚗 KM veículos</button>
       <button type="button" role="tab" data-visao="nfclaude" aria-selected="${est.visao === 'nfclaude'}">🧾 NF Coopadap</button>
       <button type="button" role="tab" data-visao="frase" aria-selected="${est.visao === 'frase'}">💬 Frase da semana</button>
       <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
@@ -1809,7 +1810,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>Compras</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'agroclaude' ? `<div id="crCorpo">${painelAgroClaude()}</div>` : est.visao === 'nfclaude' ? `<div id="crCorpo">${painelNfClaude()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'agroclaude' ? `<div id="crCorpo">${painelAgroClaude()}</div>` : est.visao === 'nfclaude' ? `<div id="crCorpo">${painelNfClaude()}</div>` : est.visao === 'kmclaude' ? `<div id="crCorpo">${painelKmClaude()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1854,6 +1855,7 @@ function desenhar() {
   if (est.visao === 'quadroadm') ligarQuadro();
   if (est.visao === 'irrigacao') ligarIrrigacao();
   if (est.visao === 'agroclaude') document.querySelectorAll('[data-clmes]').forEach(b => b.onclick = () => { est.clMes = b.dataset.clmes; desenhar(); });
+  if (est.visao === 'kmclaude') document.querySelectorAll('[data-kmmes]').forEach(b => b.onclick = () => { est.kmMes = b.dataset.kmmes; desenhar(); });
   if (est.visao === 'frase') ligarFrase(); else fraseLida = false;
 }
 
@@ -2450,6 +2452,50 @@ function painelAgroClaude() {
     <div class="cr-pc-board cr-cl2">
       ${coluna('CMA · Custo Mensal Administrativo', '#1D9E75', doMes.filter(i => i.tarefa.claude.grupo === 'cma'))}
       ${coluna('CMB · Custo Mensal Benfeitoria', '#7F77DD', doMes.filter(i => i.tarefa.claude.grupo === 'cmb'))}
+    </div></div>`;
+}
+
+/* ③ 🚗 KM veículos (21/12/2026, pedido do Guilherme) — tipo 'agro-km': o KM
+   mensal dos veículos lançado no Agro como Operações Mecanizadas (atividade
+   299, doc 01MMAAAAkm). Dois cartões por mês: Matriz (Distância Odo do SATX,
+   Início 0) e Quebra Cocão (leitura do mostrador digitada no app, Início = Fim
+   do mês anterior). A rotina roda na 1ª quarta do mês. */
+const kmFmt = v => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+function painelKmClaude() {
+  const l = itensCl('agro-km');
+  if (!l.length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nenhum lançamento de KM registrado ainda. A rotina do Claude grava aqui na 1ª quarta-feira de cada mês.'}</p>`;
+  const meses = [...new Set(l.map(i => i.tarefa.claude.mes || ''))].sort().reverse();
+  const m = meses.includes(est.kmMes) ? est.kmMes : meses[0];
+  const doMes = l.filter(i => (i.tarefa.claude.mes || '') === m);
+  const soma = k => doMes.reduce((s, i) => s + Number(i.tarefa.claude[k] || 0), 0);
+  const conf = doMes.filter(concluidoCl).length, alertas = doMes.reduce((n, i) => n + (i.tarefa.claude.itens || []).filter(x => x.alerta).length, 0);
+  const cartao = it => {
+    const c = it.tarefa.claude, nro = numDe(it), fe = concluidoCl(it);
+    return `<div class="cr-pc-c" data-item="${esc(it.chave)}" role="button" tabindex="0">
+      <div class="cr-pc-t">${nro ? `<span class="cr-pac">#${nro}</span> ` : ''}<b>${kmFmt(c.total_km)} km</b>${c.total_agro ? ` · ${reaisCl(c.total_agro)}` : ''}</div>
+      <div class="cr-pc-m">Doc. ${esc(c.doc || '—')} · ${esc(c.direcionador || '—')}</div>
+      <table class="cr-km-t"><thead><tr><th>Veículo</th><th>Início</th><th>Fim</th><th>km</th></tr></thead><tbody>
+        ${(c.itens || []).map(x => `<tr${x.alerta ? ' class="al"' : ''}><td>${esc(x.bem || '')}${x.alerta ? ` ⚠ <small>${esc(x.alerta === true ? '' : x.alerta)}</small>` : ''}</td><td>${kmFmt(x.inicio)}</td><td>${kmFmt(x.fim)}</td><td><b>${kmFmt(x.km)}</b></td></tr>`).join('')}
+      </tbody></table>
+      <div class="cr-pc-m">${c.salvo ? `✓ salvo no Agro${c.salvo_em ? ' ' + esc(brCurto(c.salvo_em)) : ''}` : '⏳ números prontos, falta lançar/salvar no Agro'} · ${(c.itens || []).length} veículos</div>
+      <div class="cr-pc-m">${fe ? `☑ conferido${quemConcluiuCl(it) ? ' · ' + esc(quemConcluiuCl(it)) : ''}` : `☐ conferir · ${esc(textoParte(it) || 'Guilherme, Lincoln')}`}</div>
+    </div>`;
+  };
+  const coluna = (nome, cor, lst) => `<section class="cr-pc-col" style="--pcc:${cor}"><h3>${nome}<small>${lst.length}</small></h3>
+    ${lst.length ? lst.map(cartao).join('') : '<p class="cr-vazio">Nenhum.</p>'}</section>`;
+  return `<div class="cr-pc">
+    <div class="cr-irr-meses">${meses.slice(0, 12).map(x => `<button type="button" class="cr-irr-mes ${l.filter(i => i.tarefa.claude.mes === x).every(concluidoCl) ? 'ok' : 'falta'}" data-kmmes="${esc(x)}" aria-pressed="${x === m}"><b>${esc(MES_CL[Number(x.slice(5, 7)) - 1].slice(0, 3))}/${esc(x.slice(2, 4))}</b></button>`).join('')}</div>
+    <div class="cr-pc-cab"><h3 class="cr-irr-tit">KM dos veículos · ${esc(nomeMesCl(m))}</h3>
+      <div class="cr-pc-kpis">
+        <div><small>KM total</small><b>${kmFmt(soma('total_km'))}</b></div>
+        <div><small>Custo no Agro</small><b>${reaisCl(soma('total_agro'))}</b></div>
+        <div class="${conf < doMes.length ? 'am' : ''}"><small>Conferidos</small><b>${conf} de ${doMes.length}</b></div>
+        ${alertas ? `<div class="r"><small>Veículos para olhar</small><b>⚠ ${alertas}</b></div>` : ''}
+      </div></div>
+    <p class="cr-sub">Matriz (Rateio do mês): carros pela Distância (Odo) do SATX, com Início 0, e as motos V.25 a V.28 pela leitura digitada no app. Quebra Cocão: leitura do mostrador digitada no app (Máquinas), Início = Fim do mês anterior. Fora: IVECO, MB1313 e Ford F600. A rotina do Claude roda na 1ª quarta-feira do mês às 13h.</p>
+    <div class="cr-pc-board cr-cl2">
+      ${coluna('Matriz · Rateio do mês (SATX + motos)', '#1D9E75', doMes.filter(i => i.tarefa.claude.faz !== 'qc'))}
+      ${coluna('Quebra Cocão (leituras do app)', '#EF9F27', doMes.filter(i => i.tarefa.claude.faz === 'qc'))}
     </div></div>`;
 }
 

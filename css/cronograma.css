@@ -1174,3 +1174,9 @@ td.qa-ps small.r{color:#C0392B;font-weight:bold}
 .cr-pc-board.cr-cl2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cr-pc-board.cr-cl4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:900px){.cr-pc-board.cr-cl2,.cr-pc-board.cr-cl4{grid-template-columns:1fr}}
+/* 🚗 KM veículos (21/12/2026): tabelinha de veículos dentro do cartão */
+.cr-km-t{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
+.cr-km-t th{font-weight:600;color:var(--suave);text-align:right;padding:2px 4px;border-bottom:1px solid var(--borda,#ddd)}
+.cr-km-t td{text-align:right;padding:2px 4px;font-variant-numeric:tabular-nums}
+.cr-km-t th:first-child,.cr-km-t td:first-child{text-align:left}
+.cr-km-t tr.al td{color:#A32D2D}
