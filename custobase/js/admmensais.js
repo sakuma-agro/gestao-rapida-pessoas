@@ -30,7 +30,7 @@ const grupos = lista => {
    Fixo = mesmo valor todo mês — a rotina do Claude lança no Agro na 2ª
    quarta-feira do mês. A tela do mês mostra quatro partes, por tipo e por
    unidade (Quebra Cocão × o resto, que é rateado como Matriz). */
-const ehQC = i => semAcento(i.unidade || '').includes('quebra cocao');
+const ehQC = i => semAcento(i.unidade || '').includes('QUEBRA COCAO');
 const SECOES = [
   { nome: 'Matriz – Fixas', f: i => i.tipo === 'fixo' && !ehQC(i) },
   { nome: 'Quebra Cocão – Fixas', f: i => i.tipo === 'fixo' && ehQC(i) },
