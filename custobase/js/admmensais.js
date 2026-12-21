@@ -136,7 +136,7 @@ function desenharMes() {
         its.map(i => {
           const l = lancDe(mesSel, i.id), v = valorDe(i, l);
           return `<tr class="${l?.lancado ? 'am-ok' : 'am-pend'}">
-            <td><b>${esc(i.nome)}</b>${i.detalhe ? `<small class="cb-meses-lista">${esc(i.detalhe)}</small>` : ''}</td>
+            <td><b>${esc(i.nome)}</b>${i.vinculo === 'ticket_dp' ? ' <span class="am-auto" title="O valor vem sozinho da lista do Ticket alimentação (Pessoas → DP) do mês seguinte. Não precisa digitar.">automático do DP</span>' : ''}${i.detalhe ? `<small class="cb-meses-lista">${esc(i.detalhe)}</small>` : ''}</td>
             <td>${esc(i.unidade || '—')}</td>
             <td class="dir dc-sem">${esc(num(i.valor_padrao))}</td>
             <td class="dir"><input class="am-valor" type="text" inputmode="decimal" data-valor="${esc(i.id)}" value="${v === null ? '' : esc(num(v))}" placeholder="${esc(num(i.valor_padrao))}" aria-label="Valor de ${esc(i.nome)}"></td>
