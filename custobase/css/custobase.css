@@ -336,3 +336,7 @@ table.hz-gaps tbody tr.fixed td{background:rgba(132,189,0,.16)}
 .am-tab .am-secao .btn{background:#fff}
 .am-tipo{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;background:rgba(116,79,40,.10);color:var(--marrom)}
 .am-tipo.fixo{background:rgba(122,179,23,.18);color:#3d5c0b}
+/* Adm mensais: botões Salário ADM · Mensais fixas · Mensais variáveis */
+.am-partes{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.am-parte{border:1px solid rgba(116,79,40,.25);background:#fff;color:var(--marrom);border-radius:18px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
+.am-parte.ativo{background:var(--verde);border-color:var(--verde);color:#fff;font-weight:600}

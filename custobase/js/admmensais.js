@@ -31,12 +31,21 @@ const grupos = lista => {
    quarta-feira do mês. A tela do mês mostra quatro partes, por tipo e por
    unidade (Quebra Cocão × o resto, que é rateado como Matriz). */
 const ehQC = i => semAcento(i.unidade || '').includes('QUEBRA COCAO');
+/* Três partes (pedido de 21/12/2026): Salário ADM · Mensais fixas · Mensais
+   variáveis — cada uma com Matriz e Quebra Cocão, e botões que filtram a tela. */
+const ehSal = i => semAcento(i.grupo || i.nome || '').startsWith('SALARIO');
+const parteDe = i => ehSal(i) ? 'sal' : i.tipo === 'fixo' ? 'fix' : 'var';
+const PARTES = [['tudo', 'Tudo'], ['sal', 'Salário ADM'], ['fix', 'Mensais fixas'], ['var', 'Mensais variáveis']];
 const SECOES = [
-  { nome: 'Matriz – Fixas', f: i => i.tipo === 'fixo' && !ehQC(i) },
-  { nome: 'Quebra Cocão – Fixas', f: i => i.tipo === 'fixo' && ehQC(i) },
-  { nome: 'Matriz – Variáveis', f: i => i.tipo !== 'fixo' && !ehQC(i) },
-  { nome: 'Quebra Cocão – Variáveis', f: i => i.tipo !== 'fixo' && ehQC(i) },
+  { nome: 'Salário ADM – Matriz', f: i => parteDe(i) === 'sal' && !ehQC(i) },
+  { nome: 'Salário ADM – Quebra Cocão', f: i => parteDe(i) === 'sal' && ehQC(i) },
+  { nome: 'Mensais fixas – Matriz', f: i => parteDe(i) === 'fix' && !ehQC(i) },
+  { nome: 'Mensais fixas – Quebra Cocão', f: i => parteDe(i) === 'fix' && ehQC(i) },
+  { nome: 'Mensais variáveis – Matriz', f: i => parteDe(i) === 'var' && !ehQC(i) },
+  { nome: 'Mensais variáveis – Quebra Cocão', f: i => parteDe(i) === 'var' && ehQC(i) },
 ];
+let parteSel = (() => { try { return localStorage.getItem('amParte') || 'tudo'; } catch { return 'tudo'; } })();
+if (!PARTES.some(([k]) => k === parteSel)) parteSel = 'tudo';
 const repeteTxt = i =>i.periodicidade === 'anual' ? 'todo ano em ' + MESES[(Number(i.mes_anual) || 1) - 1] : 'todo mês';
 
 let mesSel = mesAtual();
@@ -60,7 +69,7 @@ function desenharMes() {
   const alvo = $('amMesCorpo');
   if (!alvo) return;
   if (!pronto() || carregando()) { alvo.innerHTML = '<div class="vazio">Abrindo…</div>'; return; }
-  const lista = itensDoMes(mesSel);
+  const lista = itensDoMes(mesSel).filter(i => parteSel === 'tudo' || parteDe(i) === parteSel);
   let total = 0, previsto = 0, feitos = 0, falta = 0;
   for (const i of lista) {
     const l = lancDe(mesSel, i.id), v = valorDe(i, l);
@@ -78,10 +87,11 @@ function desenharMes() {
         ${mesSel !== mesAtual() ? '<button class="btn" type="button" id="amHoje">Mês atual</button>' : ''}
       </div>
       <div class="barra" style="margin:0">
-        <button class="btn" type="button" id="amTodos">Marcar todos como lançados</button>
+        <button class="btn" type="button" id="amTodos">${parteSel === 'tudo' ? 'Marcar todos como lançados' : 'Marcar todos desta parte'}</button>
         <button class="btn" type="button" id="amNovoAtalho">+ Novo lançamento</button>
       </div>
     </div>
+    <div class="am-partes" role="tablist" aria-label="Parte dos lançamentos">${PARTES.map(([k, n]) => `<button type="button" role="tab" class="am-parte${k === parteSel ? ' ativo' : ''}" aria-selected="${k === parteSel}" data-parte="${k}">${esc(n)}</button>`).join('')}</div>
     <div class="cb-kpis">
       <div><span>Lançados</span><b>${feitos}/${lista.length}</b><small>${lista.length - feitos ? (lista.length - feitos) + ' para lançar' : 'tudo lançado'}</small></div>
       <div class="cb-kpi-custo"><span>Total do mês</span><b>${esc(reais(total))}</b><small>${previsto ? 'inclui ' + esc(reais(previsto)) + ' de previsto' : 'só valores do mês'}</small></div>
@@ -138,6 +148,11 @@ function desenharMes() {
     desenharMes();
   };
   $('amTodos').onclick = () => marcar(lista);
+  alvo.querySelectorAll('[data-parte]').forEach(b => b.onclick = () => {
+    parteSel = b.dataset.parte;
+    try { localStorage.setItem('amParte', parteSel); } catch { /* sem armazenamento */ }
+    desenharMes();
+  });
   alvo.querySelectorAll('[data-grupo]').forEach(b => b.onclick = () => marcar(lista.filter(i => (i.grupo || 'Outros') === b.dataset.grupo && SECOES[Number(b.dataset.gsec)].f(i))));
   alvo.querySelectorAll('[data-secao]').forEach(b => b.onclick = () => marcar(lista.filter(SECOES[Number(b.dataset.secao)].f)));
 }
