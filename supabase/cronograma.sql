@@ -149,3 +149,11 @@ alter table public.cron_tarefas add column if not exists prazo_dia smallint chec
 -- Mais de um responsável (07/12/2026): só com 2 ou mais pessoas; a parte de cada
 -- um fica em cron_estado, chave p:<chave do item>:<pessoa>.
 alter table public.cron_tarefas add column if not exists responsaveis text[];
+
+-- 21/12/2026 (pedido do Guilherme): painéis do Claude no Rastro. As rotinas
+-- agendadas do Claude gravam aqui o que lançaram no Agro:
+--   tipo 'agro-custo'  → aba "🤖 Lançamentos Agro" (CMA/CMB do Exalt, todo dia 5)
+--   tipo 'nf-coopadap' → aba "🧾 NF Coopadap" (entradas de NF; divergência fica
+--                        aberta até o Guilherme ou o Lincoln concluírem)
+-- Migração cron_tarefas_claude.
+alter table public.cron_tarefas add column if not exists claude jsonb;

@@ -1170,3 +1170,7 @@ dialog.cr-dlg:has(.qa-pop){width:min(1100px,96vw);max-width:min(1100px,96vw)}
 td.qa-ps small.r{color:#C0392B;font-weight:bold}
 .qa-dia td{height:80px}.qa-dia td .qa-mi{white-space:normal}
 @media (max-width:1100px){.qa-res{grid-template-columns:repeat(2,1fr)}}
+/* Painéis do Claude no Rastro (21/12/2026): 🤖 Lançamentos Agro (2 colunas) e 🧾 NF Coopadap (4 colunas) */
+.cr-pc-board.cr-cl2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cr-pc-board.cr-cl4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.cr-pc-board.cr-cl2,.cr-pc-board.cr-cl4{grid-template-columns:1fr}}

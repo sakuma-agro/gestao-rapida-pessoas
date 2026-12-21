@@ -1792,6 +1792,8 @@ function desenhar() {
       <button type="button" role="tab" data-visao="reuniao" aria-selected="${est.visao === 'reuniao'}">🗓 Reunião</button>
       <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Boletins</button>
       <button type="button" role="tab" data-visao="irrigacao" aria-selected="${est.visao === 'irrigacao'}">💧 Irrigação</button>
+      <button type="button" role="tab" data-visao="agroclaude" aria-selected="${est.visao === 'agroclaude'}">🤖 Lançamentos Agro</button>
+      <button type="button" role="tab" data-visao="nfclaude" aria-selected="${est.visao === 'nfclaude'}">🧾 NF Coopadap</button>
       <button type="button" role="tab" data-visao="frase" aria-selected="${est.visao === 'frase'}">💬 Frase da semana</button>
       <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
       <button type="button" role="tab" data-visao="quadroadm" aria-selected="${est.visao === 'quadroadm'}">🗂 Quadro do Administrativo</button>
@@ -1807,7 +1809,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>Compras</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'agroclaude' ? `<div id="crCorpo">${painelAgroClaude()}</div>` : est.visao === 'nfclaude' ? `<div id="crCorpo">${painelNfClaude()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1851,6 +1853,7 @@ function desenhar() {
   if ($('pcNovo')) $('pcNovo').onclick = () => abrirPacote();
   if (est.visao === 'quadroadm') ligarQuadro();
   if (est.visao === 'irrigacao') ligarIrrigacao();
+  if (est.visao === 'agroclaude') document.querySelectorAll('[data-clmes]').forEach(b => b.onclick = () => { est.clMes = b.dataset.clmes; desenhar(); });
   if (est.visao === 'frase') ligarFrase(); else fraseLida = false;
 }
 
@@ -2394,6 +2397,101 @@ function painelPacotes() {
       ${coluna('and', 'Em andamento', '', '#EF9F27', col.and)}
       ${coluna('bq', 'Bloqueado com anomalia', '', '#E24B4A', col.bq)}
       ${coluna('ok', 'Concluídos · 30 dias', '', '#888780', col.ok, true)}
+    </div></div>`;
+}
+/* ---------------- Painéis do Claude (21/12/2026, pedido do Guilherme) ----------------
+   As rotinas agendadas do Claude gravam no Rastro o que fizeram no Agro, numa
+   tarefa com responsáveis Guilherme e Lincoln e o detalhe em cron_tarefas.claude:
+   ① 🤖 Lançamentos Agro — tipo 'agro-custo': os lançamentos mensais CMA/CMB
+      tirados do Exalt (dia 5). Cartão = um lançamento; vocês conferem e concluem.
+   ② 🧾 NF Coopadap — tipo 'nf-coopadap': entradas de nota da Coopadap.
+      Divergência (ex.: criar defensivo novo) fica aberta com vocês; quando um
+      dos dois conclui, a rotina do dia seguinte lê aqui e dá entrada na nota.
+   Tocar no cartão abre a tarefa (comentários, concluir). */
+const reaisCl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const itensCl = tipo => todosItens().filter(i => !i.auto && i.tarefa?.claude?.tipo === tipo);
+/* Com dois responsáveis basta um concluir (a divergência foi resolvida). */
+const concluidoCl = it => it.sit === 'feito' || (it.multi && Object.keys(it.partes || {}).length > 0);
+const quemConcluiuCl = it => it.multi ? Object.keys(it.partes || {}).map(primNome).join(', ') : primNome(it.tarefa?.responsavel_id);
+const MES_CL = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const nomeMesCl = m => m ? `${MES_CL[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}` : '—';
+
+function painelAgroClaude() {
+  const l = itensCl('agro-custo');
+  if (!l.length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nenhum lançamento registrado ainda. A rotina do Claude grava aqui todo dia 5.'}</p>`;
+  const meses = [...new Set(l.map(i => i.tarefa.claude.mes || ''))].sort().reverse();
+  const m = meses.includes(est.clMes) ? est.clMes : meses[0];
+  const doMes = l.filter(i => (i.tarefa.claude.mes || '') === m)
+    .sort((a, b) => (a.tarefa.claude.grupo || '').localeCompare(b.tarefa.claude.grupo || '') || (a.tarefa.claude.faz === 'qc') - (b.tarefa.claude.faz === 'qc'));
+  const soma = k => doMes.reduce((s, i) => s + Number(i.tarefa.claude[k] || 0), 0);
+  const conf = doMes.filter(concluidoCl).length, alertas = doMes.reduce((n, i) => n + (i.tarefa.claude.itens || []).filter(x => x.alerta).length, 0);
+  const cartao = it => {
+    const c = it.tarefa.claude, ok = Math.abs(Number(c.total_exalt || 0) - Number(c.total_agro || 0)) < 0.005, nro = numDe(it), fe = concluidoCl(it);
+    return `<div class="cr-pc-c" data-item="${esc(it.chave)}" role="button" tabindex="0">
+      <div class="cr-pc-t">${nro ? `<span class="cr-pac">#${nro}</span> ` : ''}<b>${esc((c.grupo || '').toUpperCase())}</b> · ${c.faz === 'qc' ? 'Quebra Cocão' : 'Demais fazendas'}</div>
+      <div class="cr-pc-m">Doc. ${esc(c.doc || '—')} · ${esc(c.direcionador || '—')}</div>
+      <div class="cr-pc-m">Exalt <b>${reaisCl(c.total_exalt)}</b> · Agro <b>${reaisCl(c.total_agro)}</b> ${ok ? '✅' : '❌ não bate'}</div>
+      <div class="cr-pc-m">${c.salvo ? `✓ salvo no Agro${c.salvo_em ? ' ' + esc(brCurto(c.salvo_em)) : ''}` : '⏳ preenchido, aguardando ok para salvar'} · ${(c.itens || []).length} itens</div>
+      ${(c.itens || []).filter(x => x.alerta).map(x => `<div class="cr-pc-a">⚠ ${esc(x.exalt)} → ${esc(x.tipo)}${x.alerta !== true ? ` <small>(${esc(x.alerta)})</small>` : ''}</div>`).join('')}
+      <div class="cr-pc-m">${fe ? `☑ conferido${quemConcluiuCl(it) ? ' · ' + esc(quemConcluiuCl(it)) : ''}` : `☐ conferir · ${esc(textoParte(it) || 'Guilherme, Lincoln')}`}</div>
+    </div>`;
+  };
+  const coluna = (nome, cor, lst) => `<section class="cr-pc-col" style="--pcc:${cor}"><h3>${nome}<small>${lst.length}</small></h3>
+    ${lst.length ? lst.map(cartao).join('') : '<p class="cr-vazio">Nenhum.</p>'}</section>`;
+  return `<div class="cr-pc">
+    <div class="cr-irr-meses">${meses.slice(0, 12).map(x => `<button type="button" class="cr-irr-mes ${itensCl('agro-custo').filter(i => i.tarefa.claude.mes === x).every(concluidoCl) ? 'ok' : 'falta'}" data-clmes="${esc(x)}" aria-pressed="${x === m}"><b>${esc(MES_CL[Number(x.slice(5, 7)) - 1].slice(0, 3))}/${esc(x.slice(2, 4))}</b></button>`).join('')}</div>
+    <div class="cr-pc-cab"><h3 class="cr-irr-tit">Custos de ${esc(nomeMesCl(m))} (Exalt → Agro)</h3>
+      <div class="cr-pc-kpis">
+        <div><small>Total Exalt</small><b>${reaisCl(soma('total_exalt'))}</b></div>
+        <div><small>Total Agro</small><b>${reaisCl(soma('total_agro'))}</b></div>
+        <div class="${conf < doMes.length ? 'am' : ''}"><small>Conferidos</small><b>${conf} de ${doMes.length}</b></div>
+        ${alertas ? `<div class="r"><small>Itens para olhar</small><b>⚠ ${alertas}</b></div>` : ''}
+      </div></div>
+    <div class="cr-pc-board cr-cl2">
+      ${coluna('CMA · Custo Mensal Administrativo', '#1D9E75', doMes.filter(i => i.tarefa.claude.grupo === 'cma'))}
+      ${coluna('CMB · Custo Mensal Benfeitoria', '#7F77DD', doMes.filter(i => i.tarefa.claude.grupo === 'cmb'))}
+    </div></div>`;
+}
+
+function painelNfClaude() {
+  const l = itensCl('nf-coopadap'), mesIni = addDias(hoje(), -30);
+  const col = { div: [], res: [], lan: [], ok: [] };
+  for (const it of l) {
+    const c = it.tarefa.claude, fe = concluidoCl(it);
+    if (c.etapa === 'divergencia') (fe ? col.res : col.div).push(it);
+    else if (!fe) col.lan.push(it);
+    else if ((it.feitaEm || c.lancada_em || '') >= mesIni) col.ok.push(it);
+  }
+  const porEmi = (a, b) => (a.tarefa.claude.emissao || '').localeCompare(b.tarefa.claude.emissao || '');
+  Object.values(col).forEach(x => x.sort(porEmi));
+  col.ok.reverse();
+  const cartao = (it, fim) => {
+    const c = it.tarefa.claude, nro = numDe(it);
+    return `<div class="cr-pc-c" data-item="${esc(it.chave)}" role="button" tabindex="0">
+      <div class="cr-pc-t">${nro ? `<span class="cr-pac">#${nro}</span> ` : ''}NF <b>${esc(String(c.nf || '').replace(/^(QC\s+)?0+/i, '$1') || '—')}</b> · ${esc(c.faz || '—')}</div>
+      <div class="cr-pc-m">Emissão ${esc(c.emissao ? brCurto(c.emissao) : '—')}${c.valor ? ` · ${reaisCl(c.valor)}` : ''}${c.itens ? ` · ${c.itens} ite${c.itens === 1 ? 'm' : 'ns'}` : ''}</div>
+      ${c.etapa === 'divergencia' ? `<div class="cr-pc-a">🔒 ${esc(c.motivo || 'Divergência')}</div>` : ''}
+      ${c.etapa === 'divergencia' && concluidoCl(it) ? `<div class="cr-pc-m">resolvido por ${esc(quemConcluiuCl(it) || '—')} · entra no Agro na próxima rotina</div>` : ''}
+      ${c.etapa === 'lancada' ? `<div class="cr-pc-m">✓ lançada ${esc(c.lancada_em ? brCurto(c.lancada_em) : '')} como Pendente${fim ? ` · concluída ${esc(brCurto(it.feitaEm || ''))}` : ' · conferir e Concluir no Agro'}</div>` : ''}
+    </div>`;
+  };
+  const coluna = (nome, dica, cor, lst, fim) => `<section class="cr-pc-col" style="--pcc:${cor}"><h3>${nome}<small>${dica ? dica + ' · ' : ''}${lst.length}</small></h3>
+    ${lst.length ? lst.slice(0, fim ? 8 : 99).map(x => cartao(x, fim)).join('') : '<p class="cr-vazio">Nenhuma.</p>'}
+    ${fim && lst.length > 8 ? `<p class="cr-sub">+ ${lst.length - 8} notas</p>` : ''}</section>`;
+  return `<div class="cr-pc">
+    <div class="cr-pc-cab"><h3 class="cr-irr-tit">ENTRADAS NF COOPADAP - CLAUDE</h3>
+      <div class="cr-pc-kpis">
+        <div class="${col.div.length ? 'r' : ''}"><small>Divergências abertas</small><b>${col.div.length}</b></div>
+        <div><small>Resolvidas, a lançar</small><b>${col.res.length}</b></div>
+        <div class="${col.lan.length ? 'am' : ''}"><small>Pendentes no Agro</small><b>${col.lan.length}</b></div>
+        <div><small>Concluídas · 30 dias</small><b>${col.ok.length}</b></div>
+      </div></div>
+    <p class="cr-sub">A rotina do Claude roda todo dia às 11h33. Nota com divergência fica aqui até o Guilherme ou o Lincoln resolverem e concluírem o cartão; no dia seguinte o Claude dá entrada.</p>
+    <div class="cr-pc-board cr-cl4">
+      ${coluna('Divergência', 'aguardando vocês', '#E24B4A', col.div)}
+      ${coluna('Resolvida', 'Claude lança na próxima rotina', '#EF9F27', col.res)}
+      ${coluna('Lançada · Pendente', 'conferir e Concluir no Agro', '#1D9E75', col.lan)}
+      ${coluna('Concluídas · 30 dias', '', '#888780', col.ok, true)}
     </div></div>`;
 }
 /* Aba Irrigação (07/12/2026, pedido dele): as fichas de irrigação e outorga
