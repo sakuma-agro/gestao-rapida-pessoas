@@ -340,3 +340,20 @@ table.hz-gaps tbody tr.fixed td{background:rgba(132,189,0,.16)}
 .am-partes{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .am-parte{border:1px solid rgba(116,79,40,.25);background:#fff;color:var(--marrom);border-radius:18px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
 .am-parte.ativo{background:var(--verde);border-color:var(--verde);color:#fff;font-weight:600}
+/* Adm mensais: quadro Total por fazenda (Matriz × Quebra Cocão) */
+.am-faz{background:#fff;border:1px solid rgba(116,79,40,.15);border-radius:12px;padding:12px 16px;margin:0 0 12px}
+.am-faz-tit{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.am-faz-tit small,.am-faz td small{color:#777;font-size:12px}
+.am-faz td small{display:block}
+.am-faz table{width:100%;border-collapse:collapse;font-size:13px}
+.am-faz th{font-weight:400;color:#777;font-size:12px;text-align:left;padding:4px 0}
+.am-faz td{border-top:1px solid rgba(0,0,0,.06);padding:8px 0}
+.am-faz .dir{text-align:right}
+.am-faz td:nth-child(2){width:38%;padding:8px 16px}
+.am-faz-barra{height:10px;background:rgba(0,0,0,.05);border-radius:3px;overflow:hidden}
+.am-faz-barra>div{height:100%;background:rgba(132,189,0,.35)}
+.am-faz-barra>div>div{height:100%;background:var(--verde)}
+.am-faz-falta{color:#b26a00}
+.am-faz-leg{font-size:12px;color:#777;margin-top:6px}
+.am-faz-leg span{display:inline-block;width:10px;height:10px;border-radius:2px;background:rgba(132,189,0,.35);vertical-align:-1px;margin:0 3px 0 10px}
+.am-faz-leg span.ok{background:var(--verde);margin-left:0}

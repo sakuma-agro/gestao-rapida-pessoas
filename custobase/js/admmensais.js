@@ -64,6 +64,30 @@ async function gravarLanc(m, i, mudar) {
   return gravar('cb_adm_lanc', reg);
 }
 
+/* Total por fazenda (21/12/2026): só Matriz e Quebra Cocão — o que não é
+   Quebra Cocão (inclusive as Cemig das outras fazendas) é rateado como Matriz. */
+function quadroFazendas(lista) {
+  const fz = [['Matriz', lista.filter(i => !ehQC(i))], ['Quebra Cocão', lista.filter(ehQC)]].map(([nome, its]) => {
+    let total = 0, lanc = 0, ok = 0;
+    for (const i of its) {
+      const l = lancDe(mesSel, i.id), val = valorDe(i, l) ?? (Number(i.valor_padrao) || 0);
+      total += val;
+      if (l?.lancado) { lanc += val; ok++; }
+    }
+    return { nome, total, lanc, ok, n: its.length };
+  });
+  const max = Math.max(...fz.map(f => f.total)) || 1;
+  return `<div class="am-faz">
+    <div class="am-faz-tit"><b>Total por fazenda</b><small>${esc(nomeMes(mesSel))} · ${esc(PARTES.find(([k]) => k === parteSel)[1])}</small></div>
+    <table><thead><tr><th>Fazenda</th><th></th><th class="dir">Total</th><th class="dir">Lançado</th><th class="dir">Falta</th></tr></thead><tbody>
+    ${fz.map(f => `<tr><td><b>${esc(f.nome)}</b><small>${f.ok}/${f.n} lançados</small></td>
+      <td><div class="am-faz-barra"><div style="width:${(f.total / max * 100).toFixed(1)}%"><div style="width:${f.total ? (f.lanc / f.total * 100).toFixed(1) : 0}%"></div></div></div></td>
+      <td class="dir"><b>${esc(num(f.total))}</b></td><td class="dir">${esc(num(f.lanc))}</td><td class="dir${f.total - f.lanc > 0.005 ? ' am-faz-falta' : ''}">${esc(num(f.total - f.lanc))}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="am-faz-leg"><span class="ok"></span> lançado <span></span> falta lançar</div>
+  </div>`;
+}
+
 /* ---------------- o mês ---------------- */
 function desenharMes() {
   const alvo = $('amMesCorpo');
@@ -97,6 +121,7 @@ function desenharMes() {
       <div class="cb-kpi-custo"><span>Total do mês</span><b>${esc(reais(total))}</b><small>${previsto ? 'inclui ' + esc(reais(previsto)) + ' de previsto' : 'só valores do mês'}</small></div>
       <div><span>Falta lançar</span><b>${esc(reais(falta))}</b><small>${esc(nomeMes(mesSel))}</small></div>
     </div>
+    ${quadroFazendas(lista)}
     <p class="dc-sem" style="margin:0 0 8px">Valor em cinza é o <b>previsto</b> (cadastro). Digite o valor da fatura do mês e marque <b>Lançado</b> quando estiver no sistema. Marcar sem digitar leva o previsto.</p>
     <div class="cb-rolagem"><table class="dc-planilha cb-tab am-tab">
       <thead><tr><th>Lançamento</th><th>Unidade</th><th class="dir">Previsto</th><th class="dir">Valor do mês</th><th class="ce">Lançado</th><th>Quem / quando</th></tr></thead>
