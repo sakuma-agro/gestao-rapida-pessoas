@@ -6,6 +6,9 @@
 // Pacote que ainda não existe no Rastro sai com a linha em branco. Início e
 // fim do lançamento e as anomalias são escritos à mão. O QR Code abre o pacote
 // no Rastro. Abre numa janela própria, sem o CSS do app.
+// O pacote da Quebra Cocão tem etiqueta própria (22/12/2026, pedido dele): só o
+// pacote dela, para a Laís manter o controle — com o que ela confere antes de
+// passar para o Lincoln.
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -14,6 +17,7 @@ const ehGils = t => /gils/.test(semAcento(t.pacote.nome));
 /** Os pacotes do dia, na ordem de lançar. `t` é o pacote onde se tocou. */
 export function pacotesDoDia(tarefas, t) {
   const rec = t.pacote.rec || t.data;
+  if (t.pacote.faz === 'qc') return { rec, qc: true, principal: t, linhas: [{ t, nome: 'Quebra Cocão', obs: ['Salvos no OneDrive', t.pacote.nome].filter(Boolean).join(' · '), o: 3 }] };
   const l = tarefas.filter(x => x.ativo !== false && x.pacote && (x.pacote.rec || x.data) === rec);
   const ordem = x => x.pacote.faz === 'qc' ? 3 : ehGils(x) ? 2 : x.pacote.nome ? 1 : 0;
   l.sort((a, b) => ordem(a) - ordem(b) || String(a.criado_em || '').localeCompare(String(b.criado_em || '')));
@@ -30,18 +34,18 @@ export function pacotesDoDia(tarefas, t) {
   return { rec, linhas, principal };
 }
 
-export function htmlEtiqueta({ rec, linhas, principal }, { numero, qr, base }) {
+export function htmlEtiqueta({ rec, linhas, principal, qc }, { numero, qr, base }) {
   const nro = t => numero(t) ? '#' + numero(t) : '';
   const v = x => x === '' ? '<i></i>' : `<b>${x}</b>`;
   const linha = (x, k) => {
     const n = x.t ? Number(x.t.pacote.n) || 0 : x.vazio ? 0 : '', i = x.t ? Number(x.t.pacote.i) || 0 : x.vazio ? 0 : '';
-    const feito = x.t?.situacao === 'feito';
+    const feito = qc ? !!x.t?.pacote.conferido_em : x.t?.situacao === 'feito';
     return `<tr><td class="o">${k + 1}º</td><td class="nm"><b>${esc(x.nome)}</b><small>${esc(x.obs || (x.t === principal ? 'Nesta pasta' : ''))}</small></td>
       <td class="cod">${(x.t && nro(x.t)) || (x.vazio ? '—' : '# <i></i>')}</td><td>${v(n)}</td><td>${v(i)}</td><td>${v(x.t || x.vazio ? n + i : '')}</td>
       <td>${x.vazio ? '—' : `<span class="q">${feito ? '✓' : ''}</span>`}</td></tr>`;
   };
   const [a, m, d] = rec.split('-');
-  const quando = t => `<div><b>${t} DO LANÇAMENTO</b><p>Data: ____ / ____ / ______</p><p>Horário: ____ : ____</p></div>`;
+  const quando = t => `<div><b>${t}</b><p>Data: ____ / ____ / ______</p><p>Horário: ____ : ____</p></div>`;
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Etiqueta pacote boletim ${d}-${m}-${a}</title><style>
 @page{size:A4 portrait;margin:0}*{box-sizing:border-box}
 body{margin:0;background:#e9ebe6;font-family:Arial,Helvetica,sans-serif;color:#51534A}
@@ -65,12 +69,14 @@ td{height:${linhas.length > 4 ? 12 : 17}mm;font-size:18pt}tr:nth-child(odd) td{b
 footer{text-align:center}footer img{height:9mm}
 @media print{body{background:#fff}.bar{display:none}}
 </style></head><body><div class="bar"><button onclick="window.print()">Imprimir</button></div><div class="f">
-<header><img class="lg" src="${base}img/sakuma-logo.png" alt="SAKUMA"><div><b>PACOTE DE BOLETINS</b>Roteiro de lançamento</div>${qr ? `<span class="qr">${qr}Abrir no Rastro</span>` : '<span class="qr"></span>'}</header>
-<div class="cima"><div><small>Fazenda</small><b>MATRIZ</b></div><div><small>Recolhido em</small><b>${d}/${m}/${a.slice(2)}</b></div><div><small>Pacote no Rastro</small><b>${nro(principal) || '#'}</b></div></div>
-<section><h2>Lançar nesta ordem e marcar cada um ao terminar</h2><table><tr><th></th><th>Pacote</th><th>Código</th><th>Normais</th><th>Com insumos</th><th>Total</th><th>Lançado</th></tr>${linhas.map(linha).join('')}</table></section>
-<section><h2>Antes de fechar o pacote</h2><div class="p"><span class="q"></span>Ver painel no Gestão de jornada</div><div class="p"><span class="q"></span>Todos os pacotes acima estão lançados e concluídos no Rastro</div></section>
-<div class="h">${quando('INÍCIO')}${quando('FIM')}</div>
-<section class="an"><h2>Anomalias encontradas ao lançar</h2><table><tr><th style="width:32mm">Pacote</th><th style="width:48mm">Operador</th><th>O que foi</th><th style="width:23mm">Resolvido</th></tr>${'<tr><td></td><td></td><td></td><td></td></tr>'.repeat(4)}</table></section>
+<header><img class="lg" src="${base}img/sakuma-logo.png" alt="SAKUMA"><div><b>PACOTE DE BOLETINS</b>${qc ? 'Controle da Quebra Cocão' : 'Roteiro de lançamento'}</div>${qr ? `<span class="qr">${qr}Abrir no Rastro</span>` : '<span class="qr"></span>'}</header>
+<div class="cima"><div><small>Fazenda</small><b${qc ? ' style="font-size:19pt;line-height:1.9"' : ''}>${qc ? 'QUEBRA COCÃO' : 'MATRIZ'}</b></div><div><small>Recolhido em</small><b>${d}/${m}/${a.slice(2)}</b></div><div><small>Pacote no Rastro</small><b>${nro(principal) || '#'}</b></div></div>
+<section><h2>${qc ? 'Boletins deste pacote' : 'Lançar nesta ordem e marcar cada um ao terminar'}</h2><table><tr><th></th><th>Pacote</th><th>Código</th><th>Normais</th><th>Com insumos</th><th>Total</th><th>${qc ? 'Conferido' : 'Lançado'}</th></tr>${linhas.map(linha).join('')}</table></section>
+<section><h2>${qc ? 'Antes de passar para o Lincoln' : 'Antes de fechar o pacote'}</h2>${(qc
+  ? ['Boletins salvos na pasta do OneDrive', 'Anomalias registradas dentro do pacote, no Rastro', 'Toquei em "Conferido → Lincoln lançar"']
+  : ['Ver painel no Gestão de jornada', 'Todos os pacotes acima estão lançados e concluídos no Rastro']).map(x => `<div class="p"><span class="q"></span>${x}</div>`).join('')}</section>
+<div class="h">${qc ? quando('CONFERIDO EM') + quando('PASSADO PARA O LINCOLN EM') : quando('INÍCIO DO LANÇAMENTO') + quando('FIM DO LANÇAMENTO')}</div>
+<section class="an"><h2>${qc ? 'Anomalias encontradas ao conferir' : 'Anomalias encontradas ao lançar'}</h2><table><tr><th style="width:32mm">${qc ? 'Data' : 'Pacote'}</th><th style="width:48mm">Operador</th><th>O que foi</th><th style="width:23mm">Resolvido</th></tr>${'<tr><td></td><td></td><td></td><td></td></tr>'.repeat(qc ? 6 : 4)}</table></section>
 <footer><img src="${base}img/lop-marca.png" alt="LOP"></footer></div></body></html>`;
 }
 

@@ -3,7 +3,7 @@
 // Estratégia: rede primeiro, cache como reserva.
 // Com internet, o app sempre carrega a versão publicada — nunca fica preso
 // numa versão antiga. Sem internet, cai no que estiver guardado.
-const VERSAO = 'gr-v850';
+const VERSAO = 'gr-v851';
 const ARQUIVOS = [
   './js/temas.js', './img/natal-gorro.v1.png', './img/lop-marca-natal.v1.png', './img/lop-marca-natal-escuro.v1.png',
   './', './index.html', './css/app.css',
@@ -26,7 +26,7 @@ const ARQUIVOS = [
   // LOP - Gestão Rápida (09/10/2026): a plataforma, as áreas e a área Manutenções,
   // que precisa abrir sem internet no pátio (a base dela mora no IndexedDB).
   // Cronograma geral (28/10/2026)
-  './js/cronograma.js', './js/pacote-etiqueta.js', './img/pop/boletim-aba.v1.jpg', './img/pop/boletim-conferido.v1.jpg', './img/pop/boletim-etiqueta.v1.jpg', './img/pop/boletim-folha.v1.jpg', './img/pop/boletim-form.v1.jpg', './img/pop/boletim-lais.v1.jpg', './img/pop/boletim-marcar.v1.jpg', './img/pop/boletim-naoveio.v1.jpg', './img/pop/boletim-pendencias.v1.jpg', './img/pop/boletim-whatsapp.v1.jpg', './css/cronograma.css', './icons/area-cronograma.v3.svg',
+  './js/cronograma.js', './js/pacote-etiqueta.js', './img/pop/boletim-aba.v1.jpg', './img/pop/boletim-conferido.v1.jpg', './img/pop/boletim-etiqueta.v1.jpg', './img/pop/boletim-etiqueta-qc.v1.jpg', './img/pop/boletim-folha.v1.jpg', './img/pop/boletim-form.v1.jpg', './img/pop/boletim-lais.v1.jpg', './img/pop/boletim-marcar.v1.jpg', './img/pop/boletim-naoveio.v1.jpg', './img/pop/boletim-pendencias.v1.jpg', './img/pop/boletim-whatsapp.v1.jpg', './css/cronograma.css', './icons/area-cronograma.v3.svg',
   './rastro.html', './rastro.webmanifest', './icons/rastro-96.v1.png', './icons/rastro-192.v1.png', './icons/rastro-512.v1.png', './icons/rastro-maskable-192.v1.png', './icons/rastro-maskable-512.v1.png', './nova-tarefa.html', './nova-tarefa.webmanifest', './icons/atalho-tarefa-96.v1.png', './icons/atalho-tarefa-192.v1.png', './icons/atalho-tarefa-512.v1.png',
   './pedido.html', './anomalia.html', './js/compras.js', './css/compras.css', './js/sinal-reclamacao.js', './css/sinal-reclamacao.css', './icons/area-compras.v1.svg', './js/evento-cultura.js', './css/evento-cultura.css', './icons/area-evento.v1.svg', './vendor/qrcode-generator.js',
   './js/areas.js', './js/alerta-emprestimo.js', './js/certificacao.js', './js/cert-caderno.js', './js/cert-fauna.js', './js/cert-energia.js', './js/cert-residuos.js', './js/cert-grasp.js', './js/cert-impressoes.js', './js/cert-banho.js', './js/cert-checklist.js', './js/cert-vistorias.js', './js/cert-cartoes.js', './js/cert-croqui.js', './vendor/wayback/wayback-core.js', './js/folhas-estoque.js', './js/sinaletica.js', './sinaletica/placas.json', './js/cert-balanco.js', './js/cert-fornecedores.js', './js/cert-melhorias.js', './js/arquivos.js', './js/melhorias.js', './icons/area-melhorias.v1.svg', './js/nucleo.js', './js/moldura-nucleo.js',
