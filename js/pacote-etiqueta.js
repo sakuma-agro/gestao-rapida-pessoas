@@ -21,7 +21,9 @@ export function pacotesDoDia(tarefas, t) {
     obs: [x.pacote.faz === 'qc' ? 'Não tem papel: está no OneDrive' : '', !ehGils(x) ? x.pacote.nome : ''].filter(Boolean).join(' · '), o: ordem(x) }));
   const falta = (nome, obs, o) => { if (!linhas.some(x => x.o === o || (o === 0 && x.o === 1))) linhas.push({ t: null, nome, obs, o }); };
   falta('Matriz', 'Ainda não criado no Rastro', 0);
-  falta('Gilsônio', 'Ainda não criado no Rastro', 2);
+  const semGils = l.some(x => x.pacote.sem_gilsonio);
+  falta('Gilsônio', semGils ? 'Não veio boletim neste recolhimento' : 'Ainda não criado no Rastro', 2);
+  if (semGils) linhas.filter(x => !x.t && x.o === 2).forEach(x => { x.vazio = true; });
   falta('Quebra Cocão', 'Ainda não criado no Rastro · fica no OneDrive', 3);
   linhas.sort((a, b) => a.o - b.o);
   const principal = t.pacote.faz !== 'qc' && !ehGils(t) ? t : (linhas.find(x => x.t && x.o < 2)?.t || t);
@@ -32,11 +34,11 @@ export function htmlEtiqueta({ rec, linhas, principal }, { numero, qr, base }) {
   const nro = t => numero(t) ? '#' + numero(t) : '';
   const v = x => x === '' ? '<i></i>' : `<b>${x}</b>`;
   const linha = (x, k) => {
-    const n = x.t ? Number(x.t.pacote.n) || 0 : '', i = x.t ? Number(x.t.pacote.i) || 0 : '';
+    const n = x.t ? Number(x.t.pacote.n) || 0 : x.vazio ? 0 : '', i = x.t ? Number(x.t.pacote.i) || 0 : x.vazio ? 0 : '';
     const feito = x.t?.situacao === 'feito';
     return `<tr><td class="o">${k + 1}º</td><td class="nm"><b>${esc(x.nome)}</b><small>${esc(x.obs || (x.t === principal ? 'Nesta pasta' : ''))}</small></td>
-      <td class="cod">${(x.t && nro(x.t)) || '# <i></i>'}</td><td>${v(n)}</td><td>${v(i)}</td><td>${v(x.t ? n + i : '')}</td>
-      <td><span class="q">${feito ? '✓' : ''}</span></td></tr>`;
+      <td class="cod">${(x.t && nro(x.t)) || (x.vazio ? '—' : '# <i></i>')}</td><td>${v(n)}</td><td>${v(i)}</td><td>${v(x.t || x.vazio ? n + i : '')}</td>
+      <td>${x.vazio ? '—' : `<span class="q">${feito ? '✓' : ''}</span>`}</td></tr>`;
   };
   const [a, m, d] = rec.split('-');
   const quando = t => `<div><b>${t} DO LANÇAMENTO</b><p>Data: ____ / ____ / ______</p><p>Horário: ____ : ____</p></div>`;

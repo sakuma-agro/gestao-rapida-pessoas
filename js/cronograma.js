@@ -2280,62 +2280,103 @@ async function pacotePronto(it) {
     pacote: { ...t.pacote, etapa: 'lancar', montou: t.pacote.montou || t.responsavel_id, conferido_em: hoje() } });
   recado(r);
 }
+/* Um pacote pronto para gravar. */
+function montarPacote({ faz, rec, n, i, nome, semGils }) {
+  const qc = faz === 'qc', id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2, 6);
+  // "Ver painel no Gestão de jornada" virou passo padrão de todo pacote (04/12/2026, pedido dele; substitui a rotina ter/qui/sex do Lincoln)
+  const grupos = [{ g: 'Lincoln', i: [`Lançar os ${n + i} boletins (N ${n} · I ${i})`, 'VER PAINEL NO GESTÃO DE JORNADA'] }];
+  return { id, titulo: `Pacote boletim ${brCurto(rec)} · ${qc ? 'Quebra Cocão' : 'Matriz'}${nome ? ' · ' + nome : ''} (I${i}, N${n})`,
+    descricao: `Recolhido em ${br(rec)} · ${n + i} boletins (N ${n} normais · I ${i} com insumos)`,
+    data: hoje(), area: 'esc', recorrencia: 'nenhuma', ate: null, ativo: true, dias_semana: null,
+    responsavel_id: qc ? PAC_QC : PAC_LANCA, situacao: 'afazer', feita_em: null, foco_em: hoje(), prioridade: 'seguida',
+    criado_por: acesso.nome || acesso.email || null, privada: false, dono_email: meuEmail() || null, ir: null,
+    checklist: grupos, checks: [],
+    pacote: { faz, rec, n, i, nome: nome || null, etapa: qc ? 'conferir' : 'lancar', montou: qc ? PAC_QC : (eu()?.id || PAC_LANCA), conferido_em: qc ? null : hoje(),
+      ...(semGils ? { sem_gilsonio: true } : {}) } };
+}
+/* Tela nova (22/12/2026, pedido dele): as três origens na mesma tela. Matriz e
+   Gilsônio saem juntos, um pacote para cada (o do Gilsônio era digitado na
+   observação e ficava esquecido) — sem quantidade do Gilsônio, tem de marcar
+   "Não veio boletim". A quantidade da Quebra Cocão é a Laís que coloca: para
+   ela a tela abre só com esse bloco; para os outros ele mostra o que ela pôs. */
 function abrirPacote() {
   const d = dialogo();
-  const ehLais = eu()?.id === PAC_QC;
+  let modoQc = eu()?.id === PAC_QC;
   const ab = pacotes(), conf = ab.filter(t => t.pacote.etapa === 'conferir'), lan = ab.filter(t => t.pacote.etapa !== 'conferir');
   const somaB = l => l.reduce((n, t) => n + (Number(t.pacote.n) || 0) + (Number(t.pacote.i) || 0), 0);
-  d.innerHTML = `<form method="dialog" id="crPacForm" class="cr-pac-form">
+  const num = id => Math.max(0, Math.round(Number($(id)?.value) || 0));
+  const doDia = rec => {
+    const l = dados.tarefas.filter(t => t.ativo !== false && t.pacote && t.pacote.rec === rec), g = t => /gils/.test(norm(t.pacote.nome));
+    return { matriz: l.filter(t => t.pacote.faz !== 'qc' && !g(t)), gils: l.filter(t => t.pacote.faz !== 'qc' && g(t)), qc: l.filter(t => t.pacote.faz === 'qc') };
+  };
+  const jaTem = l => l.map(t => `✓ Já criado${dados.numeros['t:' + t.id] ? ' #' + dados.numeros['t:' + t.id] : ''} · ${somaB([t])} boletins`).join('<br>');
+  const campos = p => `<div class="grade"><label class="campo">Normais (N)<input type="number" id="${p}N" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+      <label class="campo">Com insumos (I)<input type="number" id="${p}I" min="0" step="1" inputmode="numeric" placeholder="0"></label></div>`;
+  const bloco = (nome, id, corpo) => `<fieldset class="cr-pac-bl"><legend>${nome}</legend><p class="cr-pac-ja" id="${id}Ja" hidden></p>${corpo}</fieldset>`;
+  const desenha = rec0 => {
+    d.innerHTML = `<form method="dialog" id="crPacForm" class="cr-pac-form">
     <h3>📦 Novo pacote de boletins</h3>
     <p class="cr-dlg-orig">Em aberto: <b>${lan.length}</b> para o Lincoln lançar (${somaB(lan)} boletins)${conf.length ? ` · <b>${conf.length}</b> esperando conferência da Laís` : ''}</p>
-    <div class="grade">
-      <label class="campo">Recolhido em<input type="date" id="pcRec" value="${hoje()}"></label>
-      <label class="campo">Fazenda<select id="pcFaz"><option value="matriz" ${ehLais ? '' : 'selected'}>Matriz</option><option value="qc" ${ehLais ? 'selected' : ''}>Quebra Cocão</option></select></label>
-      <label class="campo" style="grid-column:1/-1">Nome / observação (opcional)<input type="text" id="pcNome" maxlength="60" placeholder="Ex.: Gilsônio, kit 2, só pivô…"></label>
-      <label class="campo">Normais (N)<input type="number" id="pcN" min="0" step="1" inputmode="numeric" placeholder="0"></label>
-      <label class="campo">Com insumos (I)<input type="number" id="pcI" min="0" step="1" inputmode="numeric" placeholder="0"></label>
-    </div>
-    <p class="cr-sub" id="pcTot">Total: 0 boletins</p>
-    <p class="cr-sub" id="pcFluxo"></p>
-    <p class="cr-sub">As anomalias são lançadas depois, dentro do pacote (botão "+ Anomalia").</p>
-    <p class="cr-erro" id="pcErro" hidden>Coloque a quantidade de boletins (normais ou com insumos).</p>
-    <div class="barra entre"><span class="dc-sem">O número do pacote (#) aparece no cartão — escreva no pacote de papel.</span><span class="barra">
+    <label class="campo">Recolhido em<input type="date" id="pcRec" value="${rec0}"></label>
+    ${modoQc ? bloco('Quebra Cocão', 'pcQ', campos('pcQ')) : `
+    ${bloco('1º Matriz', 'pcM', campos('pcM') + '<label class="campo">Observação (opcional)<input type="text" id="pcNome" maxlength="60" placeholder="Ex.: kit 2, só pivô…"></label>')}
+    ${bloco('2º Gilsônio', 'pcG', campos('pcG') + '<label class="cr-pac-nao"><input type="checkbox" id="pcGNao"> Não veio boletim do Gilsônio</label>')}
+    ${bloco('3º Quebra Cocão', 'pcQ', '<p class="cr-sub" id="pcQTxt">A quantidade é a Laís que coloca.</p>')}`}
+    <p class="cr-sub" id="pcTot"></p>
+    <p class="cr-erro" id="pcErro" hidden></p>
+    <p class="cr-sub">${modoQc ? 'Fica com a Laís para conferir; ao tocar em "Conferido" passa para o Lincoln lançar.' : 'Vai direto para o Hoje do Lincoln, um pacote para cada.'} As anomalias são lançadas depois, dentro do pacote.
+      <button type="button" class="cr-tk-link" id="pcTroca">${modoQc ? 'Lançar Matriz e Gilsônio' : 'Lançar a Quebra Cocão no lugar da Laís'}</button></p>
+    <div class="barra entre"><span></span><span class="barra">
       <button class="btn" value="cancelar" formnovalidate>Cancelar</button>
       <button type="button" class="btn principal" id="pcOk">Criar pacote</button></span></div>
   </form>`;
-  d.showModal();
-  const num = id => Math.max(0, Math.round(Number($(id).value) || 0));
-  const atual = () => {
-    $('pcTot').innerHTML = `Total: <b>${num('pcN') + num('pcI')} boletins</b>`;
-    $('pcFluxo').textContent = $('pcFaz').value === 'qc'
-      ? 'Quebra Cocão: fica com a Laís para conferir; ao tocar em "Conferido" passa para o Lincoln lançar.'
-      : 'Matriz: vai direto para o Hoje do Lincoln lançar.';
+    const atual = () => {
+      const dia = doDia($('pcRec').value || hoje());
+      const ja = (id, l) => { $(id + 'Ja').hidden = !l.length; $(id + 'Ja').innerHTML = jaTem(l); };
+      ja('pcQ', dia.qc);
+      if (!modoQc) {
+        ja('pcM', dia.matriz); ja('pcG', dia.gils);
+        $('pcQTxt').textContent = dia.qc.length ? 'Os boletins estão no OneDrive.' : 'A Laís ainda não colocou a quantidade deste dia.';
+        const nao = $('pcGNao').checked; $('pcGN').disabled = $('pcGI').disabled = nao;
+        if (nao) $('pcGN').value = $('pcGI').value = '';
+      }
+      const m = num('pcMN') + num('pcMI'), g = num('pcGN') + num('pcGI'), q = modoQc ? num('pcQN') + num('pcQI') : 0;
+      $('pcTot').innerHTML = `Total: <b>${m + g + q} boletins</b>${m && g ? ` (Matriz ${m} + Gilsônio ${g})` : ''}`;
+      $('pcOk').textContent = m && g ? 'Criar os 2 pacotes' : 'Criar pacote';
+    };
+    d.querySelectorAll('input').forEach(x => x.oninput = x.onchange = () => { $('pcErro').hidden = true; atual(); });
+    $('pcTroca').onclick = () => { modoQc = !modoQc; desenha($('pcRec').value || hoje()); };
+    atual();
+    const erro = (txt, foco) => { $('pcErro').textContent = txt; $('pcErro').hidden = false; $(foco)?.focus(); };
+    $('pcOk').onclick = async () => {
+      const rec = $('pcRec').value || hoje(), dia = doDia(rec), novos = [];
+      let mudar = null;
+      if (modoQc) {
+        if (!(num('pcQN') + num('pcQI'))) return erro('Coloque a quantidade de boletins da Quebra Cocão.', 'pcQN');
+        novos.push(montarPacote({ faz: 'qc', rec, n: num('pcQN'), i: num('pcQI') }));
+      } else {
+        const m = num('pcMN') + num('pcMI'), g = num('pcGN') + num('pcGI'), nao = $('pcGNao').checked;
+        if (!m && !dia.matriz.length) return erro('Coloque a quantidade de boletins da Matriz.', 'pcMN');
+        if (!g && !nao && !dia.gils.length) return erro('Falta o Gilsônio: coloque a quantidade ou marque "Não veio boletim".', 'pcGN');
+        if (!m && !g && !nao) return erro('Coloque a quantidade de boletins.', 'pcMN');
+        if (m) novos.push(montarPacote({ faz: 'matriz', rec, n: num('pcMN'), i: num('pcMI'), nome: limpo($('pcNome').value), semGils: nao }));
+        else if (nao) mudar = { ...dia.matriz[0], pacote: { ...dia.matriz[0].pacote, sem_gilsonio: true } };
+        if (g) novos.push(montarPacote({ faz: 'matriz', rec, n: num('pcGN'), i: num('pcGI'), nome: 'Gilsônio' }));
+      }
+      $('pcOk').disabled = true; d.close();
+      const rs = [];
+      for (const x of mudar ? [mudar] : novos) rs.push(await gravar('cron_tarefas', 'id', x));
+      recado(rs.find(r => r === 'negado') || rs.find(r => r !== 'ok') || rs[0]);
+      await garantirNumeros();
+      const nros = novos.map(x => dados.numeros['t:' + x.id]).filter(Boolean).map(x => '#' + x);
+      const a = $('avisoGlobal');
+      if (a && nros.length && rs.every(r => r === 'ok')) { a.textContent = `📦 ${nros.length > 1 ? 'Pacotes' : 'Pacote'} ${nros.join(' e ')} ${nros.length > 1 ? 'criados' : 'criado'}${modoQc ? '.' : ' — imprima a etiqueta na aba Boletins.'}`; a.className = 'aviso info'; a.hidden = false;
+        clearTimeout(recado.t); recado.t = setTimeout(() => { a.hidden = true; }, 9000); }
+    };
   };
-  ['pcN', 'pcI', 'pcFaz'].forEach(id => $(id).oninput = $(id).onchange = () => { $('pcErro').hidden = true; atual(); });
-  atual(); $('pcN').focus();
-  $('pcOk').onclick = async () => {
-    const n = num('pcN'), i = num('pcI'), faz = $('pcFaz').value, rec = $('pcRec').value || hoje(), nome = limpo($('pcNome').value);
-    if (!n && !i) { $('pcErro').hidden = false; return; }
-    // "Ver painel no Gestão de jornada" virou passo padrão de todo pacote (04/12/2026, pedido dele; substitui a rotina ter/qui/sex do Lincoln)
-    const grupos = [{ g: 'Lincoln', i: [`Lançar os ${n + i} boletins (N ${n} · I ${i})`, 'VER PAINEL NO GESTÃO DE JORNADA'] }];
-    const qc = faz === 'qc';
-    const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
-    const base = { id, titulo: `Pacote boletim ${brCurto(rec)} · ${qc ? 'Quebra Cocão' : 'Matriz'}${nome ? ' · ' + nome : ''} (I${i}, N${n})`,
-      descricao: `Recolhido em ${br(rec)} · ${n + i} boletins (N ${n} normais · I ${i} com insumos)`,
-      data: hoje(), area: 'esc', recorrencia: 'nenhuma', ate: null, ativo: true, dias_semana: null,
-      responsavel_id: qc ? PAC_QC : PAC_LANCA, situacao: 'afazer', feita_em: null, foco_em: hoje(), prioridade: 'seguida',
-      criado_por: acesso.nome || acesso.email || null, privada: false, dono_email: meuEmail() || null, ir: null,
-      checklist: grupos, checks: [],
-      pacote: { faz, rec, n, i, nome: nome || null, etapa: qc ? 'conferir' : 'lancar', montou: qc ? PAC_QC : (eu()?.id || PAC_LANCA), conferido_em: qc ? null : hoje() } };
-    d.close();
-    const r = await gravar('cron_tarefas', 'id', base);
-    recado(r);
-    await garantirNumeros();
-    const nro = dados.numeros['t:' + id];
-    const a = $('avisoGlobal');
-    if (a && nro) { a.textContent = `📦 Pacote #${nro} criado — escreva o número #${nro} no pacote de papel.`; a.className = 'aviso info'; a.hidden = false;
-      clearTimeout(recado.t); recado.t = setTimeout(() => { a.hidden = true; }, 9000); }
-  };
+  desenha(hoje());
+  if (!d.open) d.showModal();
+  $(modoQc ? 'pcQN' : 'pcMN').focus();
 }
 /* Painel Pacotes (02/12/2026, pedido dele): só os pacotes de boletins, em
    colunas — A conferir (Laís) · A lançar (Lincoln) · Em andamento · Bloqueado

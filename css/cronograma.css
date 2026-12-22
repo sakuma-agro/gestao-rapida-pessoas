@@ -770,6 +770,12 @@ textarea.cr-tk-desc:focus{outline:0;border-color:#84BD00;background:var(--papel)
 .cr-tk-pac{margin:6px 0 10px;padding:8px 10px;border:1px solid #C0DD97;border-radius:8px;background:#F6FAEF;font-size:13px;line-height:1.6}
 .cr-tk-pac .btn{margin-top:6px}
 .cr-pac-form{min-width:min(520px,92vw)}
+.cr-pac-bl{border:1px solid var(--linha);border-radius:10px;padding:6px 12px 10px;margin:10px 0 0;min-width:0}
+.cr-pac-bl legend{font-weight:700;padding:0 6px}
+.cr-pac-bl .cr-sub{margin:2px 0}
+.cr-pac-ja{margin:2px 0 6px;font-size:13px;font-weight:700;color:var(--verde-esc)}
+.cr-pac-nao{display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer}
+.cr-pac-nao input{width:18px;height:18px;margin:0}
 .cr-pac-lista{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
 .cr-pac-an{padding:6px 8px;border:1px solid var(--linha);border-radius:8px;font-size:13px;display:flex;gap:6px;align-items:center}
 .cr-pac-an button{margin-left:auto}
