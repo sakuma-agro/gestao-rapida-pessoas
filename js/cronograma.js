@@ -2396,7 +2396,8 @@ function anomAbertas(it) {
   const ck = it.checklist || [], feitos = new Set(it.checks || []), l = [];
   for (const g of ck) for (const x0 of g.i || []) {
     const x = txtCk(x0);
-    if (/^lançar os \d+ boletins/i.test(x) || feitos.has(chaveCk(g.g, x0))) continue;
+    // o passo padrão "Ver painel…" não é anomalia (22/12/2026)
+    if (/^lançar os \d+ boletins/i.test(x) || /^ver painel no gest/i.test(x) || feitos.has(chaveCk(g.g, x0))) continue;
     l.push({ quem: String(g.g || '').replace(/^verificar\s+/i, '').replace(/\s*\(.*\)$/, ''), x });
   }
   return l;
