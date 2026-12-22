@@ -19,7 +19,7 @@ import * as docm from './jornada-documentos.js';
 import * as tk from './jornada-ticket.js';
 import * as rsv from './recibo-servico.js';
 import * as hol from './jornada-holerite.js';
-import { podeTela } from './acesso.js';
+import { podeTela, acesso } from './acesso.js';
 import { SENHA_SALARIO } from './rh-salarios.js';
 
 const $ = id => document.getElementById(id);
@@ -34,6 +34,7 @@ const estadoTela = {
   busca: '',
   filtroSit: '',        // Lançados: '' todos · 'aberto' · 'fechado'
   filtroFunc: '',       // Lançados: id do funcionário ('' = todos) — 14/10/2026
+  filtroConf: '',       // Lançados: '' todos · 'sim' conferidos · 'nao' falta conferir (DP 2)
   editando: null,       // id do boletim em edição na tela Lançar jornada
   preencher: null,      // { fid, data } vindo do botão Lançar do painel (23/10/2026)
   recTodos: false,      // painel: lista de pendentes de lançar inteira
@@ -1371,6 +1372,9 @@ function desenharExtras() {
   $('jorExtrasFunc').addEventListener('change', ev => { estadoTela.extrasFunc = ev.target.value; desenharExtras(); });
 }
 
+/** O boletim é de alguém do DP 2 (Quebra Cocão)? (caixa Conferido) */
+const ehDoDp2 = fid => hol.ehDp2(jd.dados.destinos.find(d => d.id === jd.destinoIdDoFuncionario(fid)));
+
 function desenharBoletins() {
   const busca = estadoTela.busca.toLowerCase();
   const todas = jd.dados.boletins
@@ -1380,13 +1384,22 @@ function desenharBoletins() {
       f: jd.pessoasDp().find(x => x.id === b.funcionario_id),
       a: jd.dados.apuracoes.find(x => x.boletim_id === b.id),
       s: situacaoBoletim(b),
+      dp2: ehDoDp2(b.funcionario_id),
     }));
+  /* Conferido (04/12/2026, pedido dele: "marcar que foi conferido pelo
+     responsável depois — só no DP 2"; publicado em 22/12/2026). A Laís lança,
+     o Lincoln confere e marca. Grava conferido_em/conferido_por no boletim,
+     mesmo fechado. Só marca: não muda horas, valores nem o fechamento. */
+  const comDp2 = todas.filter(l => l.dp2);
+  const nConf = comDp2.filter(l => l.b.conferido_em).length;
+  if (!comDp2.length) estadoTela.filtroConf = '';
   const linhas = todas
     .filter(l => !busca ||
       (l.f?.nome || '').toLowerCase().includes(busca) ||
       (l.b.numero || '').includes(busca))
     .filter(l => !estadoTela.filtroSit || (estadoTela.filtroSit === 'fechado') === l.s.fechado)
     .filter(l => !estadoTela.filtroFunc || l.b.funcionario_id === estadoTela.filtroFunc)
+    .filter(l => !estadoTela.filtroConf || (l.dp2 && !!l.b.conferido_em === (estadoTela.filtroConf === 'sim')))
     .sort((x, y) => y.b.data_fato.localeCompare(x.b.data_fato));
   const nAberto = todas.filter(l => !l.s.fechado).length;
   /* Filtro por funcionário (14/10/2026, pedido dele): só quem tem boletim na
@@ -1420,17 +1433,24 @@ function desenharBoletins() {
           <option value="">Todos os funcionários · ${funcs.length}</option>
           ${funcs.map(x => `<option value="${x.id}" ${estadoTela.filtroFunc === x.id ? 'selected' : ''}>${esc(x.nome)} · ${x.n}</option>`).join('')}
         </select>
+        ${comDp2.length ? `<select id="jorFiltroConf" aria-label="Conferido">
+          <option value="">Conferido: todos</option>
+          <option value="sim" ${estadoTela.filtroConf === 'sim' ? 'selected' : ''}>Conferidos · ${nConf}</option>
+          <option value="nao" ${estadoTela.filtroConf === 'nao' ? 'selected' : ''}>Falta conferir · ${comDp2.length - nConf}</option>
+        </select>` : ''}
         <span class="dc-sem">${linhas.length} boletim(ns)</span>
       </div>
+      ${comDp2.length ? `<div class="jor-conf-conta"><b>${nConf}</b> de ${comDp2.length} conferido${comDp2.length === 1 ? '' : 's'} (DP 2 · Quebra Cocão)</div>` : ''}
       ${linhas.length ? `<table class="dc-planilha"><thead><tr>
-        <th>Data</th><th>Nº</th><th>Funcionário</th><th>Horário</th>
+        ${comDp2.length ? '<th class="ce" title="Conferido pelo responsável (DP 2)">Conf.</th>' : ''}<th>Data</th><th>Nº</th><th>Funcionário</th><th>Horário</th>
         <th class="ce">Total horas extras</th><th class="ce">Insalubridade</th>
         <th class="ce">Déficit</th><th class="ce">Interv.</th><th>Situação</th><th class="ce"></th>
       </tr></thead><tbody>
-        ${linhas.map(({ b, f, a, s }) => `<tr>
+        ${linhas.map(({ b, f, a, s, dp2 }) => `<tr${dp2 && b.conferido_em ? ' class="jor-conferido"' : ''}>
+          ${comDp2.length ? `<td class="ce">${dp2 ? `<input type="checkbox" class="jor-conf-cx" data-conferir="${b.id}"${b.conferido_em ? ' checked' : ''} title="${b.conferido_em ? 'Conferido — toque para desmarcar' : 'Marcar como conferido'}" aria-label="Conferido">` : '<span class="dc-sem">—</span>'}</td>` : ''}
           <td>${dataBR(b.data_fato)}${jd.deCompetenciaAnterior(b) ? `<br><span class="jor-pend">pago em ${esc(rotuloCompetencia(b.competencia))}</span>` : ''}</td>
           <td>${esc(b.numero || '—')}${b.qualidade ? `<br><span class="jor-nivel-tag jor-nivel--${b.qualidade}">${nivelTexto(b.qualidade)}</span>` : ''}</td>
-          <td>${esc(f?.nome || '—')}</td>
+          <td>${esc(f?.nome || '—')}${dp2 && b.conferido_em ? `<br><span class="jor-conf-quem">conferido${b.conferido_por ? ' · ' + esc(b.conferido_por) : ''} · ${new Date(b.conferido_em).toLocaleDateString('pt-BR')}</span>` : ''}</td>
           <td>${horarioTxt(b)}${b.motivo_tipo || b.motivo ? `<br><span class="dc-sem">${esc([rotMotivo(b.motivo_tipo), b.motivo].filter(Boolean).join(' · '))}</span>` : ''}${b.marcado?.hora_ini
               ? `<br><span class="dc-sem">marcado ${b.marcado.hora_ini.slice(0,5)}–${(b.marcado.hora_fim||'').slice(0,5)} · marcou diferente</span>` : ''}</td>
           <td class="ce">${horas((a?.min_extra_50 || 0) + (a?.min_extra_100 || 0))}</td>
@@ -1444,7 +1464,7 @@ function desenharBoletins() {
             : `<button class="btn mini" data-editar-bol="${b.id}">Editar</button><button class="btn mini perigo" data-excluir-bol="${b.id}">Excluir</button>`}</td>
         </tr>`).join('')}
       </tbody><tfoot><tr class="jor-total">
-        <td colspan="4">${estadoTela.filtroFunc ? `Total de ${esc(porFunc.get(estadoTela.filtroFunc)?.nome || '—')}` : 'Total da competência'}</td>
+        <td colspan="${comDp2.length ? 5 : 4}">${estadoTela.filtroFunc ? `Total de ${esc(porFunc.get(estadoTela.filtroFunc)?.nome || '—')}` : 'Total da competência'}</td>
         <td class="ce">${horas(soma('min_extra_50') + soma('min_extra_100'))}${somaDefAvulso()
           ? `<br><span class="dc-sem" title="Horas extras menos o déficit de horas (atraso/saída antes). Faltas são decididas no Abatimento de horas.">líquido ${horas(Math.max(0, soma('min_extra_50') + soma('min_extra_100') - somaDefAvulso()))}</span>` : ''}</td>
         <td class="ce">${nInsal ? `${nInsal} dia(s)` : '—'}</td>
@@ -1465,6 +1485,20 @@ function desenharBoletins() {
 
   $('jorFiltroSit').addEventListener('change', ev => { estadoTela.filtroSit = ev.target.value; desenharBoletins(); });
   $('jorFiltroFunc').addEventListener('change', ev => { estadoTela.filtroFunc = ev.target.value; desenharBoletins(); });
+  $('jorFiltroConf')?.addEventListener('change', ev => { estadoTela.filtroConf = ev.target.value; desenharBoletins(); });
+  document.querySelectorAll('#telaJorBoletins [data-conferir]').forEach(cx => cx.addEventListener('change', async () => {
+    const b = jd.dados.boletins.find(x => x.id === cx.dataset.conferir);
+    if (!b) return;
+    cx.disabled = true;
+    const { _base, ...limpo } = b;
+    const nome = String(acesso.nome || acesso.email || '').trim();
+    const depois = cx.checked
+      ? { ...limpo, conferido_em: new Date().toISOString(), conferido_por: nome.split(/[\s@]/)[0] || nome }
+      : { ...limpo, conferido_em: null, conferido_por: null };
+    try { await jd.salvar('boletins', depois); }
+    catch (e) { aviso('Não consegui marcar: ' + e.message); }
+    desenharBoletins();
+  }));
   document.querySelectorAll('#telaJorBoletins [data-editar-bol]').forEach(btn => btn.addEventListener('click', () => {
     estadoTela.editando = btn.dataset.editarBol;
     irPara('jorLancar');

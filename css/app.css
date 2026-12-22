@@ -3384,3 +3384,11 @@ dialog.ml-dlg form{max-height:90vh;overflow:auto}
 .rsv-forma{display:flex;gap:6px;align-items:center;border:1px solid var(--linha);border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:600}
 .rsv-forma:has(input:checked){border-color:var(--verde);background:var(--verde-fundo)}
 #dlgRsvPagar{max-width:520px;width:94vw}
+
+/* DP › Lançados — caixa "Conferido" dos boletins do DP 2 (04/12/2026) */
+.jor-conf-conta{border-left:4px solid #744F28;background:var(--verde-fundo);padding:6px 10px;margin:6px 0 8px;font-size:13px}
+.jor-conf-conta b{font-size:16px;color:#744F28}
+.jor-conf-cx{width:18px;height:18px;accent-color:var(--verde);cursor:pointer}
+tr.jor-conferido td{background:rgba(132,189,0,.16)}
+.jor-conf-quem{font-size:11px;color:var(--verde-esc)}
+#jorFiltroConf{width:auto;flex:0 0 auto}
