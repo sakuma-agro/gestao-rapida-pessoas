@@ -45,6 +45,7 @@ import { acesso, abrirModulo, moduloDe, podeTela } from './acesso.js';
 import { entrarNaArea, areasLiberadas } from './areas.js';
 import { resumoSemana, marcarAtividadeSemana, salvarFraseSemana, aoMudarReuniao, dadosFrases, carregarReuniao } from './reuniao.js';
 import { abrirCompras, carregarCompras, pedidosAbertos, ehComprador, URG as URG_CMP, svgQr } from './compras.js';
+import { imprimirEtiqueta } from './pacote-etiqueta.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
@@ -1853,6 +1854,10 @@ function desenhar() {
   if (est.visao === 'compras') abrirCompras($('crCmp'), { rastro: true });
   mostrarMoldVist();
   if ($('pcNovo')) $('pcNovo').onclick = () => abrirPacote();
+  document.querySelectorAll('[data-pcetq]').forEach(b => b.onclick = ev => {
+    ev.stopPropagation();
+    const t = dados.tarefas.find(x => x.id === b.dataset.pcetq); if (t) etiquetaPacote(t);
+  });
   if (est.visao === 'quadroadm') ligarQuadro();
   if (est.visao === 'irrigacao') ligarIrrigacao();
   if (est.visao === 'agroclaude') document.querySelectorAll('[data-clmes]').forEach(b => b.onclick = () => { est.clMes = b.dataset.clmes; desenhar(); });
@@ -2336,6 +2341,8 @@ function abrirPacote() {
    colunas — A conferir (Laís) · A lançar (Lincoln) · Em andamento · Bloqueado
    com anomalia · Concluídos no mês. Os cartões antigos digitados à mão
    ("#1414 PACOTE BOLETIM (30/10/2026) (I7, N43)") entram lendo o nome. */
+/* Etiqueta A4 da pasta (22/12/2026): sai do pacote da Matriz com todos os do mesmo dia. */
+const etiquetaPacote = t => imprimirEtiqueta(dados.tarefas, t, { numero: x => dados.numeros['t:' + x.id], svgQr });
 const RX_PAC = /pacotes?\s+(semanal\s+)?boletin|pacotes?\s+boletim|#\d+\s+boletim\s*\(/i;
 function infoPacote(it) {
   const t = it.tarefa, p = t?.pacote;
@@ -2380,6 +2387,7 @@ function painelPacotes() {
       ${ab.slice(0, 3).map(a => `<div class="cr-pc-a"><span class="cr-pac-q">${esc(a.quem || '—')}</span> ${esc(a.x)}</div>`).join('')}
       ${ab.length > 3 ? `<div class="cr-pc-a">+ ${ab.length - 3} anomalia${ab.length - 3 > 1 ? 's' : ''}</div>` : ''}
       ${f.conferido ? `<div class="cr-pc-m">conferido ${esc(brCurto(f.conferido))}</div>` : ''}${f.novo ? '' : '<span class="cr-pc-old">antigo</span>'}
+      ${f.novo && f.faz !== 'qc' && !fim ? `<button type="button" class="btn mini" data-pcetq="${esc(it.tarefa.id)}">🖨 Etiqueta</button>` : ''}
     </div>`;
   };
   const coluna = (id, nome, dica, cor, l, fim) => `<section class="cr-pc-col" style="--pcc:${cor}">
@@ -5597,6 +5605,7 @@ function abrirTarefa(chave) {
         ${it.sit !== 'feito' ? `<div class="cr-tk-rot">Prioridade${rep ? ' (todas as vezes)' : ''}</div>
         <div class="cr-tk-seg prio" role="group" aria-label="Prioridade">${PRIO.map(p => `<button type="button" data-tkprio="${p.id}" class="${it.prio === p.id ? 'on' : ''}" style="--pc:${p.fundo || p.cor};--pt:${p.tx}" aria-pressed="${it.prio === p.id}">${p.curto}</button>`).join('')}</div>` : ''}
         ${t?.pacote ? `<div class="cr-tk-pac">📦 ${t.pacote.faz === 'qc' ? 'Quebra Cocão' : 'Matriz'}${t.pacote.nome ? ' · <b>' + esc(t.pacote.nome) + '</b>' : ''} · recolhido ${esc(brCurto(t.pacote.rec || it.data))} · <b>N ${t.pacote.n || 0} · I ${t.pacote.i || 0}</b> · ${(t.pacote.n || 0) + (t.pacote.i || 0)} boletins
+          ${t.pacote.faz !== 'qc' ? '<br><button type="button" class="btn mini" id="tkPacEtq">🖨 Imprimir etiqueta do dia</button>' : ''}
           ${it.sit !== 'feito' ? `<div class="cr-tk-rot" style="margin-top:8px">Anomalias encontradas ao lançar</div><div class="cr-pac-add" id="tkPacAn">
             <select id="tkAnQuem" aria-label="Quem verifica">${PAC_QUEM.map(q => `<option>${q}</option>`).join('')}</select>
             <input type="text" id="tkAnOp" maxlength="60" placeholder="Operador (quem teve)" aria-label="Operador">
@@ -5774,6 +5783,7 @@ function abrirTarefa(chave) {
     reabrir();
   });
   // situação
+  if ($('tkPacEtq')) $('tkPacEtq').onclick = () => etiquetaPacote(t);
   if ($('tkPacPronto')) $('tkPacPronto').onclick = () => { d.close(); pacotePronto(it); };
   if ($('tkAnAdd')) {
     const addAn = async () => {
