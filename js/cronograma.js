@@ -1795,6 +1795,7 @@ function desenhar() {
       <button type="button" role="tab" data-visao="agroclaude" aria-selected="${est.visao === 'agroclaude'}">🤖 Lançamentos Agro</button>
       <button type="button" role="tab" data-visao="kmclaude" aria-selected="${est.visao === 'kmclaude'}">🚗 KM veículos</button>
       <button type="button" role="tab" data-visao="nfclaude" aria-selected="${est.visao === 'nfclaude'}">🧾 NF Coopadap</button>
+      <button type="button" role="tab" data-visao="nffutura" aria-selected="${est.visao === 'nffutura'}">📑 Entrega futura</button>
       <button type="button" role="tab" data-visao="frase" aria-selected="${est.visao === 'frase'}">💬 Frase da semana</button>
       <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
       <button type="button" role="tab" data-visao="quadroadm" aria-selected="${est.visao === 'quadroadm'}">🗂 Quadro do Administrativo</button>
@@ -1810,7 +1811,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>Compras</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'agroclaude' ? `<div id="crCorpo">${painelAgroClaude()}</div>` : est.visao === 'nfclaude' ? `<div id="crCorpo">${painelNfClaude()}</div>` : est.visao === 'kmclaude' ? `<div id="crCorpo">${painelKmClaude()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'agroclaude' ? `<div id="crCorpo">${painelAgroClaude()}</div>` : est.visao === 'nfclaude' ? `<div id="crCorpo">${painelNfClaude()}</div>` : est.visao === 'kmclaude' ? `<div id="crCorpo">${painelKmClaude()}</div>` : est.visao === 'nffutura' ? `<div id="crCorpo">${painelNfFutura()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -2496,6 +2497,42 @@ function painelKmClaude() {
     <div class="cr-pc-board cr-cl2">
       ${coluna('Matriz · Rateio do mês (SATX + motos)', '#1D9E75', doMes.filter(i => i.tarefa.claude.faz !== 'qc'))}
       ${coluna('Quebra Cocão (leituras do app)', '#EF9F27', doMes.filter(i => i.tarefa.claude.faz === 'qc'))}
+    </div></div>`;
+}
+
+/* ④ 📑 Entrega futura (22/12/2026, pedido do Guilherme) — tipo 'nf-futura': nota
+   da Coopadap só de faturamento, com o produto ainda por chegar. Não entra no
+   Agro: o que vale para o estoque é a nota da entrega. O cartão fica aberto até
+   o produto chegar; concluir = entregue. */
+const numNf = n => String(n || '').replace(/^(QC\s+)?0+/i, '$1');
+function painelNfFutura() {
+  const l = itensCl('nf-futura').sort((a, b) => (a.tarefa.claude.emissao || '').localeCompare(b.tarefa.claude.emissao || ''));
+  const ab = l.filter(i => !concluidoCl(i)), ok = l.filter(concluidoCl).reverse();
+  const soma = x => x.reduce((s, i) => s + Number(i.tarefa.claude.valor || 0), 0);
+  const cartao = it => {
+    const c = it.tarefa.claude, nro = numDe(it);
+    return `<div class="cr-pc-c" data-item="${esc(it.chave)}" role="button" tabindex="0">
+      <div class="cr-pc-t">${nro ? `<span class="cr-pac">#${nro}</span> ` : ''}NF <b>${esc(numNf(c.nf) || '—')}</b> · ${esc(c.faz || '—')}</div>
+      <div class="cr-pc-m">Emissão ${esc(c.emissao ? brCurto(c.emissao) : '—')} · <b>${reaisCl(c.valor)}</b></div>
+      <table class="cr-km-t"><thead><tr><th>Produto</th><th>Qtd.</th><th>Valor</th></tr></thead><tbody>
+        ${(c.produtos || []).map(x => `<tr><td>${esc(x.nome || '')}</td><td>${kmFmt(x.qtd)}${x.un ? ' ' + esc(x.un) : ''}</td><td>${reaisCl(x.valor)}</td></tr>`).join('')}
+      </tbody></table>
+      ${concluidoCl(it) ? `<div class="cr-pc-m">✓ entregue${c.nf_entrega ? ` · NF ${esc(numNf(c.nf_entrega))}` : ''}${it.feitaEm ? ' · ' + esc(brCurto(it.feitaEm)) : ''}</div>` : ''}
+    </div>`;
+  };
+  const coluna = (nome, dica, cor, lst) => `<section class="cr-pc-col" style="--pcc:${cor}"><h3>${nome}<small>${dica ? dica + ' · ' : ''}${lst.length}</small></h3>
+    ${lst.length ? lst.map(cartao).join('') : `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nenhuma.'}</p>`}</section>`;
+  return `<div class="cr-pc">
+    <div class="cr-pc-cab"><h3 class="cr-irr-tit">Notas de entrega futura · Coopadap</h3>
+      <div class="cr-pc-kpis">
+        <div class="${ab.length ? 'am' : ''}"><small>Aguardando entrega</small><b>${ab.length}</b></div>
+        <div><small>Valor a receber em produto</small><b>${reaisCl(soma(ab))}</b></div>
+        <div><small>Entregues</small><b>${ok.length}</b></div>
+      </div></div>
+    <p class="cr-sub">Nota só de faturamento: não entra no estoque do Agro. O que vale é a nota da entrega. Quando o produto chegar, conclua o cartão.</p>
+    <div class="cr-pc-board cr-cl2">
+      ${coluna('Aguardando entrega', '', '#EF9F27', ab)}
+      ${coluna('Entregues', '', '#1D9E75', ok)}
     </div></div>`;
 }
 
