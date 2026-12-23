@@ -201,10 +201,10 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
   const tabela = g => `
       ${blocoEmp(g.rotulo)}
       <table class="rel-tabela rel-tabela-dp rel-he${complementar ? ' rel-compl' : ''}">
-        ${complementar ? `<colgroup><col style="width:19%">${[8.5, 6, 6, 8.5, 6, 6, 7.5, 7.5, 6.5, 6.5, 6, 6].map(w => `<col style="width:${w}%">`).join('')}</colgroup>
+        ${complementar ? `<colgroup><col style="width:19%">${[9.5, 5.5, 5.5, 9.5, 5.5, 5.5, 7.5, 7.5, 6.5, 6.5, 6, 6].map(w => `<col style="width:${w}%">`).join('')}</colgroup>
           <thead><tr><th rowspan="2">Funcionário</th><th class="rel-c" colspan="3">Folha mensal<br><span style="font-weight:400">até 10 h por dia</span></th>
           <th class="rel-c rel-exc" colspan="3">Folha complementar<br><span style="font-weight:400">acima de 10 h no dia e 7º dia</span></th><th class="rel-c" colspan="2">A pagar</th>${['Faltas justif.', 'Faltas não just.', 'Atest. (dias)', 'Saldo devedor'].map(t => `<th class="rel-c" rowspan="2">${t}</th>`).join('')}</tr>
-          <tr>${['Descanso trabalhado (dias)', '50%', '100%', 'Descanso trabalhado (dias)', '50%', '100%'].map((t, i) => `<th class="rel-c${i > 2 ? ' rel-exc' : ''}">${t}</th>`).join('')}<th class="rel-c rel-ip">I<small>Insalubridade</small></th><th class="rel-c rel-ip">P<small>Periculosidade</small></th></tr></thead>` : `<thead><tr>
+          <tr>${['Descanso trabalhado<br><span style="font-weight:400">dias de 8h30 a 100%</span>', '50%', '100%', 'Descanso trabalhado<br><span style="font-weight:400">dias de 8h30 a 100%</span>', '50%', '100%'].map((t, i) => `<th class="rel-c${i > 2 ? ' rel-exc' : ''}">${t}</th>`).join('')}<th class="rel-c rel-ip">I<small>Insalubridade</small></th><th class="rel-c rel-ip">P<small>Periculosidade</small></th></tr></thead>` : `<thead><tr>
           <th>Funcionário</th>${antes ? '<th class="rel-c" title="Dias com lançamento de segunda a sábado, fora feriado, falta e atestado">Diárias</th>' : ''}<th class="rel-c">Horas extras 50%</th><th class="rel-c">Horas extras 100%<br><span style="font-weight:400">descanso e feriado</span></th><th class="rel-c">Total de horas</th>
           <th class="rel-c rel-justo">Insalubridade</th><th class="rel-c rel-justo">Periculosidade 30%</th>
           <th class="rel-c">Faltas justif.</th><th class="rel-c">Faltas não justif.</th><th class="rel-c" title="Dias com boletim do tipo Atestado no período">Atestado (dias)</th>
@@ -233,7 +233,6 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
   const nota = () => '';
 
   const notaParte = primeira ? '<p class="rel-nota">Insalubridade, periculosidade e saldo devedor são do mês inteiro e estão no relatório de 16 a 31/12.</p>' : '';
-  const notaCompl = complementar ? '<p class="rel-nota">Descanso trabalhado: cada dia vale 8h30 pagas a 100% (dia dobrado) e não está somado nas horas extras. Folha mensal: até 10 h por dia. Folha complementar: o que passou de 10 h no dia e o domingo de quem também trabalhou no sábado (semana sem descanso). As duas são da mesma competência e, juntas, são tudo o que há a pagar no período; a complementar é oficial, com encargos e eSocial.</p>' : '';
   const notaAntes = antes ? `<p class="rel-nota">Só os dias trabalhados antes da data do registro (admissão). A partir do registro, as horas estão no Relatório Horas Extras. Diárias: dias com lançamento de segunda a sábado — domingo e feriado entram inteiros nas horas extras; falta e atestado não contam.</p>` : '';
 
   if (!paginas.length) return documentoDP({
@@ -247,7 +246,7 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
     classe: 'rel-paisagem' + (i ? ' folha2' : ''),
     pagina: `${p.k === 'sem' ? 'sem CAEPF' : `CAEPF ${p.k.slice(0, 3)}.${p.k.slice(3)}`}${paginas.length > 1 ? ` · folha ${i + 1} de ${paginas.length}` : ''}`,
     versao: comp?.versao || 1,
-    corpo: p.grupos.map(tabela).join('') + nota(p.grupos.flatMap(g => g.linhas)) + notaAntes + notaParte + notaCompl,
+    corpo: p.grupos.map(tabela).join('') + nota(p.grupos.flatMap(g => g.linhas)) + notaAntes + notaParte,
     assinaturas: assinaturasDP,
   })).join('');
 }
