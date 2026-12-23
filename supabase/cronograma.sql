@@ -149,6 +149,8 @@ alter table public.cron_tarefas add column if not exists prazo_dia smallint chec
 -- Mais de um responsável (07/12/2026): só com 2 ou mais pessoas; a parte de cada
 -- um fica em cron_estado, chave p:<chave do item>:<pessoa>.
 alter table public.cron_tarefas add column if not exists responsaveis text[];
+-- suporte: quem ajuda o responsável (23/12/2026)
+alter table public.cron_tarefas add column if not exists suporte_id text references public.reu_pessoas(id);
 
 -- 21/12/2026 (pedido do Guilherme): painéis do Claude no Rastro. As rotinas
 -- agendadas do Claude gravam aqui o que lançaram no Agro:

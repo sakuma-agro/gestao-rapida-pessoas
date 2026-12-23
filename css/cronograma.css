@@ -1220,3 +1220,6 @@ td.qa-ps small.r{color:#C0392B;font-weight:bold}
 .qs-dt{display:flex;align-items:center;gap:6px;border-bottom:1px solid #D5D8CC;margin-bottom:5px;font-size:12px;color:#51534A;min-height:22px}.qs-dd.vz .qs-dt{margin-bottom:0;color:#73756B}.qs-dt em{font-style:normal;font-size:11px;color:#3F6200;font-weight:bold}.qs-dt .qs-mais{width:auto;margin-left:auto;padding:0 6px;font-size:15px}
 .qs-dd .qs-n{margin-bottom:5px}
 .qs-quem{margin-top:-2px}
+/* Suporte no cartão (23/12/2026) */
+.cr-tk-sup{border:1px dashed #B9BCB2;background:#fff}.cr-tk-sup.on{border:1px solid #84BD00;background:#F4F9E8}
+.qs-n small.qs-sup{font-weight:600}

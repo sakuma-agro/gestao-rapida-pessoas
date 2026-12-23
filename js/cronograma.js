@@ -1247,6 +1247,11 @@ const seloAcum = it => it.acumuladas?.length && it.sit !== 'feito'
    responsavel_id continua com a primeira. A parte de cada um é uma linha própria
    em cron_estado (chave p:<chave do item>:<pessoa>), para duas pessoas marcarem
    ao mesmo tempo sem uma apagar a outra. A tarefa fecha quando todos marcam. */
+/* Suporte (23/12/2026, pedido dele: "dentro de cada cartão vai ter o responsável e vai
+   ter o suporte"): cron_tarefas.suporte_id, uma pessoa que ajuda. Não entra na conta
+   de quem conclui, nem no quadro, no foco ou no aviso: esses continuam do responsável. */
+const suporteDe = t => pessoa(t?.suporte_id) || null;
+const opcoesSuporte = v => `<option value="">Sem suporte</option>` + pessoasAtivas().map(p => `<option value="${esc(p.id)}" ${v === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('');
 const variosDe = t => Array.isArray(t?.responsaveis) && t.responsaveis.length > 1 ? t.responsaveis : null;
 const respsT = t => variosDe(t) || (t.responsavel_id ? [t.responsavel_id] : respsDaArea(t.area || 'esc', null));
 const parteDe = (chave, pid) => { const e = estadoDe(`p:${chave}:${pid}`); return e?.situacao === 'feito' ? e.feita_em || hoje() : null; };
@@ -1966,7 +1971,7 @@ function painelSemana() {
        (23/12/2026, pedido dele: "cria só o checkbox para concluir"). */
     const feito = it.sit === 'feito', bq = it.sit === 'bloqueado';
     const acs = it.futura || vezes > 1 ? '' : `<span class="qs-acs"><button type="button" class="qs-ck${feito ? ' on' : ''}" role="checkbox" aria-checked="${feito}" data-qsac="${feito ? 'abrir' : 'feito'}" title="${feito ? 'Desmarcar: volta para a fazer' : pac ? 'Conferido: passa para o Lincoln lançar' : 'Concluir: vai para Feito'}" aria-label="${feito ? 'Reabrir' : 'Concluir'} ${esc(it.titulo)}">${feito ? '✓' : ''}</button>${feito ? '' : `<button type="button" class="qs-bq" data-qsac="${bq ? 'abrir' : 'bloquear'}" title="${bq ? 'Liberar: tirar de Bloqueado' : 'Bloquear: pergunta o motivo'}" aria-label="${bq ? 'Liberar' : 'Bloquear'} ${esc(it.titulo)}">${bq ? '🔓' : '🔒'}</button>`}</span>`;
-    return `<div class="qs-n f-${it.auto ? 'app' : rep ? freqDaTarefa(it.tarefa) || 'mensal' : 'avulsa'}${atr ? ' atr' : ''}${it.sit === 'feito' ? ' ok' : ''}" ${it.futura || vezes > 1 ? `data-rot="${esc(it.tarefa.id)}"` : `draggable="true" data-item="${esc(it.chave)}" data-qspid="${esc(pid)}"`} role="button" tabindex="0" title="${esc(it.titulo)}">${acs}${topo}<b>${esc(it.titulo)}</b>${pe ? `<small>${pe}</small>` : ''}</div>`;
+    return `<div class="qs-n f-${it.auto ? 'app' : rep ? freqDaTarefa(it.tarefa) || 'mensal' : 'avulsa'}${atr ? ' atr' : ''}${it.sit === 'feito' ? ' ok' : ''}" ${it.futura || vezes > 1 ? `data-rot="${esc(it.tarefa.id)}"` : `draggable="true" data-item="${esc(it.chave)}" data-qspid="${esc(pid)}"`} role="button" tabindex="0" title="${esc(it.titulo)}">${acs}${topo}<b>${esc(it.titulo)}</b>${suporteDe(it.tarefa) ? `<small class="qs-sup">🤝 Suporte: ${esc(primNome(it.tarefa.suporte_id))}</small>` : ''}${pe ? `<small>${pe}</small>` : ''}</div>`;
   };
   const pilha = (l, pid, junta = !sem) => {
     const g = new Map(), rt = new Map(), out = [];
@@ -3687,7 +3692,7 @@ function abrirPop(t, chave, editar = false) {
   const voltar = () => { if (chave) abrirTarefa(chave); else d.close(); };
   const cab = `<div class="qa-pop-cab">
       <div class="qa-pop-cod" style="${s ? `background:${s.cor};color:${s.tx}` : ''}"><b>${esc(t.codigo || (s ? s.id : 'POP'))}</b><small>${esc(s ? s.nome : 'sem setor')}</small></div>
-      <div><h3>${esc(t.titulo)}</h3><div class="qa-pop-tags"><span>${esc(repTexto(t))}</span><span>${esc(nomesDe(respsT(t)) || 'sem responsável')}</span>${pop.aprovado_em ? `<span class="ok">POP aprovado ✓ ${esc(brCurto(pop.aprovado_em))}</span>` : temPop(t) ? '<span class="pend">aguardando aprovação</span>' : ''}</div></div>
+      <div><h3>${esc(t.titulo)}</h3><div class="qa-pop-tags"><span>${esc(repTexto(t))}</span><span>${esc(nomesDe(respsT(t)) || 'sem responsável')}</span>${suporteDe(t) ? `<span>🤝 Suporte: ${esc(suporteDe(t).nome)}</span>` : ''}${pop.aprovado_em ? `<span class="ok">POP aprovado ✓ ${esc(brCurto(pop.aprovado_em))}</span>` : temPop(t) ? '<span class="pend">aguardando aprovação</span>' : ''}</div></div>
       <button type="button" class="cr-tk-x" id="popFechar" aria-label="Fechar">×</button></div>`;
   if (!editar) {
     const vazio = !temPop(t);
@@ -5243,7 +5248,7 @@ const opcoesPessoas = (sel, padrao) => `<option value="">${padrao ? esc('Respons
    (cron_lembretes) é o próprio app, que já sabe as vezes de cada rotina; o
    servidor (pg_cron + edge function lembretes-push) só envia. */
 const VAPID_PUB = 'BCIZZmUNG84AhD6Ud4zjbWmajfkJf7eX7EOakXNoZHKIm8h2njvk9EWrTH2oi-eA7uvKVdCjuDPGHEEu5ifbU4M';
-const ANTES = [[0, 'Na hora'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 dia antes']];
+const ANTES = [[0, 'Na hora'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 dia antes'], [2880, '2 dias antes'], [4320, '3 dias antes'], [7200, '5 dias antes']];
 const ANTES_PADRAO = 15;
 const HORIZONTE_LEMB = 21; // dias à frente que vão para a fila
 const opcoesAntes = v => ANTES.map(([m, n]) => `<option value="${m}" ${Number(v ?? ANTES_PADRAO) === m ? 'selected' : ''}>${n}</option>`).join('');
@@ -5873,11 +5878,12 @@ function abrirTarefa(chave) {
     </div>
     <div class="cr-tk-corpo">
       <div class="cr-tk-main">
-        <div class="cr-tk-rot">${edita ? 'Responsáveis' : 'Responsável'} · Data${edita ? ' · Repete · Área' : ''}</div>
+        <div class="cr-tk-rot">${edita ? 'Responsáveis · Suporte' : 'Responsável'} · Data${edita ? ' · Repete · Área' : ''}</div>
         <div class="cr-tk-chips">
           ${edita ? `${lista.length ? lista.map(x => `<span class="cr-tk-chip fixo">${avatar(x)}<span>${esc(primNome(x))}</span><button type="button" class="cr-tk-vx" data-rstira="${esc(x)}" aria-label="Tirar ${esc(primNome(x))}">×</button></span>`).join('')
             : `<span class="cr-tk-chip fixo">${esc(padraoArea ? 'Da área — ' + padraoArea : 'Sem responsável')}</span>`}
-            <button type="button" class="cr-tk-chip cr-tk-vmais" id="tkRsMais" aria-expanded="${est.rsAberto === it.chave}">+ Responsável</button>` : `<label class="cr-tk-chip sel">${avatar(respId)}<span>${esc(p ? p.nome : (padraoArea ? 'Da área — ' + padraoArea : 'Sem responsável'))} ▾</span>${selResp}</label>`}
+            <button type="button" class="cr-tk-chip cr-tk-vmais" id="tkRsMais" aria-expanded="${est.rsAberto === it.chave}">+ Responsável</button>
+            <label class="cr-tk-chip sel cr-tk-sup${suporteDe(t) ? ' on' : ''}">🤝 <span>Suporte: ${esc(suporteDe(t) ? primNome(t.suporte_id) : 'ninguém')} ▾</span><select id="tkSup" aria-label="Suporte">${opcoesSuporte(t.suporte_id || '')}</select></label>` : `<label class="cr-tk-chip sel">${avatar(respId)}<span>${esc(p ? p.nome : (padraoArea ? 'Da área — ' + padraoArea : 'Sem responsável'))} ▾</span>${selResp}</label>`}
           ${edita && !rep ? `<span class="cr-tk-chip data ${r.cls}" id="tkDataBt" role="button" tabindex="0">📅 ${esc(br(it.data))} · ${esc(r.txt)} ▾<input type="date" id="tkData" value="${esc(t.data || '')}" tabindex="-1" aria-label="Data"></span>`
             : `<span class="cr-tk-chip data ${r.cls} fixo">📅 ${it.comeca ? `${esc(brCurto(it.comeca))} → ${esc(brCurto(it.data))} · ${esc(r.txt.replace(/^prazo \S+ · /, '').replace(/^de \S+ a \S+$/, 'ainda não começou'))}` : `${esc(br(it.data))} · ${esc(r.txt)}`}</span>`}
           ${edita ? `<label class="cr-tk-chip sel">🔁 <span>${repTxt} ▾</span><select id="tkRep" aria-label="Repete">
@@ -5964,6 +5970,7 @@ function abrirTarefa(chave) {
   ligarCk(d, it);
   ligarCo(d, it);
   // Quadro do Administrativo: setor e código (16/12/2026)
+  if ($('tkSup')) $('tkSup').onchange = async e => { await salvarT({ suporte_id: e.target.value || null }); reabrir(); };
   if ($('tkSetor')) $('tkSetor').onchange = async e => { await salvarT({ setor: e.target.value || null }); reabrir(); };
   if ($('tkCod')) { $('tkCod').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } };
     $('tkCod').onblur = async e => { const v = limpo(e.target.value).toUpperCase() || null; e.target.value = v || ''; if (v !== (t.codigo || null)) await salvarT({ codigo: v }); }; }
@@ -6185,6 +6192,7 @@ function abrirItem(chave) {
     </div>${nova ? '' : '</details>'}` : ''}
     <div class="grade">
       <label class="campo">Responsável${rep && it ? ' (só desta vez)' : ''}<select id="crRespSel">${opcoesPessoas(it ? (it.explicito || '') : '', nomesDe(respsDaArea(it ? it.area : (t?.area || areaIni), it?.unid)))}</select></label>
+      ${editavel ? `<label class="campo">🤝 Suporte (opcional)<select id="crSupT">${opcoesSuporte(t?.suporte_id || '')}</select></label>` : ''}
       ${nova ? `<div class="campo plena" id="crPrioCampo">Prioridade
         <span class="cr-prio-bts">${PRIO.map(p => `<span class="cr-prio-bt" role="button" tabindex="0" data-prio="${p.id}" style="--pc:${p.fundo || p.cor};--pt:${p.tx}">${p.curto}</span>`).join('')}</span>
         <label id="crFocoCampo" class="cr-foco-chk"><input type="checkbox" id="crFocoJa"> 🎯 Já mandar para o Foco do dia de hoje</label></div>` : ''}
@@ -6276,6 +6284,7 @@ function abrirItem(chave) {
         criado_por: t?.criado_por || acesso.nome || acesso.email || null,
         privada: t?.privada || false, dono_email: t?.dono_email || meuEmail() || null,
         se_atrasar: recorrencia !== 'nenhuma' && $('crSeAtr') ? $('crSeAtr').value : (t?.se_atrasar || 'vez'),
+        suporte_id: $('crSupT') ? ($('crSupT').value || null) : (t?.suporte_id ?? null),
         setor: $('crSetorT') ? ($('crSetorT').value || null) : (t?.setor ?? null),
       };
       if ($('crPriv')) {
