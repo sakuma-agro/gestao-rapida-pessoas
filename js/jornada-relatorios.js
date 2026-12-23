@@ -201,10 +201,10 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
   const tabela = g => `
       ${blocoEmp(g.rotulo)}
       <table class="rel-tabela rel-tabela-dp rel-he${complementar ? ' rel-compl' : ''}">
-        ${complementar ? `<colgroup><col style="width:19%">${[8, 8, 8, 8, 8, 8, 8, 8, 8, 9].map(w => `<col style="width:${w}%">`).join('')}</colgroup>
-          <thead><tr><th rowspan="2">Funcionário</th><th class="rel-c" colspan="2">Folha mensal<br><span style="font-weight:400">dentro da regra</span></th>
-          <th class="rel-c" colspan="2">Folha complementar<br><span style="font-weight:400">excedente</span></th><th class="rel-c" colspan="2">A pagar</th>${['Faltas justif.', 'Faltas não just.', 'Atest. (dias)', 'Saldo devedor'].map(t => `<th class="rel-c" rowspan="2">${t}</th>`).join('')}</tr>
-          <tr>${['50%', '100%', '50%', '100%'].map(t => `<th class="rel-c">${t}</th>`).join('')}<th class="rel-c rel-ip">I<small>Insalubridade</small></th><th class="rel-c rel-ip">P<small>Periculosidade</small></th></tr></thead>` : `<thead><tr>
+        ${complementar ? `<colgroup><col style="width:19%">${[9, 6.5, 6.5, 6.5, 6.5, 7.5, 7.5, 7.5, 7.5, 7, 9].map(w => `<col style="width:${w}%">`).join('')}</colgroup>
+          <thead><tr><th rowspan="2">Funcionário</th><th class="rel-c" colspan="3">Folha mensal<br><span style="font-weight:400">até 10 h por dia</span></th>
+          <th class="rel-c" colspan="2">Folha complementar<br><span style="font-weight:400">acima de 10 h no dia</span></th><th class="rel-c" colspan="2">A pagar</th>${['Faltas justif.', 'Faltas não just.', 'Atest. (dias)', 'Saldo devedor'].map(t => `<th class="rel-c" rowspan="2">${t}</th>`).join('')}</tr>
+          <tr>${['Descanso trabalhado (dias)', '50%', '100%', '50%', '100%'].map(t => `<th class="rel-c">${t}</th>`).join('')}<th class="rel-c rel-ip">I<small>Insalubridade</small></th><th class="rel-c rel-ip">P<small>Periculosidade</small></th></tr></thead>` : `<thead><tr>
           <th>Funcionário</th>${antes ? '<th class="rel-c" title="Dias com lançamento de segunda a sábado, fora feriado, falta e atestado">Diárias</th>' : ''}<th class="rel-c">Horas extras 50%</th><th class="rel-c">Horas extras 100%<br><span style="font-weight:400">descanso e feriado</span></th><th class="rel-c">Total de horas</th>
           <th class="rel-c rel-justo">Insalubridade</th><th class="rel-c rel-justo">Periculosidade 30%</th>
           <th class="rel-c">Faltas justif.</th><th class="rel-c">Faltas não justif.</th><th class="rel-c" title="Dias com boletim do tipo Atestado no período">Atestado (dias)</th>
@@ -216,7 +216,7 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
           return `<tr>
           <td>${esc(l.nome)}${per ? `<br><span class="rel-mini rel-obs">${esc(per)}</span>` : ''}</td>
           ${antes ? `<td class="rel-c"><b>${l.diarias || ''}</b></td>` : ''}${complementar
-            ? (s => [s.d50, s.d100, s.x50, s.x100].map(v => `<td class="rel-c">${h(v)}</td>`).join(''))(separarExcedente(l, competencia, c.parte))
+            ? (s => `<td class="rel-c">${s.dias || ''}</td>` + [s.d50, s.d100, s.x50, s.x100].map(v => `<td class="rel-c">${h(v)}</td>`).join(''))(separarExcedente(l, competencia, c.parte))
             : `<td class="rel-c">${h(l.minPagar50)}</td><td class="rel-c">${h(l.minPagar100)}</td><td class="rel-c"><b>${h(l.minExtraPagar)}</b></td>`}
           <td class="rel-c">${complementar ? caixa(l.insalubridadePagar) : l.insalubridadePagar && !primeira ? 'PAGAR' : ''}</td>
           <td class="rel-c">${complementar ? caixa(l.periculosidade) : l.periculosidade && !primeira ? 'PAGAR' : ''}</td>
@@ -233,7 +233,7 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
   const nota = () => '';
 
   const notaParte = primeira ? '<p class="rel-nota">Insalubridade, periculosidade e saldo devedor são do mês inteiro e estão no relatório de 16 a 31/12.</p>' : '';
-  const notaCompl = complementar ? '<p class="rel-nota">Folha mensal: horas extras até 10 h por dia e feriado. Folha complementar: horas acima de 10 h no dia e descanso trabalhado. As duas são da mesma competência e, juntas, são todas as horas extras do período; a complementar é oficial, com encargos e eSocial.</p>' : '';
+  const notaCompl = complementar ? '<p class="rel-nota">Descanso trabalhado: cada dia vale 8h30 pagas a 100% (dia dobrado) e não está somado nas horas extras. Folha mensal: até 10 h por dia. Folha complementar: o que passou de 10 h no dia. As duas são da mesma competência e, juntas, são tudo o que há a pagar no período; a complementar é oficial, com encargos e eSocial.</p>' : '';
   const notaAntes = antes ? `<p class="rel-nota">Só os dias trabalhados antes da data do registro (admissão). A partir do registro, as horas estão no Relatório Horas Extras. Diárias: dias com lançamento de segunda a sábado — domingo e feriado entram inteiros nas horas extras; falta e atestado não contam.</p>` : '';
 
   if (!paginas.length) return documentoDP({
@@ -288,10 +288,12 @@ export function relatorioDescansos(competencia, destinoId) {
    estourou, para melhorar a escala. Uso interno. Não mexe em pagamento: as
    horas continuam inteiras no Relatório Horas Extras.
    ------------------------------------------------------------------ */
-/* Separa as horas extras do mês em "dentro da regra" e "excedente" (23/12/2026):
-   excedente = o que passou de 10 h no dia e o descanso trabalhado sem troca
-   (sábado/domingo; feriado não conta como descanso). A soma é sempre o total do
-   Relatório Horas Extras: ele soma os dois e manda tudo à contabilidade. */
+/* Separa o mês em "até 10 h por dia" e "excedente" (23/12/2026, regra dele):
+   • descanso trabalhado sem troca: a jornada conta como 1 DIA (8h30 a 100%, o
+     dia dobrado), não como hora extra; o que passar dela, até 10 h, é extra 100%;
+   • menos de 60% do dia no descanso: só as horas, a 100%;
+   • acima de 10 h no dia, qualquer dia: excedente.
+   d50 + d100 + dias × 8h30 + x50 + x100 é sempre o total do Relatório Horas Extras. */
 function separarExcedente(l, competencia, parte = null) {
   const porDia = new Map();
   for (const b of jd.dados.boletins) {
@@ -306,17 +308,19 @@ function separarExcedente(l, competencia, parte = null) {
     porDia.set(b.data_fato, d);
   }
   const u = l.unidade, mun = jd.fazendaDe(u)?.municipio;
-  let x50 = 0, x100 = 0;
+  let x50 = 0, x100 = 0, dias = 0;
   for (const [data, d] of porDia) {
     const passou = Math.max(0, d.trab - LIMITE_DIA);
     const feriado = !!jd.feriadoEm(data, mun, u?.destino_id);
-    const descanso = !feriado && (d.estado === 'trabalhado' || (!escala.vale(data) && escala.dow(data) === 0));
+    if (!feriado && d.estado === 'trabalhado' && d.trab >= escala.MIN_DIA * escala.CORTE) dias++;
     x50 += Math.min(d.e50, passou);
-    x100 += descanso ? d.e100 : Math.min(d.e100, Math.max(0, passou - d.e50));
+    x100 += Math.min(d.e100, Math.max(0, passou - d.e50));
   }
   // Nunca passa do que o mês paga (déficit e horas guardadas já descontados).
   x50 = Math.min(x50, l.minPagar50); x100 = Math.min(x100, l.minPagar100);
-  return { x50, x100, d50: l.minPagar50 - x50, d100: l.minPagar100 - x100, total: l.minExtraPagar };
+  const resto = l.minPagar100 - x100;
+  dias = Math.min(dias, Math.floor(resto / escala.MIN_DIA));
+  return { x50, x100, dias, d50: l.minPagar50 - x50, d100: resto - dias * escala.MIN_DIA, dentro: l.minPagar50 - x50 + resto, total: l.minExtraPagar };
 }
 const NOTA_TOTAL = 'Relatório 1 + Relatório 2 = total de horas extras do mês, igual ao Relatório Horas Extras.';
 
@@ -325,13 +329,13 @@ export function relatorioDentroDaRegra(competencia, destinoId) {
   const c = consolidar(competencia, destinoId);
   const h = m => m ? formatarHoras(m, c.destino?.formato_horas || 'decimal') : '—';
   const corpo = porEmpregador(c).map(g => `${blocoEmp(g.rotulo)}<table class="rel-tabela rel-tabela-dp rel-he"><thead><tr><th>Funcionário</th>
-      <th class="rel-c">Horas extras 50%<br><span style="font-weight:400">dentro da regra</span></th><th class="rel-c">Horas extras 100%<br><span style="font-weight:400">dentro da regra</span></th>
+      <th class="rel-c">Descanso trabalhado<br><span style="font-weight:400">dias de 8h30</span></th><th class="rel-c">Horas extras 50%<br><span style="font-weight:400">dentro da regra</span></th><th class="rel-c">Horas extras 100%<br><span style="font-weight:400">dentro da regra</span></th>
       <th class="rel-c">Subtotal</th><th class="rel-c">Excedente<br><span style="font-weight:400">ver relatório 2</span></th><th class="rel-c">Total do mês<br><span style="font-weight:400">1 + 2</span></th></tr></thead>
-    <tbody>${g.linhas.map(l => { const s = separarExcedente(l, competencia); return `<tr><td>${esc(l.nome)}</td><td class="rel-c">${h(s.d50)}</td><td class="rel-c">${h(s.d100)}</td>
-      <td class="rel-c"><b>${h(s.d50 + s.d100)}</b></td><td class="rel-c">${h(s.x50 + s.x100)}</td><td class="rel-c"><b>${h(s.total)}</b></td></tr>`; }).join('')}</tbody></table>`).join('');
+    <tbody>${g.linhas.map(l => { const s = separarExcedente(l, competencia); return `<tr><td>${esc(l.nome)}</td><td class="rel-c">${s.dias || '—'}</td><td class="rel-c">${h(s.d50)}</td><td class="rel-c">${h(s.d100)}</td>
+      <td class="rel-c"><b>${h(s.dentro)}</b></td><td class="rel-c">${h(s.x50 + s.x100)}</td><td class="rel-c"><b>${h(s.total)}</b></td></tr>`; }).join('')}</tbody></table>`).join('');
   return documentoDP({
     titulo: 'RELATÓRIO 1 — HORAS DENTRO DA REGRA', competencia, destino: c.destino, classe: 'rel-paisagem', interno: true, assinaturas: null,
-    corpo: (corpo || '<p class="rel-vazio">Nenhum funcionário neste destino.</p>') + `<p class="rel-nota">Dentro da regra: até 10 h por dia e feriado trabalhado. ${NOTA_TOTAL}</p>`,
+    corpo: (corpo || '<p class="rel-vazio">Nenhum funcionário neste destino.</p>') + `<p class="rel-nota">Até 10 h por dia. O descanso trabalhado entra como dia e está no subtotal; a falta do descanso na semana aparece no relatório 2. ${NOTA_TOTAL}</p>`,
   });
 }
 
@@ -358,9 +362,9 @@ export async function relatorioExcecoes(competencia, destinoId) {
   const exc = new Map(reg.linhas.map(l => [l.vinculo.funcionario_id, separarExcedente(l, competencia)]));
   const horasExc = porEmpregador(reg, l => { const s = exc.get(l.vinculo.funcionario_id); return s.x50 + s.x100 > 0; }).map(g => `${blocoEmp(g.rotulo)}
     <table class="rel-tabela rel-tabela-dp rel-he"><thead><tr><th>Funcionário</th><th class="rel-c">Excedente 50%<br><span style="font-weight:400">acima de 10 h no dia</span></th>
-      <th class="rel-c">Excedente 100%<br><span style="font-weight:400">descanso trabalhado</span></th><th class="rel-c">Total excedente</th><th class="rel-c">Dentro da regra<br><span style="font-weight:400">ver relatório 1</span></th><th class="rel-c">Total do mês<br><span style="font-weight:400">1 + 2</span></th></tr></thead>
+      <th class="rel-c">Excedente 100%<br><span style="font-weight:400">acima de 10 h no descanso ou feriado</span></th><th class="rel-c">Total excedente</th><th class="rel-c">Dentro da regra<br><span style="font-weight:400">ver relatório 1</span></th><th class="rel-c">Total do mês<br><span style="font-weight:400">1 + 2</span></th></tr></thead>
     <tbody>${g.linhas.map(l => { const s = exc.get(l.vinculo.funcionario_id); return `<tr><td>${esc(l.nome)}</td><td class="rel-c">${h(s.x50)}</td><td class="rel-c">${h(s.x100)}</td>
-      <td class="rel-c"><b>${h(s.x50 + s.x100)}</b></td><td class="rel-c">${h(s.d50 + s.d100)}</td><td class="rel-c"><b>${h(s.total)}</b></td></tr>`; }).join('')}</tbody></table>`).join('');
+      <td class="rel-c"><b>${h(s.x50 + s.x100)}</b></td><td class="rel-c">${h(s.dentro)}</td><td class="rel-c"><b>${h(s.total)}</b></td></tr>`; }).join('')}</tbody></table>`).join('');
   const corpo = porEmpregador(c, l => lista.some(x => x.id === l.vinculo.funcionario_id)).map(g => {
     const linhas = lista.filter(x => x.unidadeId === g.u.id);
     return `${blocoEmp(g.rotulo)}<table class="rel-tabela rel-tabela-dp"><thead><tr><th>Funcionário</th><th>Regra que estourou</th>
