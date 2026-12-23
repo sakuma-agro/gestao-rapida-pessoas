@@ -15,6 +15,8 @@
 
 'use strict';
 
+import { vale as escalaNova, minutosDoDescanso, MIN_DIA, CORTE } from './jornada-escala.js';
+
 // ------------------------------------------------------------------
 // Conversões. O sistema guarda SEMPRE minutos. Decimal e h:mm são
 // apresentação (RN-60.4).
@@ -104,8 +106,17 @@ function minutosNoturnos(faixas, ini, fim) {
  *   e.funcao        { faixaNoturna: {ini,fim} | null }
  *   e.parametros    { chave: valor } — vigentes NA DATA DO FATO (RN-124)
  *   e.funcionarioAtivo  boolean
+ *   e.descanso      null | { estado:'trocado'|'trabalhado', texto, minDia, corte }
+ *                   (escala de 42 h, js/jornada-escala.js). No trocado, a
+ *                   jornadaDia já vem com a jornada do dia em que descansou.
  */
 export function apurarDia(e) {
+  // Boletim só de hora extra especial não usa a troca de descanso (senão 1 h
+  // de irrigação gastaria o descanso da semana): fica a 100%.
+  if (e.descanso?.estado === 'trocado' && e.tipo?.apura !== false && (e.boletins || []).length
+      && !e.boletins.some(b => b.ini && b.fim)) {
+    e = { ...e, descanso: { estado: 'trabalhado', minDia: MIN_DIA, corte: CORTE, texto: 'Só hora extra especial, não usa a troca' } };
+  }
   const p = e.parametros || {};
   const avisos = [];
   const linhas = [];
@@ -117,17 +128,19 @@ export function apurarDia(e) {
   //    O TIPO define, em paralelo, se apura e se deduz (RF-09).
   let situacao = 'NORMAL';
   if (e.feriado) situacao = 'FERIADO';
+  else if (e.descanso?.estado === 'trocado') situacao = 'DESCANSO TROCADO';
+  else if (e.descanso?.estado === 'trabalhado') situacao = 'DESCANSO TRABALHADO';
   else if (dow === 0) situacao = 'DOMINGO';
   else if (dow === 6) situacao = 'SABADO';
 
-  const percentual = tipo.percentualForcado != null && !e.feriado && dow !== 0
+  const percentual = tipo.percentualForcado != null && !e.feriado && (dow !== 0 || situacao === 'DESCANSO TROCADO') && situacao !== 'DESCANSO TRABALHADO'
     ? Number(tipo.percentualForcado)
     : situacao === 'FERIADO' ? num(p, 'perc_extra_feriado', 100)
-    : situacao === 'DOMINGO' ? num(p, 'perc_extra_domingo', 100)
+    : situacao === 'DOMINGO' || situacao === 'DESCANSO TRABALHADO' ? num(p, 'perc_extra_domingo', 100)
     : situacao === 'SABADO'  ? num(p, 'perc_extra_sabado', 50)
     :                          num(p, 'perc_extra_normal', 50);
 
-  linhas.push(`Dia ${e.data} · situação: ${situacao}` + (e.feriado ? ` (${e.feriado.nome})` : ''));
+  linhas.push(`Dia ${e.data} · situação: ${situacao}` + (e.feriado ? ` (${e.feriado.nome})` : e.descanso ? ` (${e.descanso.texto})` : ''));
 
   if (e.funcionarioAtivo === false) avisos.push('Funcionário inativo na data do fato.');
 
@@ -136,7 +149,7 @@ export function apurarDia(e) {
   const previstoJornada = jd && jd.ini && jd.fim
     ? Math.max(0, hhmmParaMin(jd.fim) - hhmmParaMin(jd.ini) - (jd.int || 0))
     : 0;
-  const minPrevistos = (situacao === 'DOMINGO' || situacao === 'FERIADO') ? 0 : previstoJornada;
+  const minPrevistos = ['DOMINGO', 'FERIADO', 'DESCANSO TRABALHADO'].includes(situacao) ? 0 : previstoJornada;
   linhas.push(`Previsto pela jornada: ${minParaHHMM(minPrevistos)}`);
 
   // 3. Tempo trabalhado, com união de faixas (RN-11 corrigida por A-01:
@@ -196,14 +209,29 @@ export function apurarDia(e) {
     // 5a. Tipo que não apura: falta, falta justificada, atestado.
     if (tipo.contaDias) contaDias = 1;
     if (tipo.deducao === 'fixa_8h' || tipo.deducao === 'jornada_dia') {
-      const ded = e.regimeSetor === 'excecao'
+      // Escala de 42 h (16/12/2026): a falta desconta a jornada do dia para todos;
+      // em dia de descanso ou feriado não há o que descontar.
+      const pelaJornada = e.regimeSetor === 'excecao' || escalaNova(e.data);
+      const ded = escalaNova(e.data) ? minPrevistos : pelaJornada
         ? previstoJornada                       // Administrativo: jornada do dia
         : num(p, 'falta_campo_min', 480);       // Campo: 8h fixas, inclusive sábado (RN-12)
       minDeficit = ded;
-      linhas.push(`${tipo.nome || tipo.codigo}: dedução de ${minParaHHMM(ded)} (${e.regimeSetor === 'excecao' ? 'jornada do dia' : '8h fixas do Campo'})`);
+      linhas.push(`${tipo.nome || tipo.codigo}: dedução de ${minParaHHMM(ded)} (${pelaJornada ? 'jornada do dia' : '8h fixas do Campo'})`);
     } else {
       linhas.push(`${tipo.nome || tipo.codigo}: sem dedução, conta ${contaDias} dia`);
     }
+  } else if (situacao === 'DESCANSO TRABALHADO') {
+    // Descanso trabalhado sem troca (23/12/2026): menos de 60% do dia paga as
+    // horas; de 60% para cima, o dia inteiro; o que passar do dia soma.
+    const { minDia, corte } = e.descanso;
+    const pagar = minutosDoDescanso(minTrabalhados, minDia, corte);
+    minExtra100 = pagar + heEspecial;
+    if (minTrabalhados > 0) linhas.push(minTrabalhados < minDia * corte
+      ? `Menos de ${corte * 100}% do dia (${minParaHHMM(minDia * corte)}) → paga as horas: ${minParaHHMM(pagar)} a 100%`
+      : minTrabalhados < minDia
+        ? `${corte * 100}% do dia ou mais → dia inteiro dobrado: ${minParaHHMM(pagar)} a 100% (trabalhou ${minParaHHMM(minTrabalhados)})`
+        : `Dia dobrado${minTrabalhados > minDia ? ` + ${minParaHHMM(minTrabalhados - minDia)} extra` : ''}: ${minParaHHMM(pagar)} a 100%`);
+    if (heEspecial > 0) linhas.push(`Hora extra especial: ${minParaHHMM(heEspecial)} a 100%`);
   } else if (situacao === 'DOMINGO' || situacao === 'FERIADO') {
     // 5b. Domingo e feriado: TODO o tempo trabalhado é extra (RN-15/RN-16).
     const extra = minTrabalhados + heEspecial;

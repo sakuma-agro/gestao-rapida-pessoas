@@ -731,3 +731,19 @@
 .rel .tk-rel th.rel-num { width: 18%; }
 /* Ticket fechado para pagamento (30/10/2026). */
 .jor-caixa.tk-fechado { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+
+/* Escala de 42 h e descansos da semana (23/12/2026) */
+.jor-dia-tag.troca { background: #E4F2C4; color: #3F6300; }
+.jor-dia-tag.descanso { background: #FDE3E3; color: #8E1F1F; }
+#jorFormBoletim[data-dia="descanso"] :is(#bIni, #bFim, #bInterv) { background: #FDE3E3; border-color: #E39A9A; color: #8E1F1F; }
+.jor-dia-auto.troca { background: #F1F8DF; border-left: 5px solid #84BD00; color: #3F6300; padding: 8px 12px; border-radius: 8px; }
+.bd-desc { background: #F1F8DF; border-left: 5px solid #84BD00; color: #3F6300; padding: 7px 12px; font-size: 13px; }
+.ds-rola { overflow-x: auto; }
+.ds-tab td, .ds-tab th { text-align: center; }
+.ds-tab td:first-child, .ds-tab th:first-child, .ds-tab .ds-res { text-align: left; }
+.ds-tab td small { display: block; font-size: 11px; }
+.ds-tab td.ds-desc { background: #51534A !important; color: #fff; font-weight: 700; }
+.ds-tab td.ds-troca { background: #E4F2C4 !important; color: #3F6300; font-weight: 700; }
+.ds-tab td.ds-cem { background: #FDE3E3 !important; color: #8E1F1F; font-weight: 700; }
+.ds-tab td.ds-falta { background: #C0392B !important; color: #fff; font-weight: 700; }
+.ds-tab td.ds-neutro, .ds-tab td.ds-fer { background: #EDEFE8 !important; color: #51534A; }

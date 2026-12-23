@@ -8,6 +8,8 @@
 
 import { estado } from './store.js';
 import * as jd from './jornada-dados.js';
+import * as escala from './jornada-escala.js';
+import { situacaoDia } from './jornada-boletins.js';
 import { apurarCompetencia, minParaHHMM, minParaDecimal } from './jornada-motor.js';
 
 /**
@@ -50,7 +52,7 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado' } = 
     const dias = boletins.filter(b => !jd.deCompetenciaAnterior(b)).map(b => {
       const a = jd.dados.apuracoes.find(x => x.boletim_id === b.id) || {};
       if (codigoDe(b) === 'FALTAJ') {
-        const ded = regime === 'excecao' ? (a.min_previstos || 0)
+        const ded = regime === 'excecao' || escala.vale(b.data_fato) ? (a.min_previstos || 0)
           : Number(jd.parametrosEm(b.data_fato).falta_campo_min ?? 480);
         return { data: b.data_fato, minExtra50: 0, minExtra100: 0, minDeficit: ded,
           minIntervaloSuprimido: 0, minNoturnos: 0, contaDias: ded > 0 ? 1 : 0,
@@ -80,7 +82,7 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado' } = 
       const extra = (a.min_extra_50 || 0) + (a.min_extra_100 || 0);
       const falta = (a.min_deficit || 0) > 0 && !b.hora_ini;
       return { b, data: b.data_fato, origem: jd.competenciaDe(b.data_fato),
-               extra, falta, deficit: falta ? 0 : (a.min_deficit || 0),
+               extra, extra50: a.min_extra_50 || 0, extra100: a.min_extra_100 || 0, falta, deficit: falta ? 0 : (a.min_deficit || 0),
                supr: a.min_intervalo_suprimido || 0 };
     });
     const minExtraAnterior = atrasados.reduce((s, x) => s + x.extra, 0);
@@ -140,6 +142,9 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado' } = 
       porMes,
       // O que vai para a folha: as extras do mês + as de competência anterior.
       minExtraPagar: r.minExtraTotal + minExtraAnterior,
+      // 23/12/2026: 50% e 100% separados no relatório do DP.
+      minPagar50: r.minExtra50 + atrasados.reduce((s, x) => s + x.extra50, 0),
+      minPagar100: r.minExtra100 + atrasados.reduce((s, x) => s + x.extra100, 0),
       faltasNJ: (r.faltasDatas || []).filter(x => !x.justificada),   // [{ data, absorvida }]
       faltasTodas: r.faltasDatas || [],                              // não justificadas + justificadas
       faltasJDesc: (r.faltasDatas || []).filter(x => x.justificada && x.desconta).map(x => x.data),
@@ -159,6 +164,7 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado' } = 
         const fora = new Set(['FALTA', 'FALTAJ', 'ATESTADO']);
         return new Set(boletins.filter(b => b.data_fato && !fora.has(codigo(b))
           && new Date(b.data_fato + 'T12:00:00Z').getUTCDay() !== 0
+          && jd.dados.apuracoes.find(a => a.boletim_id === b.id)?.parametros?._descanso?.estado !== 'trabalhado'
           && !jd.feriadoEm(b.data_fato, mun, unidade?.destino_id)).map(b => b.data_fato)).size;
       })(),
       // RN-27/RN-28: permanente paga sempre; sem permanente, paga se algum
@@ -273,6 +279,18 @@ export function podeEnviar(consolidado) {
       + `Acerte em Gestão de jornada › Abatimento de horas antes de enviar.`);
   }
 
+  // Descanso trabalhado a 100% com dia de semana sem marcação (23/12/2026):
+  // pode ter sido um descanso que ninguém marcou.
+  const duvida = descansosDe(consolidado).trabalhados.flatMap(x => {
+    if (jd.setorDe(jd.vinculoDe(x.fid))?.regime === 'excecao') return [];
+    const u = jd.unidadeDe(jd.vinculoDe(x.fid));
+    const vazios = escala.semanaDe(x.data).slice(0, 5).filter(d => escala.vale(d) && jd.competenciaDe(d) === competencia
+      && !jd.feriadoEm(d, jd.fazendaDe(u)?.municipio, u?.destino_id) && !situacaoDia(x.fid, d).sit);
+    return vazios.length ? [`${x.nome} (${br(x.data)}): sem marcação em ${vazios.map(br).join(', ')}`] : [];
+  });
+  if (duvida.length) informativos.push(`Descanso trabalhado a 100% com dia sem marcação na mesma semana — foi descanso ou falta? ${duvida.join('; ')}. `
+    + `Marque em Boletins diários; o app recalcula sozinho.`);
+
   const comArt59 = linhas.filter(l => (l.avisos || []).some(a => a.includes('art. 59')));
   if (comArt59.length) {
     informativos.push(`${comArt59.length} pessoa(s) com dia acima de 2h de extra (art. 59 da CLT).`);
@@ -284,6 +302,28 @@ export function podeEnviar(consolidado) {
   }
 
   return { bloqueios, informativos, pode: bloqueios.length === 0 };
+}
+
+const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+/** Descansos trabalhados e trocados da competência, por pessoa e dia (23/12/2026). */
+export function descansosDe({ competencia, linhas }) {
+  const mapa = new Map();
+  for (const l of linhas) {
+    const fid = l.vinculo.funcionario_id;
+    for (const b of jd.dados.boletins) {
+      if (b.funcionario_id !== fid || b.competencia !== competencia || b.situacao === 'cancelado' || !b.hora_ini) continue;
+      if (l.admissao && b.data_fato < l.admissao) continue;
+      const a = jd.dados.apuracoes.find(x => x.boletim_id === b.id), x = a?.parametros?._descanso;
+      if (!x) continue;
+      const k = fid + '|' + b.data_fato;
+      const r = mapa.get(k) || { fid, nome: l.nome, unidadeId: l.unidade?.id, data: b.data_fato, ...x, horarios: [], trabalhou: 0, pagar: 0, extra: 0 };
+      r.horarios.push(`${b.hora_ini.slice(0, 5)}–${(b.hora_fim || '').slice(0, 5)}`);
+      r.trabalhou += a.min_trabalhados || 0; r.pagar += a.min_extra_100 || 0; r.extra += a.min_extra_50 || 0;
+      mapa.set(k, r);
+    }
+  }
+  const todos = [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.data.localeCompare(b.data));
+  return { trabalhados: todos.filter(x => x.estado === 'trabalhado'), trocados: todos.filter(x => x.estado === 'trocado') };
 }
 
 const MESES_ABREV = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];

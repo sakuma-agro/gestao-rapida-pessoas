@@ -19,6 +19,8 @@ import * as docm from './jornada-documentos.js';
 import * as tk from './jornada-ticket.js';
 import * as rsv from './recibo-servico.js';
 import * as hol from './jornada-holerite.js';
+import * as escala from './jornada-escala.js';
+import { acertarSemana, fraseDoAcerto, desenharDescansos, limparDescansos } from './jornada-descanso.js';
 import { podeTela, acesso } from './acesso.js';
 import { SENHA_SALARIO } from './rh-salarios.js';
 
@@ -108,6 +110,7 @@ export async function abrirJornada(tela) {
   if (tela === 'jorLancar')       desenharLancar();
   if (tela === 'jorBoletins')     desenharBoletins();
   if (tela === 'jorExtras')       desenharExtras();
+  if (tela === 'jorDescansos')    desenharDescansos(aviso);
   if (tela === 'jorFechamento')   desenharFechamento();
   if (tela === 'jorHistorico')    desenharHistorico();
   if (tela === 'jorAbatimento')   desenharAbatimento();
@@ -120,6 +123,7 @@ export function limparJornada() {
   emp.limparEmprestimos();
   fer.limparFerias();
   bol.limparBoletins();
+  limparDescansos();
   docm.limparDocumentos();
   tk.limparTicket();
   estadoTela.competencia = jd.competenciaAtual();
@@ -694,7 +698,9 @@ function proximaData(iso) {
    fechamento único (A-01) — e grava só a diferença. Ex.: 30/09 lançado
    07–16 e fechado; em 10/10 aparece a hora extra 16–19: o app apura o dia
    07–19, desconta o que já foi pago e grava 3h, pagas em outubro. */
-const dia = { chave: '', boletins: [], apuracoes: [] };
+const dia = { chave: '', boletins: [], apuracoes: [], semana: null };
+/* Escala de 42 h (23/12/2026): sábado/domingo trabalhado — trocado ou a 100%. */
+const descansoDoForm = () => jd.descansoEm($('bFunc')?.value, $('bData')?.value, dia.semana, estadoTela.editando);
 
 /* Coluna "Horário": com entrada/saída mostra a faixa; boletim só de hora
    extra especial (23/10/2026) mostra o tipo; senão, o tipo do dia. */
@@ -713,13 +719,14 @@ const outrosDoDia = (fid, data) => (fid + '|' + data) !== dia.chave ? []
 async function carregarDia(manterHorario = false) {
   const fid = $('bFunc')?.value, data = $('bData')?.value;
   const chave = fid && data ? fid + '|' + data : '';
-  if (!chave) { dia.chave = ''; dia.boletins = []; dia.apuracoes = []; mostrarDiaJa(); return; }
+  if (!chave) { dia.chave = ''; dia.boletins = []; dia.apuracoes = []; dia.semana = null; mostrarDiaJa(); return; }
   if (chave === dia.chave) { mostrarDiaJa(); return; }
-  const r = await jd.boletinsDoDia(fid, data);
+  const [r, semana] = await Promise.all([jd.boletinsDoDia(fid, data),
+    escala.vale(data) && escala.fimDeSemana(data) ? jd.carregarSemana(fid, data) : null]);
   if ((($('bFunc')?.value || '') + '|' + ($('bData')?.value || '')) !== chave) return;   // trocou no meio
-  Object.assign(dia, { chave, boletins: r.boletins, apuracoes: r.apuracoes });
+  Object.assign(dia, { chave, boletins: r.boletins, apuracoes: r.apuracoes, semana });
   if (!estadoTela.editando && !manterHorario) preencherJornadaPadrao();
-  mostrarDiaJa(); mostrarApurado();
+  mostrarDiaAuto(); mostrarDiaJa(); mostrarApurado();
 }
 
 function mostrarDiaJa() {
@@ -896,11 +903,13 @@ function mostrarDiaAuto() {
   const fer = jd.feriadoEm(data, jd.fazendaDe(jd.unidadeDe(v))?.municipio, jd.unidadeDe(v)?.destino_id);
   const p = jd.parametrosEm(data);
   const perc = (k, pad) => p[k] != null ? Number(p[k]) : pad;
+  const desc = descansoDoForm();
   let cls = '', txt;
   if (fer) { cls = 'forte'; txt = `<b>Feriado</b> — ${esc(fer.nome)} · todas as horas são extra a ${perc('perc_extra_feriado', 100)}%`; }
   else if (dow === 0) { cls = 'forte'; txt = `<b>Domingo</b> · todas as horas são extra a ${perc('perc_extra_domingo', 100)}%`; }
   else if (dow === 6) { cls = 'medio'; txt = `<b>Sábado</b> · extra a ${perc('perc_extra_sabado', 50)}% além da jornada do sábado`; }
   else txt = `${SEMANA[dow].charAt(0).toUpperCase() + SEMANA[dow].slice(1)} · dia útil`;
+  if (desc) txt = '';                      // a escala de 42 h tem faixa própria, abaixo
   // Boletim atrasado (RN-18): o mês do fato já foi enviado → paga no próximo aberto.
   const dest = jd.unidadeDe(v)?.destino_id;
   const pag = jd.competenciaDePagamento(data, dest);
@@ -913,11 +922,12 @@ function mostrarDiaAuto() {
      sábado azul claro, domingo e feriado vermelho claro. A etiqueta ao lado da
      data diz o dia em poucas palavras; a faixa embaixo só aparece quando há
      algo a dizer (feriado com nome, boletim de mês já enviado). */
-  const tipoDia = fer ? 'feriado' : dow === 0 ? 'domingo' : dow === 6 ? 'sabado' : '';
+  const tipoDia = fer ? 'feriado' : desc ? (desc.estado === 'trocado' ? 'troca' : 'descanso') : dow === 0 ? 'domingo' : dow === 6 ? 'sabado' : '';
   if (form) form.dataset.dia = tipoDia;
   if (tag) {
     tag.className = 'jor-dia-tag' + (tipoDia ? ' ' + tipoDia : '');
     tag.textContent = fer ? `Feriado · ${perc('perc_extra_feriado', 100)}%`
+      : desc ? (desc.estado === 'trocado' ? 'Dia normal' : 'Descanso · 100%')
       : dow === 0 ? `Domingo · ${perc('perc_extra_domingo', 100)}%`
       : dow === 6 ? `Sábado · ${perc('perc_extra_sabado', 50)}%`
       : `${SEMANA[dow].split('-')[0].replace(/^./, c => c.toUpperCase())} · dia útil`;
@@ -926,6 +936,13 @@ function mostrarDiaAuto() {
   const atrasado = txt.includes('<br>');
   if (fer) txt = `<b>Feriado — ${esc(fer.nome)}</b>: sem jornada prevista; as horas trabalhadas são extra a ${perc('perc_extra_feriado', 100)}%.` + (atrasado ? txt.slice(txt.indexOf('<br>')) : '');
   else txt = atrasado ? txt.slice(txt.indexOf('<br>') + 4) : '';
+  if (desc) {
+    cls = desc.estado === 'trocado' ? 'troca' : 'forte';
+    txt = (desc.estado === 'trocado'
+      ? `<b>${esc(desc.texto)}.</b> Um abate o outro: este dia conta como dia normal.`
+      : `<b>Descanso trabalhado. ${esc(desc.texto)}.</b> Conta a 100%: menos de 60% do dia paga as horas; de 60% para cima, o dia inteiro.
+         Se descansou em outro dia, marque <b>Descanso</b> em Boletins diários.`) + (txt ? '<br>' + txt : '');
+  }
   alvo.className = 'jor-dia-auto ' + (txt ? cls : '');
   alvo.innerHTML = txt;
 }
@@ -989,13 +1006,14 @@ function preencherJornadaPadrao() {
   const v = jd.vinculoDe(fid);
   const tipo = jd.dados.tipos.find(t => t.id === $('bTipo').value);
   const j = jd.jornadaDe(v);
-  const dia = jd.jornadaDoDia(v, data);
+  const desc = descansoDoForm();
+  const dia = jd.jornadaComDescanso(v, data, desc);
   if (tipo && tipo.apura === false) {
     $('bIni').value = ''; $('bFim').value = '';
     dica.textContent = `${tipo.nome}: sem horários.`;
     return;
   }
-  if (!j) {
+  if (!j && !escala.vale(data)) {
     dica.innerHTML = '<span class="jor-pend">Funcionário sem jornada no cadastro (Nível 2) — preencha os horários à mão.</span>';
     return;
   }
@@ -1009,13 +1027,14 @@ function preencherJornadaPadrao() {
   }
   if (!dia) {
     $('bIni').value = ''; $('bFim').value = '';
-    dica.textContent = `Jornada ${j.nome}: sem expediente neste dia — se trabalhou, preencha os horários.`;
+    dica.textContent = escala.vale(data) ? 'Dia de descanso: sem jornada prevista — se trabalhou, preencha os horários.' : `Jornada ${j.nome}: sem expediente neste dia — se trabalhou, preencha os horários.`;
     return;
   }
   $('bIni').value = dia.ini || '';
   $('bFim').value = dia.fim || '';
   $('bInterv').value = dia.int ?? 0;
-  dica.textContent = `Jornada padrão (${j.nome}) preenchida — altere se o boletim trouxer outro horário.`;
+  dica.textContent = desc ? `Jornada de ${escala.NOMES[escala.dow(desc.com)]}, o dia do descanso, preenchida — altere se o boletim trouxer outro horário.`
+    : `Jornada padrão (${escala.vale(data) ? 'escala de 42 h' : j.nome}) preenchida — altere se o boletim trouxer outro horário.`;
 }
 
 const tiposHeAtivos = () => (jd.dados.tiposHe || [])
@@ -1053,7 +1072,8 @@ function entradaDoFormulario() {
       intervalo: Number($('bInterv').value || 0),
       heEspecial: minutosHe(),
     }] : minutosHe() > 0 ? [{ numero: $('bNumero').value, heEspecial: minutosHe() }] : [])],
-    jornadaDia: jd.jornadaDoDia(v, data),
+    jornadaDia: jd.jornadaComDescanso(v, data, descansoDoForm()),
+    descanso: descansoDoForm(),
     tipo: tipo ? {
       codigo: tipo.codigo, nome: tipo.nome, apura: tipo.apura,
       deducao: tipo.deducao, contaDias: tipo.conta_dias,
@@ -1125,6 +1145,8 @@ function blocoMarcado(entrada, r) {
 
 async function gravarBoletim(ev) {
   ev.preventDefault();
+  // A semana precisa estar lida antes de calcular o sábado/domingo.
+  if ($('bFunc').value && $('bData').value) await carregarDia(true);
   const entrada = entradaDoFormulario();
   if (!entrada) return;
 
@@ -1234,15 +1256,19 @@ async function gravarBoletim(ev) {
     min_intervalo_suprimido: r.minIntervaloSuprimido,
     avisos: r.avisos,
     memoria: r.memoria,
-    parametros: entrada.parametros,
+    parametros: entrada.descanso ? { ...entrada.parametros, _descanso: entrada.descanso } : entrada.parametros,
     calculado_em: new Date().toISOString(),
   });
   await jd.registrar({ tabela: 'jor_boletins', registro_id: gravado.id, acao: original ? 'update' : 'insert',
     antes: original || null, depois: b, justificativa: original ? motivoAlt : null });
   await acertarDeficitDoDia(funcionarioId, entrada.data, r);
+  // Outro sábado/domingo da semana pode ter mudado (23/12/2026).
+  const acertos = await acertarSemana(funcionarioId, entrada.data);
+  if (original && (original.data_fato !== entrada.data || original.funcionario_id !== funcionarioId))
+    acertos.push(...await acertarSemana(original.funcionario_id, original.data_fato));
   if (original) {
     estadoTela.editando = null;
-    aviso(`Lançamento de ${dataBR(entrada.data)} alterado.`, true);
+    aviso(`Lançamento de ${dataBR(entrada.data)} alterado.${fraseDoAcerto(acertos) ? ' ' + fraseDoAcerto(acertos) + '.' : ''}`, true);
     irPara('jorBoletins');
     return;
   }
@@ -1272,7 +1298,7 @@ async function gravarBoletim(ev) {
     aviso(`Boletim de ${dataBR(entrada.data)} lançado`
       + (atrasado ? ` — entra no pagamento de ${rotuloCompetencia(competencia)} como competência anterior.` : '.')
       + (estado.online ? '' : ' Sem rede — vai subir sozinho.'), true);
-  else aviso('');
+  else aviso(fraseDoAcerto(acertos) ? fraseDoAcerto(acertos) + '.' : '', true);
   mostrarApurado();
 }
 
@@ -1524,8 +1550,9 @@ function desenharBoletins() {
       const depois = { ...b, situacao: 'cancelado', atualizado_em: new Date().toISOString() };
       await jd.salvar('boletins', depois);
       await jd.registrar({ tabela: 'jor_boletins', registro_id: b.id, acao: 'cancelar', antes: b, depois, justificativa: motivo });
+      const acertos = await acertarSemana(b.funcionario_id, b.data_fato);
       $('dlgJorExcluir').close();
-      aviso(`Lançamento de ${dataBR(b.data_fato)} excluído.`, true);
+      aviso(`Lançamento de ${dataBR(b.data_fato)} excluído.${fraseDoAcerto(acertos) ? ' ' + fraseDoAcerto(acertos) + '.' : ''}`, true);
       desenharBoletins();
     } catch (e) { $('jorExcluirErro').textContent = e.message; }
   });
@@ -1566,6 +1593,8 @@ function desenharConfigJornada() {
       função e setor saíram daqui em 11/09/2026 — agora ficam no módulo <b>Cadastros</b>,
       porque o app inteiro usa essa informação, não só o DP.</p>
 
+      <div class="jor-caixa"><b>Escala de 42 h desde 16/12/2026, igual para todos:</b> segunda a quinta 07:00–16:30, sexta 07:00–16:00,
+        almoço 11:00–12:00; dois descansos por semana. As jornadas abaixo valem só para os dias até 15/12/2026.</div>
       <div id="jorCfgCad"></div>
 
       ${t('Parâmetros vigentes hoje',
@@ -1947,6 +1976,7 @@ async function desenharFechamento() {
           <button class="btn" data-vermesant="${d.id}" title="Boletins de mês anterior lançados depois do fechamento e pagos neste mês">Horas do mês anterior</button>
           <button class="btn" data-verfnd="${d.id}" title="Funcionários com falta ou falta justificada que não foi abatida das horas">Faltas não descontadas</button>
           <button class="btn" data-verate="${d.id}" title="Funcionários com atestado no mês, com o período e os dias">Atestados</button>
+          <button class="btn" data-verdesc="${d.id}" title="Descansos trabalhados a 100% e descansos trocados">Descansos</button>
           ${hol.ehDp2(d) && podeTela('empSalarios') ? `<button class="btn" data-verhol="${d.id}" title="Um holerite por funcionário, no formato da planilha do DP 2 — os valores puxados podem ser alterados">Holerites</button>` : ''}
         </div>
       </section>`;
@@ -2038,6 +2068,9 @@ async function desenharFechamento() {
   document.querySelectorAll('[data-verate]').forEach(b => b.addEventListener('click', () => {
     rel.mostrar(rel.relatorioAtestados(estadoTela.competencia, b.dataset.verate), { barra: true });
   }));
+  document.querySelectorAll('[data-verdesc]').forEach(b => b.addEventListener('click', () => {
+    rel.mostrar(rel.relatorioDescansos(estadoTela.competencia, b.dataset.verdesc), { barra: true });
+  }));
   document.querySelectorAll('[data-verhol]').forEach(b => b.addEventListener('click', () => {
     hol.abrirHolerites(estadoTela.competencia, b.dataset.verhol, aviso);
   }));
@@ -2113,6 +2146,7 @@ function desenharRelatorios() {
       { k: 'fal', nome: 'Faltas', desc: 'Só as informadas ao DP, com as datas', html: () => rel.relatorioFaltas(comp(), dest()) },
       { k: 'fnd', nome: 'Faltas não descontadas', desc: 'Funcionários com falta ou falta justificada que não foi abatida das horas', html: () => rel.relatorioFaltasNaoDescontadas(comp(), dest()) },
       { k: 'ate', nome: 'Atestados', desc: 'Períodos e dias, sem motivo', html: () => rel.relatorioAtestados(comp(), dest()) },
+      { k: 'desc', nome: 'Descansos', desc: 'Descansos trabalhados (a 100%) e descansos trocados, com as datas', html: () => rel.relatorioDescansos(comp(), dest()) },
       { k: 'csv', nome: 'Baixar dados', desc: 'Planilha do mês para o escritório', csv: () => rel.baixar(rel.planilhaDP(comp(), dest())) },
     ],
     conf: [
@@ -2349,5 +2383,5 @@ export function ligarJornada(navegar) {
 }
 
 const telaAtual = () =>
-  ['jorPainel','jorLancar','jorBoletins','jorExtras','jorAbatimento','jorFechamento','jorHistorico','jorRelatorios','jorConfig']
+  ['jorPainel','jorLancar','jorBoletins','jorExtras','jorDescansos','jorAbatimento','jorFechamento','jorHistorico','jorRelatorios','jorConfig']
     .find(t => !$('tela' + t.charAt(0).toUpperCase() + t.slice(1))?.hidden) || 'jorPainel';

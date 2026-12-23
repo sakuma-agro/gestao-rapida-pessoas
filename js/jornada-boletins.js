@@ -30,6 +30,8 @@
 import { montarMulti } from './multisel.js';
 import { estado } from './store.js';
 import * as jd from './jornada-dados.js';
+import * as escala from './jornada-escala.js';
+import { acertarSemana, fraseDoAcerto } from './jornada-descanso.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
@@ -66,7 +68,7 @@ export const SIT = {
   atestado:     { rot: 'Atestado',     curto: 'AT', cls: 'bd-atest' },
   ferias:       { rot: 'Férias',       curto: 'FE', cls: 'bd-neutro' },
   afastado:     { rot: 'Afastado',     curto: 'AF', cls: 'bd-neutro' },
-  folga:        { rot: 'Folga',        curto: 'FG', cls: 'bd-neutro' },
+  folga:        { rot: 'Descanso',     curto: 'DS', cls: 'bd-neutro' },
 };
 const ORDEM = Object.keys(SIT);
 /* Pendência = o que o funcionário ainda deve ao DP: boletim que não veio e
@@ -90,8 +92,9 @@ const admissao = f => (f?.admissao || '').slice(0, 10) || null;
 const municipioDe = fid => jd.fazendaDe(jd.unidadeDe(jd.vinculoDe(fid)))?.municipio || null;
 const destinoDe = fid => jd.unidadeDe(jd.vinculoDe(fid))?.destino_id || null;
 export const feriado = (d, fid) => jd.feriadoEm(d, fid ? municipioDe(fid) : null, fid ? destinoDe(fid) : null);
-/** Domingo ou feriado: dá para marcar, mas o vazio não é cobrado. */
-export const naoCobra = (d, fid) => dow(d) === 0 || !!feriado(d, fid);
+/** Domingo, feriado e, na escala de 42 h (16/12/2026), também o sábado: dá
+    para marcar, mas o vazio não é cobrado. */
+export const naoCobra = (d, fid) => dow(d) === 0 || (dow(d) === 6 && escala.vale(d)) || !!feriado(d, fid);
 
 /* ---------------- a situação de um dia ---------------- */
 const chave = (fid, d) => `${fid}|${d}`;
@@ -176,14 +179,25 @@ const fazendas = () => [...new Set(equipe().map(f => f.fazenda).filter(Boolean))
 /* ---------------- escrita ---------------- */
 async function marcar(fid, d, sit, extra = {}) {
   const k = chave(fid, d);
-  if (!sit) { await jd.apagar('bolEntregas', k); return; }
   const antes = marcacao(fid, d);
+  if (!sit) { await jd.apagar('bolEntregas', k); await acertarDescanso(fid, d, antes?.situacao, null); return; }
   await jd.salvar('bolEntregas', {
     chave: k, funcionario_id: fid, data: d, situacao: sit,
     observacao: extra.observacao ?? antes?.observacao ?? null,
     entregue_em: sit === 'entregou' ? (extra.entregue_em ?? (ehPend(antes?.situacao) && d < hoje() ? hoje() : antes?.entregue_em ?? null)) : null,
     marcado_por: usuario(), marcado_em: agora(),
   });
+  await acertarDescanso(fid, d, antes?.situacao, sit);
+}
+/* Descanso ou falta marcados (ou tirados) mudam o sábado/domingo trabalhado
+   da mesma semana: recalcula o que está em aberto (23/12/2026). */
+async function acertarDescanso(fid, d, antes, depois) {
+  if (antes === depois || !['folga', 'faltou'].some(s => s === antes || s === depois)) return;
+  try {
+    const m = await acertarSemana(fid, d);
+    const frase = fraseDoAcerto(m);
+    if (frase) avisar(`${pessoa(fid)?.nome || ''}: ${frase}.`, true);
+  } catch (e) { avisar('Marcado, mas não consegui recalcular o fim de semana: ' + e.message); }
 }
 
 /* ---------------- carregamento ---------------- */
@@ -704,7 +718,7 @@ function desenharDia() {
   });
   const fer = feriado(d);
   const vazios = lista.filter(f => !situacaoDia(f.id, d).sit);
-  const aviso = dow(d) === 0 ? 'Domingo — dia sem boletim. Marque só quem trabalhou.'
+  const aviso = escala.vale(d) && [0, 6].includes(dow(d)) ? 'Dia de descanso — não cobra boletim. Marque só quem trabalhou.' : dow(d) === 0 ? 'Domingo — dia sem boletim. Marque só quem trabalhou.'
     : fer ? `Feriado (${esc(fer.nome)}) — dia sem boletim. Marque só quem trabalhou.` : '';
 
   $('telaBdDia').innerHTML = cabecalho('Boletins diários', 'Marque quem entregou o boletim de serviço do dia',
@@ -723,7 +737,7 @@ function desenharDia() {
       <div class="pv-cards bd-cards">
         <div class="pv-card pv-calma"><span>Entregou</span><strong>${cont.entregou}</strong><small>de ${todos.length} no Campo</small></div>
         <div class="pv-card ${cont.nao_entregou + cont.correcao ? 'pv-atencao' : 'pv-ok'}"><span>Não entregou · em correção</span><strong>${cont.nao_entregou + cont.correcao}</strong><small>${cont.nao_entregou} não entregou · ${cont.correcao} em correção</small></div>
-        <div class="pv-card pv-ok"><span>Falta · atestado · férias · afast. · folga</span><strong>${cont.outros}</strong><small>não cobra boletim</small></div>
+        <div class="pv-card pv-ok"><span>Falta · atestado · férias · afast. · descanso</span><strong>${cont.outros}</strong><small>não cobra boletim</small></div>
         <div class="pv-card ${cont.vazio ? 'pv-alerta' : 'pv-ok'}"><span>Sem marcação</span><strong>${cont.vazio}</strong><small>${cont.vazio ? 'falta marcar' : 'dia completo'}</small></div>
       </div>
       <div class="jor-acoes">
@@ -742,12 +756,13 @@ function desenharDia() {
             <div class="bd-botoes" role="group" aria-label="Situação de ${esc(f.nome)}">
               ${ORDEM.map(k => `<button type="button" class="bd-op ${SIT[k].cls} ${auto && s.sit === k ? 'bd-auto' : ''}"
                 data-fid="${f.id}" data-sit="${k}" aria-pressed="${s.sit === k}">${SIT[k].rot}</button>`).join('')}
-            </div></div>`;
+            </div></div>${notaDescanso(f.id, d, s.sit)}`;
         }).join('') || '<div class="vazio">Ninguém do Campo com esse filtro.</div>'}
       </div>
-      <p class="dc-sem jor-nota">Clique de novo no botão marcado para desmarcar. Em itálico é o que o app preencheu sozinho
-        (boletim lançado na Gestão de jornada, férias ou afastamento) — marcar por cima vale mais.
-        Só aparece quem está ativo no Campo.</p>
+      ${quadroEscritorio(d)}
+      <p class="dc-sem jor-nota"><b>Descanso</b> = dia combinado, abate o sábado ou domingo trabalhado na mesma semana. <b>Faltou</b> não abate.
+        Clique de novo no botão marcado para desmarcar. Em itálico é o que o app preencheu sozinho
+        (boletim lançado na Gestão de jornada, férias ou afastamento) — marcar por cima vale mais.</p>
     </div>`;
 
   const irDia = n => { est.dia = n; abrirBoletins('bdDia'); };
@@ -769,6 +784,24 @@ function desenharDia() {
     await marcar(fid, d, nova);
     desenharDia();
   }));
+}
+
+/* Descanso em dia de semana (23/12/2026): lembra o que ele abate. */
+function notaDescanso(fid, d, sit) {
+  if (sit !== 'folga' || !escala.vale(d) || escala.fimDeSemana(d)) return '';
+  const s = escala.semanaDe(d);
+  return `<div class="bd-desc"><b>Descanso na ${escala.NOMES[dow(d)]}, ${brCurto(d)}.</b> Se trabalhar no sábado ou domingo desta semana
+    (${brCurto(s[0])} a ${brCurto(s[6])}), um dia abate o outro.</div>`;
+}
+/* Escritório não entrega boletim, mas também troca descanso (23/12/2026). */
+function quadroEscritorio(d) {
+  if (!escala.vale(d) || escala.fimDeSemana(d)) return '';
+  const l = jd.pessoasDp().filter(f => ativa(f) && jd.vinculoDe(f.id) && !doCampo(f) && (!admissao(f) || admissao(f) <= d))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return l.length ? `<h3 class="jor-h3">Escritório <span class="dc-sem">— marque só quem descansou neste dia</span></h3>
+    <div class="bd-lista">${l.map(f => { const s = situacaoDia(f.id, d).sit;
+      return `<div class="bd-linha"><div class="bd-quem"><b>${esc(f.nome)}</b></div><div class="bd-botoes">
+        <button type="button" class="bd-op bd-neutro" data-fid="${f.id}" data-sit="folga" aria-pressed="${s === 'folga'}">Descanso</button></div></div>${notaDescanso(f.id, d, s)}`; }).join('')}</div>` : '';
 }
 
 /* ---------------- Mês ---------------- */
@@ -794,9 +827,9 @@ function desenharMes() {
         ${filtros('bdBuscaMes', 'bdFazMes')}
         <button class="btn mini" type="button" id="bdCsvMes">Baixar o mês (CSV)</button>
       </div>
-      ${sm ? `<div class="jor-caixa alerta"><b>${sm} dia(s) cobrado(s) sem marcação</b> neste mês (segunda a sábado, fora feriado). Aparecem com contorno tracejado.</div>` : ''}
+      ${sm ? `<div class="jor-caixa alerta"><b>${sm} dia(s) cobrado(s) sem marcação</b> neste mês (fora descanso e feriado). Aparecem com contorno tracejado.</div>` : ''}
       <div class="bd-legenda">${ORDEM.map(k => `<span><i class="bd-cel ${SIT[k].cls}">${SIT[k].curto}</i>${SIT[k].rot}</span>`).join('')}
-        <span><i class="bd-cel bd-nc"></i>Domingo / feriado</span><span><i class="bd-cel bd-vazio-cob"></i>Sem marcação</span></div>
+        <span><i class="bd-cel bd-nc"></i>Descanso / feriado</span><span><i class="bd-cel bd-vazio-cob"></i>Sem marcação</span></div>
       <div class="bd-rola dm-rola bd-fixa"><table class="bd-grade"><thead><tr><th class="bd-nome">Funcionário</th>
         ${dias.map(d => `<th class="${naoCobra(d) ? 'bd-nc' : ''}" title="${SEMANA[dow(d)]}${feriado(d) ? ' · ' + esc(feriado(d).nome) : ''}">${+d.slice(8)}<small>${SEM_LETRA[dow(d)]}</small></th>`).join('')}
         <th class="bd-tot" title="Pendentes no mês (não entregou + em correção)">Pend.</th></tr></thead><tbody>

@@ -217,6 +217,7 @@ export const MODULOS = [
       ['jorLancar',       'Lançar jornada'],
       ['jorBoletins',     'Lançados'],
       ['jorExtras',       'Horas 50% e 100%'],
+      ['jorDescansos',    'Descansos da semana'],
       ['jorAbatimento',   'Abatimento de horas'],
       ['jorFechamento',   'Fechamento'],
       ['jorHistorico',    'Histórico de fechamentos'],

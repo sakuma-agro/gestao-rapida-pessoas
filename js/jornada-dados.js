@@ -9,6 +9,7 @@
 import { estado, novoId } from './store.js';
 import { acesso, dpRestrito, veDestino } from './acesso.js';
 import * as nucleo from './nucleo.js';
+import * as escala from './jornada-escala.js';
 
 /* Rodada B (15/10/2026): cache e fila no IndexedDB pelo núcleo (js/nucleo.js),
    caixa 'jor.cache' e camada 'jor'. A gravação confere conflito por
@@ -325,6 +326,18 @@ export async function boletinsDoPeriodo(ini, fim) {
   } catch { return local(); }
 }
 
+/** Boletins de um período com o tipo do dia (Descansos da semana, 23/12/2026). */
+export async function boletinsComTipo(ini, fim) {
+  const c = estado.cliente;
+  const local = dados.boletins.filter(b => b.data_fato >= ini && b.data_fato <= fim);
+  if (!c || !estado.sessao) return local;
+  const r = await todas(() => c.from(TABELAS.boletins).select('id,funcionario_id,data_fato,tipo_id,hora_ini,situacao')
+    .gte('data_fato', ini).lte('data_fato', fim).order('data_fato'));
+  const mapa = new Map(r.map(b => [b.id, b]));
+  local.forEach(b => mapa.set(b.id, b));
+  return soMeuDp([...mapa.values()]);
+}
+
 /** Apurações de uma lista de boletins (Marcado × Conferido por período). */
 export async function apuracoesDe(ids) {
   const c = estado.cliente;
@@ -620,6 +633,8 @@ export function jornadaDe(vinculo) {
 
 /** O trecho da jornada que vale naquele dia da semana. */
 export function jornadaDoDia(vinculo, dataISO) {
+  // Escala de 42 h, igual para todos a partir de 16/12/2026.
+  if (escala.vale(dataISO)) return escala.gradeDe(dataISO);
   const j = jornadaDe(vinculo);
   if (!j) return null;
   const [a, m, d] = dataISO.split('-').map(Number);
@@ -705,6 +720,60 @@ export async function boletinsDoDia(fid, data) {
   } catch { /* sem rede: fica com o que já estava na memória */ }
   return { boletins, apuracoes };
 }
+
+/* ---------------- descanso da semana (23/12/2026) ----------------
+   Marcações de Boletins diários e boletins da semana (segunda a domingo) de
+   uma pessoa, para saber se o sábado/domingo trabalhado foi trocado. A semana
+   pode atravessar o mês, por isso vai ao banco; sem rede, fica o aparelho. */
+export async function carregarSemana(fid, data) {
+  const dias = escala.semanaDe(data), ini = dias[0], fim = dias[6];
+  let boletins = [];
+  const c = estado.cliente;
+  if (c && estado.sessao) {
+    try {
+      const [m, b] = await Promise.all([
+        c.from(TABELAS.bolEntregas).select('*').eq('funcionario_id', fid).gte('data', ini).lte('data', fim),
+        c.from(TABELAS.boletins).select('*').eq('funcionario_id', fid).gte('data_fato', ini).lte('data_fato', fim),
+      ]);
+      if (m.error) throw m.error;
+      if (b.error) throw b.error;
+      const fila = new Set((await nucleo.listarFila(CAMADA)).filter(p => p.colecao === 'bolEntregas').map(p => p.item.chave));
+      dados.bolEntregas = [
+        ...dados.bolEntregas.filter(x => fila.has(x.chave) || x.funcionario_id !== fid || x.data < ini || x.data > fim),
+        ...comBase(m.data).filter(x => !fila.has(x.chave)),
+      ];
+      boletins = b.data || [];
+    } catch { /* sem rede: segue com o que está no aparelho */ }
+  }
+  return { fid, ini, fim, boletins };
+}
+
+const municipioFid = fid => fazendaDe(unidadeDe(vinculoDe(fid)))?.municipio;
+/** O descanso de um dia, com o que está carregado. `ignorar`: boletim em edição. */
+export function descansoEm(fid, data, semana = null, ignorar = null) {
+  if (!fid || !escala.vale(data) || !escala.fimDeSemana(data)) return null;
+  const dias = escala.semanaDe(data);
+  const marcas = {};
+  for (const x of dados.bolEntregas) if (x.funcionario_id === fid && x.data >= dias[0] && x.data <= dias[6]) marcas[x.data] = x.situacao;
+  const mapa = new Map();
+  const doBanco = semana?.fid === fid && semana.ini === dias[0] ? semana.boletins : [];
+  for (const b of [...doBanco, ...dados.boletins]) {
+    if (b.funcionario_id === fid && b.data_fato >= dias[0] && b.data_fato <= dias[6]) mapa.set(b.id, b);
+  }
+  const trabalhados = new Set(), faltas = new Set();
+  for (const b of mapa.values()) {
+    if (b.situacao === 'cancelado' || b.id === ignorar) continue;
+    const cod = dados.tipos.find(t => t.id === b.tipo_id)?.codigo;
+    if (cod === 'FALTA' || cod === 'FALTAJ') faltas.add(b.data_fato);
+    else if (b.hora_ini && cod !== 'ATESTADO') trabalhados.add(b.data_fato);
+  }
+  const u = unidadeDe(vinculoDe(fid));
+  return escala.descansoDoDia({ data, marcas, trabalhados, faltas,
+    ehFeriado: d => !!feriadoEm(d, municipioFid(fid), u?.destino_id) });
+}
+/** A jornada que vale no dia, contando a troca de descanso. */
+export const jornadaComDescanso = (vinculo, data, descanso) =>
+  jornadaDoDia(vinculo, descanso?.estado === 'trocado' ? descanso.com : data);
 
 /* Rede de volta (15/10/2026, rodada A): antes a fila do DP só subia quando
    alguém abria o DP de novo — o store.js só esvaziava a fila do EPI. */
