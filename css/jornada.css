@@ -749,3 +749,4 @@
 .ds-tab td.ds-neutro, .ds-tab td.ds-fer { background: #EDEFE8 !important; color: #51534A; }
 .rel-cab-dp .rel-parte { font-size: 11px; margin: 0; }
 .jor-destino > .jor-acoes { flex-wrap: wrap; }
+.rel-resumo-exc { font-size: 12px; color: #51534A; margin: 0 0 10px; }

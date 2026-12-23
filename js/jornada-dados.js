@@ -331,7 +331,7 @@ export async function boletinsComTipo(ini, fim) {
   const c = estado.cliente;
   const local = dados.boletins.filter(b => b.data_fato >= ini && b.data_fato <= fim);
   if (!c || !estado.sessao) return local;
-  const r = await todas(() => c.from(TABELAS.boletins).select('id,funcionario_id,data_fato,tipo_id,hora_ini,situacao')
+  const r = await todas(() => c.from(TABELAS.boletins).select('id,funcionario_id,data_fato,tipo_id,hora_ini,hora_fim,intervalo_min,situacao')
     .gte('data_fato', ini).lte('data_fato', fim).order('data_fato'));
   const mapa = new Map(r.map(b => [b.id, b]));
   local.forEach(b => mapa.set(b.id, b));
