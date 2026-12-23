@@ -2717,7 +2717,7 @@ function painelPacotes() {
    As rotinas agendadas do Claude gravam no Rastro o que fizeram no Agro, numa
    tarefa com responsáveis Guilherme e Lincoln e o detalhe em cron_tarefas.claude:
    ① 🤖 Lançamentos Agro — tipo 'agro-custo': os lançamentos mensais CMA/CMB
-      tirados do Exalt (dia 5). Cartão = um lançamento; vocês conferem e concluem.
+      tirados do Exalt (2ª quarta do mês). Cartão = um lançamento; vocês conferem e concluem.
    ② 🧾 NF Coopadap — tipo 'nf-coopadap': entradas de nota da Coopadap.
       Divergência (ex.: criar defensivo novo) fica aberta com vocês; quando um
       dos dois conclui, a rotina do dia seguinte lê aqui e dá entrada na nota.
@@ -2732,7 +2732,7 @@ const nomeMesCl = m => m ? `${MES_CL[Number(m.slice(5, 7)) - 1]} de ${m.slice(0,
 
 function painelAgroClaude() {
   const l = itensCl('agro-custo');
-  if (!l.length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nenhum lançamento registrado ainda. A rotina do Claude grava aqui todo dia 5.'}</p>`;
+  if (!l.length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nenhum lançamento registrado ainda. A rotina do Claude grava aqui na 2ª quarta-feira de cada mês.'}</p>`;
   const meses = [...new Set(l.map(i => i.tarefa.claude.mes || ''))].sort().reverse();
   const m = meses.includes(est.clMes) ? est.clMes : meses[0];
   const doMes = l.filter(i => (i.tarefa.claude.mes || '') === m)
@@ -2771,11 +2771,11 @@ function painelAgroClaude() {
    mensal dos veículos lançado no Agro como Operações Mecanizadas (atividade
    299, doc 01MMAAAAkm). Dois cartões por mês: Matriz (Distância Odo do SATX,
    Início 0) e Quebra Cocão (leitura do mostrador digitada no app, Início = Fim
-   do mês anterior). A rotina roda na 1ª quarta do mês. */
+   do mês anterior). A rotina roda na 2ª quarta do mês. */
 const kmFmt = v => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 function painelKmClaude() {
   const l = itensCl('agro-km');
-  if (!l.length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nenhum lançamento de KM registrado ainda. A rotina do Claude grava aqui na 1ª quarta-feira de cada mês.'}</p>`;
+  if (!l.length) return `<p class="cr-vazio">${dados.carregando ? 'Carregando…' : 'Nenhum lançamento de KM registrado ainda. A rotina do Claude grava aqui na 2ª quarta-feira de cada mês.'}</p>`;
   const meses = [...new Set(l.map(i => i.tarefa.claude.mes || ''))].sort().reverse();
   const m = meses.includes(est.kmMes) ? est.kmMes : meses[0];
   const doMes = l.filter(i => (i.tarefa.claude.mes || '') === m);
@@ -2804,7 +2804,7 @@ function painelKmClaude() {
         <div class="${conf < doMes.length ? 'am' : ''}"><small>Conferidos</small><b>${conf} de ${doMes.length}</b></div>
         ${alertas ? `<div class="r"><small>Veículos para olhar</small><b>⚠ ${alertas}</b></div>` : ''}
       </div></div>
-    <p class="cr-sub">Matriz (Rateio do mês): carros pela Distância (Odo) do SATX, com Início 0, e as motos V.25 a V.28 pela leitura digitada no app. Quebra Cocão: leitura do mostrador digitada no app (Máquinas), Início = Fim do mês anterior. Fora: IVECO, MB1313 e Ford F600. A rotina do Claude roda na 1ª quarta-feira do mês às 13h.</p>
+    <p class="cr-sub">Matriz (Rateio do mês): carros pela Distância (Odo) do SATX, com Início 0, e as motos V.25 a V.28 pela leitura digitada no app. Quebra Cocão: leitura do mostrador digitada no app (Máquinas), Início = Fim do mês anterior. Fora: IVECO, MB1313 e Ford F600. A rotina do Claude roda na 2ª quarta-feira do mês, às 11h30.</p>
     <div class="cr-pc-board cr-cl2">
       ${coluna('Matriz · Rateio do mês (SATX + motos)', '#1D9E75', doMes.filter(i => i.tarefa.claude.faz !== 'qc'))}
       ${coluna('Quebra Cocão (leituras do app)', '#EF9F27', doMes.filter(i => i.tarefa.claude.faz === 'qc'))}
