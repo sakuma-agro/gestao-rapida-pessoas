@@ -2664,7 +2664,8 @@ function anomAbertas(it) {
 }
 function painelPacotes() {
   const mesIni = addDias(hoje(), -30);
-  const todos = todosItens().filter(i => !i.auto && i.tarefa && (i.tarefa.pacote || RX_PAC.test(i.tarefa.titulo || '')) && i.tarefa.recorrencia !== 'semanal');
+  // rotina não é pacote: a GC-02 ("… - pacotes boletins", diária) entrava uma vez por dia (23/12/2026)
+  const todos = todosItens().filter(i => !i.auto && i.tarefa && (i.tarefa.pacote || (RX_PAC.test(i.tarefa.titulo || '') && !qsRep(i))));
   const col = { conf: [], lan: [], and: [], bq: [], ok: [] };
   for (const it of todos) {
     const inf = infoPacote(it);
