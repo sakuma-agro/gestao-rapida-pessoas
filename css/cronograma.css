@@ -1207,3 +1207,8 @@ td.qa-ps small.r{color:#C0392B;font-weight:bold}
 .qs-velhas td{background:#FDF4F2}.qs-velhas div:not(.qs-n){display:flex;flex-wrap:wrap;gap:0 8px;margin-top:6px}.qs-velhas .qs-n{width:170px}
 .qs-l{display:inline-block;width:12px;height:12px;background:var(--qf);border:1px solid #bbb;vertical-align:-1px;margin-left:6px}.qs-l.atr{background:#fff;border:2px solid #C0392B}
 .qs-okm{width:100%;border:0;background:rgba(79,122,0,.12);color:#3F6200;font:inherit;font-size:12px;font-weight:bold;border-radius:6px;padding:6px;cursor:pointer}
+.qs-modo{display:inline-flex;border:1px solid var(--linha);border-radius:9px;overflow:hidden;background:#fff;margin-right:8px}.qs-modo button{border:0;background:none;color:#51534A;font:inherit;font-weight:bold;font-size:13px;padding:8px 14px;cursor:pointer}.qs-modo button[aria-pressed="true"]{background:#4F7A00;color:#fff}
+.qs-acs{display:flex;gap:4px;margin-top:6px}.qs-acs button{border:0;background:rgba(255,255,255,.72);color:#2F4A00;font:inherit;font-size:11.5px;font-weight:bold;border-radius:5px;padding:5px 7px;cursor:pointer;min-height:26px}.qs-acs button:first-child{flex:1}.qs-acs button:hover,.qs-acs button:focus-visible{background:#fff}.qs-acs button:disabled{opacity:.5}
+.qs.m-ano .qs-t{min-width:1750px}.qs.m-ano .qs-n{font-size:12px;padding:6px}
+.qs.m-ano .qs-t .qs-p{position:sticky;left:0;background:#fff;z-index:1}
+@media (pointer:coarse){.qs-acs button{min-height:34px}}
