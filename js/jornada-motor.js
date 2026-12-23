@@ -324,7 +324,9 @@ export function apurarDia(e) {
 // entram em coluna própria e não absorvem falta do mês corrente.
 // ------------------------------------------------------------------
 
-export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0 }) {
+export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0, faltaAbate = true }) {
+  // Dez/2026 em diante a falta não abate de hora nenhuma: compensação antiga é ignorada.
+  if (!faltaAbate) dias = dias.map(d => ['compensar', 'banco'].includes(d.decisao) ? { ...d, decisao: null } : d);
   const soma = (f) => dias.reduce((s, d) => s + (f(d) || 0), 0);
 
   let extra50  = soma(d => d.minExtra50);
@@ -399,6 +401,12 @@ export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0 
       faltasInformadas += 1;
       faltasDatas.push({ ...base, absorvida: false, sugerida: disponivel >= f.minDeficit ? 'compensar' : 'descontar' });
       passos.push(`Falta de ${f.data}: descontar no salário por decisão do analista — extras preservadas.`);
+      continue;
+    }
+    if (!faltaAbate) {
+      faltasInformadas += 1;
+      faltasDatas.push({ ...base, absorvida: false });
+      passos.push(`Falta de ${f.data}: vai ao DP — falta não abate das horas.`);
       continue;
     }
     if (disponivel >= f.minDeficit) {

@@ -13,6 +13,7 @@
 
 import { estado } from './store.js';
 import * as jd from './jornada-dados.js';
+import * as escala from './jornada-escala.js';
 import { consolidar } from './jornada-fechamento.js';
 import { valorParaFolha } from './jornada-emprestimos.js';
 import { imprimir } from './jornada-relatorios.js';
@@ -107,11 +108,15 @@ function automatico(l, competencia) {
   return {
     base, pericMes, insalMes, gratMes: Number(s?.gratificacao) || 0,
     semSalario: !s,
+    divPorFora: escala.divisor(fim),
     q: {
       ...q,
       faltas: naoAbatidas.length,
-      // Todas as horas extras a 50%, como a planilha do DP 2 (03/11/2026).
-      he50: r2(((l.minExtra50 || 0) + (l.minExtra100 || 0) + (l.minExtraAnterior || 0)) / 60),
+      // Até 15/12/2026: todas a 50% e ÷ 220, como a planilha do DP 2 (03/11/2026).
+      // Desde 16/12/2026 (escala de 42 h): 50% e 100% separadas, ÷ 210.
+      he50: r2((l.div220.min50 + l.div220.min100) / 60),
+      hen50: r2(l.div210.min50 / 60),
+      hen100: r2(l.div210.min100 / 60),
       porfora: 0,
     },
     v: { adiant: valorParaFolha(fid, competencia) || 0 },
@@ -190,7 +195,7 @@ async function salvarAjustes(item, ajustes) {
    planilha: Descrição · Quantidade · Valor, total BRUTO e, abaixo dele, faltas,
    adiantamento e horas por fora. Linha zerada não aparece (na tela, o botão
    "Mostrar linhas zeradas" abre todas para editar). */
-const ORDEM_V = ['sal', 'dsr', 'feriado', 'ferias', 'he50', 'reflexo', 'grat', 'fj', 'atest',
+const ORDEM_V = ['sal', 'dsr', 'feriado', 'ferias', 'he50', 'hen50', 'hen100', 'reflexo', 'grat', 'fj', 'atest',
   'obito', 'licmat', 'insal', 'peric', 'indevido'];
 const ORDEM_D = ['faltas', 'adiant', 'porfora'];
 const SEMPRE = new Set(['sal', 'dsr', 'feriado']);
@@ -218,7 +223,8 @@ function holerite(it, editavel) {
     const l = linhaDe(k);
     if (!mostra(l)) return '';
     const ref = l.un && (editavel || r.q[l.k]) ? `${inNum(l.k + '.q', r.q[l.k], qtd)} <small>${l.un === 'h' ? 'h' : 'dias'}</small>` : '';
-    const nome = l.k === 'faltas' ? 'Faltas (descontar)' : l.k === 'ferias' && !r.v.ferias ? 'Férias <span class="rel-mini">(recibo de férias)</span>' : esc(l.nome);
+    const nome = l.k === 'faltas' ? 'Faltas (descontar)' : l.k === 'ferias' && !r.v.ferias ? 'Férias <span class="rel-mini">(recibo de férias)</span>' : esc(l.nome) + (l.k === 'he50' && escala.vale(fimDoMes(est.competencia)) ? ' <span class="rel-mini">(até 15/12)</span>'
+      : l.k.startsWith('hen') && escala.periodosDe(est.competencia) ? ' <span class="rel-mini">(desde 16/12)</span>' : '');
     return `<tr><td>${nome}</td><td class="rel-c">${ref}</td><td class="rel-num">${inNum(l.k + '.v', r.v[l.k])}</td></tr>`;
   };
   const abaixo = ORDEM_D.map(linha).join('');

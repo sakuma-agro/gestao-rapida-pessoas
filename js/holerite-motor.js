@@ -3,13 +3,14 @@
 // Segue a planilha "Controle folha de pagamento Quebra Cocão - DP2":
 //   diária = salário base / 30
 //   sal. p/ cálc. H.E. = base + gratificação + insalubridade + periculosidade
-//   hora extra = sal. p/ cálc. H.E. / 220 × 1,5 — todas a 50%, como a planilha
-//   (03/11/2026: domingo e feriado também entram aqui, pedido dele)
+//   hora extra até 15/12/2026 = sal. p/ cálc. H.E. / 220 × 1,5 — todas a 50%, como a
+//   planilha (03/11/2026: domingo e feriado também entram aqui, pedido dele)
+//   hora extra desde 16/12/2026 (escala de 42 h) = / 210 × 1,5 (50%) ou × 2 (100%)
 //   reflexo H.E. = valor das H.E. / dias de salário normal × (D.S.R. + feriados)
 //   salário normal, D.S.R., feriado, falta justificada, atestado e licenças
 //   = dias × diária; o mês fecha sempre em 30 dias (mês comercial)
 //   bruto = soma dos vencimentos; líquido = bruto − faltas − adiantamento
-//   horas por fora = horas × base / 220 × 1,5 (fora do líquido)
+//   horas por fora = horas × base / 220 × 1,5 (÷ 210 de dezembro/2026 em diante; fora do líquido)
 //
 // Puro: não importa nada do app. Recebe o "automático" já levantado pela
 // tela (jornada-holerite.js) e os ajustes que a pessoa digitou, e devolve
@@ -26,6 +27,8 @@ export const LINHAS = [
   { k: 'ferias',   nome: 'Férias',                       tipo: 'v', un: 'dias' },
   { k: 'indevido', nome: 'Pagamento indevido',           tipo: 'v', un: '' },
   { k: 'he50',     nome: 'Horas extras 50%',             tipo: 'v', un: 'h' },
+  { k: 'hen50',    nome: 'Horas extras 50%',             tipo: 'v', un: 'h' },
+  { k: 'hen100',   nome: 'Horas extras 100%',            tipo: 'v', un: 'h' },
   { k: 'reflexo',  nome: 'Reflexo H.E. (D.S.R.)',        tipo: 'v', un: '' },
   { k: 'grat',     nome: 'Grat. de função',              tipo: 'v', un: '' },
   { k: 'fj',       nome: 'Falta justificada',            tipo: 'v', un: 'dias' },
@@ -74,7 +77,7 @@ export function calcular(auto, ajustes = {}) {
   val('insal', (auto.insalMes || 0) * fator);
   val('peric', (auto.pericMes || 0) * fator);
   const salHE = r2(num('salHE', base + v.grat + v.insal + v.peric));
-  const hora = salHE / 220;
+  const hora = salHE / 220, hora210 = salHE / 210;
 
   val('sal', q.sal * diaria);
   val('dsr', q.dsr * diaria);
@@ -83,14 +86,16 @@ export function calcular(auto, ajustes = {}) {
   val('ferias', 0);
   val('indevido', 0);
   val('he50', q.he50 * hora * 1.5);
-  val('reflexo', q.sal > 0 ? v.he50 / q.sal * (q.dsr + q.feriado) : 0);
+  val('hen50', q.hen50 * hora210 * 1.5);
+  val('hen100', q.hen100 * hora210 * 2);
+  val('reflexo', q.sal > 0 ? (v.he50 + v.hen50 + v.hen100) / q.sal * (q.dsr + q.feriado) : 0);
   val('fj', q.fj * diaria);
   val('atest', q.atest * diaria);
   val('obito', q.obito * diaria);
   val('licmat', q.licmat * diaria);
   val('faltas', q.faltas * diaria);
   val('adiant', auto.v?.adiant || 0);
-  val('porfora', q.porfora * (base / 220) * 1.5);
+  val('porfora', q.porfora * (base / (auto.divPorFora || 220)) * 1.5);
 
   const soma = tipo => r2(LINHAS.filter(l => l.tipo === tipo).reduce((s, l) => s + (v[l.k] || 0), 0));
   const bruto = soma('v'), descontos = soma('d'), porFora = soma('f');

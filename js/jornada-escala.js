@@ -67,6 +67,21 @@ export function descansoDoDia({ data, marcas = {}, trabalhados = new Set(), falt
   return { estado: 'trabalhado', texto, minDia: MIN_DIA, corte: CORTE };
 }
 
+/* Falta não abate mais das horas extras nem das guardadas (Guilherme,
+   23/12/2026): da competência de dezembro/2026 em diante, a não justificada
+   vai ao DP. Mês fechado antes disso continua como foi. */
+export const faltaAbate = competencia => competencia < '2026-12-01';
+
+/* Divisor do salário-hora: 220 até 15/12/2026 (44 h), 210 depois (42 h). */
+export const divisor = data => vale(data) ? 210 : 220;
+
+/* Dezembro/2026 tem as duas escalas: sai em dois Relatórios Horas Extras.
+   Nos outros meses, null. */
+export const periodosDe = competencia => competencia === '2026-12-01' ? [
+  { k: 'a', ini: '2026-12-01', fim: '2026-12-15', rotulo: '01 a 15/12/2026', nota: 'escala de 44 h · hora = salário ÷ 220' },
+  { k: 'b', ini: INICIO, fim: '2026-12-31', rotulo: '16 a 31/12/2026', nota: 'escala de 42 h · hora = salário ÷ 210' },
+] : null;
+
 /** Minutos a pagar (a 100%) num descanso trabalhado. */
 export function minutosDoDescanso(trabalhado, minDia = MIN_DIA, corte = CORTE) {
   if (!trabalhado) return 0;

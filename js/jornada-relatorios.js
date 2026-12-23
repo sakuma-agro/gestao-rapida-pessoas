@@ -94,7 +94,7 @@ const MAIUSC = s => String(s || '').toLocaleUpperCase('pt-BR');
 const mesRef = c => { const [a, m] = c.split('-').map(Number); return `REFERENTE AO MÊS DE ${MAIUSC(MESES[m - 1])} ${a}`; };
 const compCurta = c => { const [a, m] = c.split('-').map(Number); return `${MESES[m - 1]}/${a}`; };
 
-function documentoDP({ titulo, competencia, destino, versao, corpo, assinaturas, interno, classe = '', pagina = '' }) {
+function documentoDP({ titulo, competencia, destino, versao, corpo, assinaturas, interno, classe = '', pagina = '', parte = null }) {
   const tarjaInterna = interno
     ? '<div class="rel-tarja rel-tarja--interna">USO INTERNO — não enviar ao escritório</div>' : '';
   const tarjaVersao = versao > 1
@@ -105,7 +105,8 @@ function documentoDP({ titulo, competencia, destino, versao, corpo, assinaturas,
       <img src="img/sakuma-logo.png" alt="SAKUMA Agronegócios">
       <div class="rel-titulo">
         <h1>${esc(titulo)}</h1>
-        <p>${esc(mesRef(competencia))}</p>
+        <p>${esc(parte ? `PERÍODO DE ${MAIUSC(parte.rotulo)}` : mesRef(competencia))}</p>${parte ? `
+        <p class="rel-parte">${esc(parte.nota)}</p>` : ''}
       </div>
       <div class="rel-comp">${esc(destino?.nome || '')}<br>${interno ? 'uso interno' : `versão ${versao || 1}`}${pagina ? `<br>${esc(pagina)}` : ''}</div>
     </header>
@@ -113,7 +114,7 @@ function documentoDP({ titulo, competencia, destino, versao, corpo, assinaturas,
     ${corpo}
     ${assinaturas ? blocoAssinaturas(assinaturas) : ''}
     <footer class="rel-rodape rel-rodape-dp">
-      <span class="rel-pe">${esc(titulo.charAt(0) + titulo.slice(1).toLocaleLowerCase('pt-BR'))} · ${esc(compCurta(competencia))} · ${esc(destino?.nome || '')} · ${interno ? 'uso interno' : `versão ${versao || 1}`}</span>
+      <span class="rel-pe">${esc(titulo.charAt(0) + titulo.slice(1).toLocaleLowerCase('pt-BR'))} · ${esc(parte ? parte.rotulo : compCurta(competencia))} · ${esc(destino?.nome || '')} · ${interno ? 'uso interno' : `versão ${versao || 1}`}</span>
       <img src="img/lop-marca.png" alt="LOP">
       <span class="rel-lop">Inteligência para o agronegócio</span>
     </footer>
@@ -155,13 +156,22 @@ export function relatorioAntesRegistro(competencia, destinoId) {
   return relatorioDP(competencia, destinoId, { antes: true });
 }
 
-export function relatorioDP(competencia, destinoId, { antes = false } = {}) {
-  const c = consolidar(competencia, destinoId, { recorte: antes ? 'antes' : 'registrado' });
+/* Dezembro/2026 sai em dois relatórios (23/12/2026, pedido dele): 01 a 15 e
+   16 a 31. Sem `periodo`, vêm os dois, um depois do outro. Adicionais e saldo
+   devedor são do mês: só no segundo, para não pagar nem descontar em dobro. */
+export function relatorioDP(competencia, destinoId, { antes = false, periodo = null } = {}) {
+  const partes = antes ? null : escala.periodosDe(competencia);
+  if (partes && !periodo) return partes.map((p, i) => {
+    const html = relatorioDP(competencia, destinoId, { periodo: p.k });
+    return i ? html.replace('class="rel rel-dp rel-paisagem', 'class="rel rel-dp folha2 rel-paisagem') : html;
+  }).join('');
+  const c = consolidar(competencia, destinoId, { recorte: antes ? 'antes' : 'registrado', periodo });
+  const primeira = c.parte?.k === 'a';
   const TITULO = antes ? 'RELATÓRIO HORAS EXTRAS ANTES DO REGISTRO' : 'RELATÓRIO HORAS EXTRAS';
   const inicioComp = competencia.slice(0, 7) + '-01';
   // Período de cada pessoa: antes → 1º dia do mês até a véspera do registro;
   // registrado no mês → do registro ao fim do mês.
-  const periodo = l => antes
+  const periodoDe = l => antes
     ? `${dataBR(inicioComp)} a ${dataBR(diaAntes(l.admissao))}`
     : l.registroNoMes ? `registro em ${dataBR(l.admissao)} — lançamentos a partir dessa data` : '';
   const fmt = c.destino?.formato_horas || 'decimal';
@@ -191,13 +201,13 @@ export function relatorioDP(competencia, destinoId, { antes = false } = {}) {
           ${antes ? '' : '<th class="rel-c">Saldo devedor</th>'}
         </tr></thead>
         <tbody>${g.linhas.map(l => {
-          const parcela = antes ? 0 : valorParaFolha(l.vinculo.funcionario_id, competencia);
-          const per = periodo(l);
+          const parcela = antes || primeira ? 0 : valorParaFolha(l.vinculo.funcionario_id, competencia);
+          const per = periodoDe(l);
           return `<tr>
           <td>${esc(l.nome)}${per ? `<br><span class="rel-mini rel-obs">${esc(per)}</span>` : ''}</td>
           ${antes ? `<td class="rel-c"><b>${l.diarias || ''}</b></td>` : ''}<td class="rel-c">${h(l.minPagar50)}</td><td class="rel-c">${h(l.minPagar100)}</td><td class="rel-c"><b>${h(l.minExtraPagar)}</b></td>
-          <td class="rel-c">${l.insalubridadePagar ? 'PAGAR' : ''}</td>
-          <td class="rel-c">${l.periculosidade ? 'PAGAR' : ''}</td>
+          <td class="rel-c">${l.insalubridadePagar && !primeira ? 'PAGAR' : ''}</td>
+          <td class="rel-c">${l.periculosidade && !primeira ? 'PAGAR' : ''}</td>
           <td class="rel-c">${Math.max(0, l.faltasJ.length - l.faltasJComp.length) || ''}${l.faltasJDesc.length ? `<br><span class="rel-mini">${l.faltasJDesc.length} a descontar</span>` : ''}</td>
           <td class="rel-c">${l.faltasInformadas || ''}</td>
           <td class="rel-c">${l.diasAtestado || ''}</td>
@@ -210,20 +220,21 @@ export function relatorioDP(competencia, destinoId, { antes = false } = {}) {
      total; a abertura fica no relatório próprio relatorioMesAnterior. */
   const nota = () => '';
 
+  const notaParte = primeira ? '<p class="rel-nota">Insalubridade, periculosidade e saldo devedor são do mês inteiro e estão no relatório de 16 a 31/12.</p>' : '';
   const notaAntes = antes ? `<p class="rel-nota">Só os dias trabalhados antes da data do registro (admissão). A partir do registro, as horas estão no Relatório Horas Extras. Diárias: dias com lançamento de segunda a sábado — domingo e feriado entram inteiros nas horas extras; falta e atestado não contam.</p>` : '';
 
   if (!paginas.length) return documentoDP({
-    titulo: TITULO, competencia, destino: c.destino, classe: 'rel-paisagem', interno: antes,
+    titulo: TITULO, competencia, destino: c.destino, classe: 'rel-paisagem', interno: antes, parte: c.parte,
     versao: comp?.versao || 1, assinaturas: null,
     corpo: `<p class="rel-vazio">${antes ? 'Nenhum lançamento antes da data do registro neste mês.' : 'Nenhum funcionário com vínculo neste destino.'}</p>`,
   });
 
   return paginas.map((p, i) => documentoDP({
-    titulo: TITULO, competencia, destino: c.destino, interno: antes,
+    titulo: TITULO, competencia, destino: c.destino, interno: antes, parte: c.parte,
     classe: 'rel-paisagem' + (i ? ' folha2' : ''),
     pagina: `${p.k === 'sem' ? 'sem CAEPF' : `CAEPF ${p.k.slice(0, 3)}.${p.k.slice(3)}`}${paginas.length > 1 ? ` · folha ${i + 1} de ${paginas.length}` : ''}`,
     versao: comp?.versao || 1,
-    corpo: p.grupos.map(tabela).join('') + nota(p.grupos.flatMap(g => g.linhas)) + notaAntes,
+    corpo: p.grupos.map(tabela).join('') + nota(p.grupos.flatMap(g => g.linhas)) + notaAntes + notaParte,
     assinaturas: assinaturasDP,
   })).join('');
 }
@@ -399,8 +410,8 @@ export function relatorioFaltas(competencia, destinoId, { totais = false } = {})
 
   const resumo = totais
     ? `<div class="rel-resumo"><b>Resumo:</b> ${qJ + qNJ} falta(s) no mês — ${qJ} justificada(s) e ${qNJ} não justificada(s).
-       Das não justificadas, ${qComp} foram compensadas por horas extras e ${qNJ - qComp} foram informadas ao DP.${qAt ? ` Atestado: ${qAt} dia(s).` : ''}</div>`
-    : `<p class="rel-nota">Constam só as faltas informadas ao DP. A falta abatida das horas extras ou das horas guardadas não aparece aqui. Atestado não desconta: só informa os dias.</p>`;
+       ${escala.faltaAbate(competencia) ? `Das não justificadas, ${qComp} foram compensadas por horas extras e ${qNJ - qComp} foram informadas ao DP.` : 'As não justificadas vão ao DP: falta não abate das horas.'}${qAt ? ` Atestado: ${qAt} dia(s).` : ''}</div>`
+    : `<p class="rel-nota">Constam só as faltas informadas ao DP. ${escala.faltaAbate(competencia) ? 'A falta abatida das horas extras ou das horas guardadas não aparece aqui. ' : ''}Atestado não desconta: só informa os dias.</p>`;
 
   return documentoDP({
     titulo: totais ? 'RELATÓRIO FALTAS TOTAIS' : 'RELATÓRIO DE FALTAS',
@@ -746,8 +757,7 @@ export function relatorioDetalhado(competencia, destinoId) {
       <b>Como ler esta abertura.</b>
       O <b>intervalo não feito</b> (suprimido) já está somado às horas extras do dia, no
       percentual do dia; a coluna própria é só para conferência. As <b>noturnas</b> são registradas para conferência; o adicional
-      noturno está desligado por parâmetro. Faltas já consideram a compensação por horas
-      extras: só é informada a falta que as extras do próprio mês não cobriram.
+      noturno está desligado por parâmetro. ${escala.faltaAbate(competencia) ? 'Faltas já consideram a compensação por horas extras: só é informada a falta que as extras do próprio mês não cobriram.' : 'Falta não abate das horas extras: a não justificada vai ao DP.'}
       ${c.totais.atrasados ? `<br><b>Comp. ant.</b> são horas de um mês já enviado, lançadas depois e pagas neste; não entram nos 50% e 100% do mês nem abatem falta dele.` : ''}
       ${c.totais.faltasAbsorvidas ? `<br>Neste mês, ${c.totais.faltasAbsorvidas} falta(s) foram absorvidas por horas extras e não vão ao DP.` : ''}
     </div>`;
@@ -862,13 +872,17 @@ export function planilhaDP(competencia, destinoId) {
   const fmt = c.destino?.formato_horas || 'decimal';
   const h = m => formatarHoras(m, fmt);
 
+  const partes = escala.periodosDe(competencia);
+  const porParte = (partes || []).map(p => new Map(consolidar(competencia, destinoId, { periodo: p.k }).linhas.map(l => [l.vinculo.funcionario_id, l])));
   const colunas = ['Codigo da empresa', 'Matricula', 'CPF', 'Nome', 'Unidade', 'CAEPF',
                    'Horas extras', 'Horas extras 50%', 'Horas extras 100% (descanso e feriado)', 'Horas extras de competencia anterior (ja somadas)', 'Deficit', 'Intervalo nao feito (min, ja somado as extras)',
+                   ...(partes || []).flatMap(p => [`Horas extras 50% de ${p.rotulo}`, `Horas extras 100% de ${p.rotulo}`]),
                    'Faltas (dias)', 'Faltas justificadas a descontar (dias)', 'Atestado (dias)', 'Emprestimo a descontar'];
 
   const linhas = c.linhas.map(l => [
     l.codigoEmpresa, l.matricula, cpfBR(l.cpf), l.nome, l.unidadeNome, l.caepf,
     h(l.minExtraPagar), h(l.minPagar50), h(l.minPagar100), h(l.minExtraAnterior || 0), h(l.minDeficitAvulso), l.minIntervaloSuprimido,
+    ...porParte.flatMap(m => { const x = m.get(l.vinculo.funcionario_id); return [h(x?.minPagar50 || 0), h(x?.minPagar100 || 0)]; }),
     l.faltasInformadas, l.faltasJDesc.length, l.diasAtestado,
     // Parcela do empréstimo: a lançada no envio, ou a prevista enquanto aberta.
     valorParaFolha(l.vinculo.funcionario_id, competencia).toFixed(2).replace('.', ','),

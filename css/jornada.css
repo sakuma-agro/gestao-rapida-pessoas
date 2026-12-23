@@ -747,3 +747,5 @@
 .ds-tab td.ds-cem { background: #FDE3E3 !important; color: #8E1F1F; font-weight: 700; }
 .ds-tab td.ds-falta { background: #C0392B !important; color: #fff; font-weight: 700; }
 .ds-tab td.ds-neutro, .ds-tab td.ds-fer { background: #EDEFE8 !important; color: #51534A; }
+.rel-cab-dp .rel-parte { font-size: 11px; margin: 0; }
+.jor-destino > .jor-acoes { flex-wrap: wrap; }

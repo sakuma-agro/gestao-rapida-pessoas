@@ -1666,6 +1666,7 @@ function limparUsosOrfaos(comp) {
 function desenharAbatimento() {
   const comp = estadoTela.competencia;
   limparUsosOrfaos(comp);
+  const abate = escala.faltaAbate(comp);       // dez/2026 em diante: falta não abate das horas
   const destinos = jd.destinosDp();
   let nFaltas = 0, nComp = 0, nDP = 0, minAbatido = 0, minGuardadoMes = 0, minSaldo = 0;
 
@@ -1705,12 +1706,12 @@ function desenharAbatimento() {
             : f.semSaldo ? `<span class="jor-pend">extras insuficientes (${h(antes - abatido)}) — vai ao DP</span>`
             : '<span class="jor-pend">vai ao DP — desconto em folha</span>';
           const disp = b ? fech.disponivel(fid, comp, fech.chaveUsar(b.id)).total : 0;
-          const sel = f.atrasada || !b ? '<span class="dc-sem">—</span>'
+          const sel = !abate && !f.justificada && !f.atrasada ? '<span class="dc-sem">Falta não abate das horas</span>' : f.atrasada || !b ? '<span class="dc-sem">—</span>'
             : `<select data-abat="${b.id}" data-min="${f.minDeficit || 0}" ${pode ? '' : 'disabled'}>
                 <option value="" ${!f.decisao ? 'selected' : ''}>${f.justificada ? 'Não descontar'
                   : `Automático${!f.decisao ? ` (${f.sugerida === 'compensar' ? 'compensar' : 'descontar'})` : ''}`}</option>
-                <option value="compensar" ${f.decisao === 'compensar' ? 'selected' : ''}>Compensar com horas extras</option>
-                <option value="banco" ${f.decisao === 'banco' ? 'selected' : ''}>Compensar com horas guardadas (saldo ${h(disp)})</option>
+                ${abate ? `<option value="compensar" ${f.decisao === 'compensar' ? 'selected' : ''}>Compensar com horas extras</option>
+                <option value="banco" ${f.decisao === 'banco' ? 'selected' : ''}>Compensar com horas guardadas (saldo ${h(disp)})</option>` : ''}
                 <option value="descontar" ${f.decisao === 'descontar' ? 'selected' : ''}>Descontar no salário</option>
               </select>`;
           return `<tr><td>${dataBR(f.data)}</td><td>${f.justificada ? 'Justificada' : '<b>Não justificada</b>'}</td><td>${esc(b?.motivo || '—')}</td>
@@ -1755,7 +1756,8 @@ function desenharAbatimento() {
     </section>`;
   }).join('');
 
-  $('telaJorAbatimento').innerHTML = cabecalho('Abatimento de horas', 'Faltas e horas guardadas: compensar com horas extras, com horas guardadas ou descontar no salário') + `
+  $('telaJorAbatimento').innerHTML = cabecalho('Abatimento de horas', abate ? 'Faltas e horas guardadas: compensar com horas extras, com horas guardadas ou descontar no salário'
+    : 'Faltas do mês e horas guardadas — falta não abate mais das horas') + `
     <div class="jor-corpo">
       <div class="jor-cartoes seis">
         ${cartao(nFaltas, 'FALTAS NO MÊS')}
@@ -1765,7 +1767,9 @@ function desenharAbatimento() {
         ${cartao(horas(minGuardadoMes), 'GUARDADAS NO MÊS')}
         ${cartao(horas(minSaldo), 'SALDO GUARDADO')}
       </div>
-      <p class="dc-sem jor-nota" style="margin:0 0 12px"><b>Não justificada:</b> a sugestão automática compensa quando as horas extras do mês
+      ${abate ? '' : `<p class="dc-sem jor-nota" style="margin:0 0 12px"><b>Falta não abate mais das horas</b> (desde dezembro/2026). <b>Não justificada:</b> vai ao DP
+      para desconto. <b>Justificada:</b> por padrão não desconta; escolha descontar só quando quiser. Atestado nunca desconta e não aparece aqui.</p>`}
+      <p class="dc-sem jor-nota" style="margin:0 0 12px" ${abate ? '' : 'hidden'}><b>Não justificada:</b> a sugestão automática compensa quando as horas extras do mês
       cobrem a falta inteira, da mais antiga para a mais recente. <b>Justificada:</b> por padrão não desconta; escolha compensar ou descontar
       só quando quiser. A falta vale 8h no Campo e a jornada do dia no Administrativo. <b>Descontar no salário</b> preserva as horas extras
       para a folha. <b>Compensar com horas guardadas</b> usa o saldo de meses anteriores e não mexe nas extras deste mês. Atestado nunca desconta e não aparece aqui.</p>
@@ -1970,7 +1974,8 @@ async function desenharFechamento() {
           ${sit === 'enviada' ? `<button class="btn principal" data-aprovar="${d.id}">Aprovar e travar</button>` : ''}
           ${['enviada','aprovada','travada'].includes(sit)
             ? `<button class="btn mini" data-reabrir="${d.id}">Reabrir com motivo</button>` : ''}
-          <button class="btn" data-verdp="${d.id}">Visualizar Relatório Horas Extras</button>
+          ${escala.periodosDe(estadoTela.competencia)?.map(p => `<button class="btn" data-verdp="${d.id}" data-parte="${p.k}">Relatório Horas Extras ${esc(p.rotulo.slice(0, 7))}</button>`).join('')
+            || `<button class="btn" data-verdp="${d.id}">Visualizar Relatório Horas Extras</button>`}
           <button class="btn mini" data-imprimirdp="${d.id}">Imprimir</button>
           <button class="btn" data-verantes="${d.id}" title="Dias trabalhados antes da data do registro (admissão) — uso interno">Horas extras antes do registro</button>
           <button class="btn" data-vermesant="${d.id}" title="Boletins de mês anterior lançados depois do fechamento e pagos neste mês">Horas do mês anterior</button>
@@ -2054,7 +2059,7 @@ async function desenharFechamento() {
   }));
 
   document.querySelectorAll('[data-verdp]').forEach(b => b.addEventListener('click', () => {
-    rel.mostrar(rel.relatorioDP(estadoTela.competencia, b.dataset.verdp), { barra: true });
+    rel.mostrar(rel.relatorioDP(estadoTela.competencia, b.dataset.verdp, { periodo: b.dataset.parte || null }), { barra: true });
   }));
   document.querySelectorAll('[data-verantes]').forEach(b => b.addEventListener('click', () => {
     rel.mostrar(rel.relatorioAntesRegistro(estadoTela.competencia, b.dataset.verantes), { barra: true });
@@ -2139,6 +2144,7 @@ function desenharRelatorios() {
     esc: [
       { k: 'dp', nome: 'Relatório Horas Extras', desc: 'Horas extras, insalubridade, periculosidade, faltas, atestados e saldo devedor — uma folha por CAEPF', principal: true,
         html: () => rel.relatorioDP(comp(), dest()) },
+      ...(escala.periodosDe(comp()) || []).map(p => ({ k: 'dp' + p.k, nome: `Horas Extras ${p.rotulo}`, desc: p.nota, html: () => rel.relatorioDP(comp(), dest(), { periodo: p.k }) })),
       { k: 'antes', nome: 'Horas extras antes do registro', desc: 'Dias trabalhados antes da data do registro (admissão) — uso interno, mesmo formato',
         html: () => rel.relatorioAntesRegistro(comp(), dest()) },
       { k: 'mesant', nome: 'Horas do mês anterior', desc: 'Boletins de mês anterior lançados depois do fechamento e pagos nesta competência',

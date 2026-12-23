@@ -23,7 +23,23 @@ import { apurarCompetencia, minParaHHMM, minParaDecimal } from './jornada-motor.
    ao DP), 'antes' (só os dias anteriores à admissão) ou 'todos'. */
 const admissaoDe = f => (f?.admissao || '').slice(0, 10) || null;
 
-export function consolidar(competencia, destinoId, { recorte = 'registrado' } = {}) {
+/* Soma as apurações dos períodos de dezembro/2026 (cada um se resolve sozinho). */
+function somarApuracoes(rs) {
+  const t = { ...rs[0] };
+  for (const r of rs.slice(1)) for (const [k, v] of Object.entries(r)) {
+    if (typeof v === 'number') t[k] = (t[k] || 0) + v;
+    else if (Array.isArray(v)) t[k] = [...(t[k] || []), ...v];
+    else if (typeof v === 'string') t[k] = [t[k], v].filter(Boolean).join('\n');
+  }
+  return t;
+}
+
+/* `periodo` ('a' | 'b'): só uma das partes de dezembro/2026 (dois relatórios,
+   23/12/2026). O boletim de mês anterior entra na primeira (escala antiga). */
+export function consolidar(competencia, destinoId, { recorte = 'registrado', periodo = null } = {}) {
+  const periodos = escala.periodosDe(competencia);
+  const parte = periodos && periodo ? periodos.find(p => p.k === periodo) : null;
+  const parteDe = b => !periodos ? null : b.data_fato < escala.INICIO ? 'a' : 'b';
   const fimMesComp = new Date(Date.UTC(+competencia.slice(0, 4), +competencia.slice(5, 7), 0)).toISOString().slice(0, 10);
   const unidades = jd.dados.unidades.filter(u => u.destino_id === destinoId);
   const idsUnidade = new Set(unidades.map(u => u.id));
@@ -39,7 +55,10 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado' } = 
     const boletins = jd.dados.boletins.filter(b =>
       b.funcionario_id === v.funcionario_id &&
       b.competencia === competencia &&
-      b.situacao !== 'cancelado' && noRecorte(b));
+      b.situacao !== 'cancelado' && noRecorte(b) && (!parte || parteDe(b) === parte.k));
+    // Insalubridade é do mês inteiro, mesmo no relatório de um período só.
+    const doMes = !parte ? boletins : jd.dados.boletins.filter(b => b.funcionario_id === v.funcionario_id
+      && b.competencia === competencia && b.situacao !== 'cancelado' && noRecorte(b));
 
     /* Falta justificada (28/09/2026) entra na conta das faltas com a dedução
        que teria se não fosse justificada — 8h no Campo, jornada do dia no
@@ -87,15 +106,22 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado' } = 
     });
     const minExtraAnterior = atrasados.reduce((s, x) => s + x.extra, 0);
 
-    const r = apurarCompetencia({ dias, parametros: jd.parametrosEm(competencia), minExtraAnterior });
+    const opc = { parametros: jd.parametrosEm(competencia), faltaAbate: escala.faltaAbate(competencia) };
+    const partes = !periodos ? null : Object.fromEntries(periodos.map(p => [p.k, apurarCompetencia({ ...opc,
+      dias: dias.filter(d => (d.data < escala.INICIO ? 'a' : 'b') === p.k) })]));
+    const r = partes ? { ...somarApuracoes(Object.values(partes)), minExtraAnterior }
+      : apurarCompetencia({ ...opc, dias, minExtraAnterior });
 
     /* Horas guardadas (01/10/2026). Depois das faltas: o que o analista
        guardou sai das extras deste mês; o que mandou pagar do saldo entra. */
     const mesExtra50 = r.minExtra50, mesExtra100 = r.minExtra100;
     // Horas guardadas e pagas do saldo valem só para o período registrado.
     const zero = { min_50: 0, min_100: 0 };
-    const g = recorte === 'antes' ? zero : guardadoEm(v.funcionario_id, competencia);
-    const p = recorte === 'antes' ? zero : pagoEm(v.funcionario_id, competencia);
+    /* Com dezembro em duas partes, o que foi guardado ou pago do saldo é do mês:
+       sai só no segundo relatório. */
+    const semBanco = recorte === 'antes' || parte?.k === 'a';
+    const g = semBanco ? zero : guardadoEm(v.funcionario_id, competencia);
+    const p = semBanco ? zero : pagoEm(v.funcionario_id, competencia);
     const g50 = Math.min(g.min_50, mesExtra50), g100 = Math.min(g.min_100, mesExtra100);
     r.minExtraMes50 = mesExtra50; r.minExtraMes100 = mesExtra100;
     r.minGuardado50 = g50; r.minGuardado100 = g100; r.minGuardado = g50 + g100;
@@ -113,6 +139,14 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado' } = 
     // Horas extras por mês do fato — o relatório de conferência abre por aqui.
     const porMes = { [competencia]: r.minExtraTotal };
     for (const x of atrasados) porMes[x.origem] = (porMes[x.origem] || 0) + x.extra;
+    /* Horas a pagar pelo divisor do salário-hora (holerite do DP 2): até 15/12/2026
+       ÷ 220, depois ÷ 210. Guardadas e pagas do saldo contam na escala nova. */
+    const novaNoMes = periodos ? null : escala.vale(competencia);
+    const velha = periodos ? partes.a : novaNoMes ? { minExtra50: 0, minExtra100: 0 } : { minExtra50: r.minExtra50, minExtra100: r.minExtra100 };
+    const antigo = q => (velha[q] || 0) + atrasados.filter(x => !escala.vale(x.data)).reduce((s, x) => s + (q === 'minExtra50' ? x.extra50 : x.extra100), 0);
+    const tot = (q, k) => r[q] + atrasados.reduce((s, x) => s + x[k], 0);
+    r.div220 = { min50: antigo('minExtra50'), min100: antigo('minExtra100') };
+    r.div210 = { min50: tot('minExtra50', 'extra50') - r.div220.min50, min100: tot('minExtra100', 'extra100') - r.div220.min100 };
     const unidade = jd.unidadeDe(v);
 
     /* Para os relatórios de faltas, atestados e o de horas no formato 12.7
@@ -175,7 +209,7 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado' } = 
       ...(() => {
         const fimMes = new Date(Date.UTC(+competencia.slice(0, 4), +competencia.slice(5, 7), 0)).toISOString().slice(0, 10);
         const peric = jd.recebePericulosidade(v.funcionario_id, fimMes);
-        const insalMarcada = insal === 'permanente' || boletins.some(b => b.insalubridade_dia);
+        const insalMarcada = insal === 'permanente' || doMes.some(b => b.insalubridade_dia);
         return { insalubridadePagar: insalMarcada && !peric, insalDesconsiderada: insalMarcada && peric, periculosidade: peric };
       })(),
     };
@@ -190,6 +224,7 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado' } = 
 
   return {
     competencia,
+    parte,
     destino: jd.dados.destinos.find(d => d.id === destinoId) || null,
     unidades,
     linhas,
@@ -248,6 +283,15 @@ export function podeEnviar(consolidado) {
       + `entram neste pagamento, somados às horas extras, e não abatem falta deste mês.`);
   }
 
+  // Dezembro/2026: os dois relatórios têm de somar o total do mês.
+  const periodos = escala.periodosDe(competencia);
+  if (periodos && destino) {
+    const soma = periodos.reduce((t, p) => t + consolidar(competencia, destino.id, { periodo: p.k }).totais.extraPagar, 0);
+    if (soma !== consolidado.totais.extraPagar) bloqueios.push(`Os dois relatórios do mês somam ${minParaHHMM(soma)} e o total é ${minParaHHMM(consolidado.totais.extraPagar)}. `
+      + `Confira as horas guardadas em Gestão de jornada › Abatimento de horas.`);
+    else informativos.push(`Este mês sai em dois Relatórios Horas Extras: ${periodos.map(p => p.rotulo).join(' e ')}. A soma dos dois confere com o total.`);
+  }
+
   const semCodigo = unidades.filter(u => !u.codigo_empresa);
   if (semCodigo.length) {
     informativos.push(`${semCodigo.length} unidade(s) sem código da empresa — o Excel sai identificando por CPF e matrícula.`);
@@ -264,7 +308,7 @@ export function podeEnviar(consolidado) {
     const doBanco = faltas.filter(f => f.banco).length;
     informativos.push(`${faltas.length} falta(s) não justificada(s): ${comp} compensada(s) com horas extras, `
       + `${doBanco ? `${doBanco} com horas guardadas, ` : ''}${faltas.length - comp - doBanco} vão ao DP para desconto. `
-      + `Para mudar, use Gestão de jornada › Abatimento de horas.`);
+      + (escala.faltaAbate(competencia) ? `Para mudar, use Gestão de jornada › Abatimento de horas.` : 'Falta não abate mais das horas.'));
   }
 
   const comBanco = linhas.filter(l => l.minGuardado || l.minBancoPago);
