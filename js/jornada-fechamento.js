@@ -323,9 +323,17 @@ export function podeEnviar(consolidado) {
       + `Acerte em Gestão de jornada › Abatimento de horas antes de enviar.`);
   }
 
+  // Marcou "Trabalhou no descanso" num dia de semana e folgou sábado e domingo:
+  // já teve os dois descansos, a marca pode estar pagando dobrado a mais.
+  const cem = descansosDe(consolidado).trabalhados;
+  const sobra = cem.filter(x => x.marcado && escala.semanaDe(x.data)[6] < new Date().toLocaleDateString('sv-SE')
+    && !escala.semanaDe(x.data).slice(5).some(d => jd.dados.boletins.some(b => b.funcionario_id === x.fid && b.data_fato === d && b.situacao !== 'cancelado' && b.hora_ini)));
+  if (sobra.length) informativos.push(`Marcado "Trabalhou no descanso" em semana com sábado e domingo de folga — confira: ${sobra.map(x => `${x.nome} (${br(x.data)})`).join(', ')}.`);
+
   // Descanso trabalhado a 100% com dia de semana sem marcação (23/12/2026):
   // pode ter sido um descanso que ninguém marcou.
-  const duvida = descansosDe(consolidado).trabalhados.flatMap(x => {
+  const duvida = cem.flatMap(x => {
+    if (x.marcado) return [];
     if (jd.setorDe(jd.vinculoDe(x.fid))?.regime === 'excecao') return [];
     const u = jd.unidadeDe(jd.vinculoDe(x.fid));
     const vazios = escala.semanaDe(x.data).slice(0, 5).filter(d => escala.vale(d) && jd.competenciaDe(d) === competencia

@@ -446,7 +446,7 @@ let rascunho = null;
 function guardarRascunho() {
   const form = $('jorFormBoletim');
   if (!form || $('bEditando')) return;   // sem formulário ou em edição: o rascunho guardado continua
-  const r = { valores: {}, dif: $('bDif').checked, insal: $('bInsal').checked, nivel: nivelMarcado(),
+  const r = { valores: {}, dif: $('bDif').checked, insal: $('bInsal').checked, desc: $('bDesc').checked && !$('bDesc').disabled, nivel: nivelMarcado(),
     dica: $('bJorPadrao').textContent, cadAviso: $('bCadAviso').innerHTML };
   CAMPOS_RASCUNHO.forEach(id => { r.valores[id] = $(id)?.value ?? ''; });
   rascunho = r;
@@ -459,6 +459,7 @@ function restaurarRascunho() {
   CAMPOS_RASCUNHO.forEach(id => { if ($(id) && opcao(id, r.valores[id])) $(id).value = r.valores[id]; });
   $('bDif').checked = !!r.dif;
   $('bInsal').checked = !!r.insal;
+  $('bDesc').disabled = false; $('bDesc').checked = !!r.desc;
   document.querySelectorAll('input[name="bNivel"]').forEach(x => { x.checked = x.value === r.nivel; });
   $('bJorPadrao').textContent = r.dica || '';
   if (r.cadAviso) $('bCadAviso').innerHTML = r.cadAviso;
@@ -531,6 +532,7 @@ function desenharLancar() {
               ${tiposHeAtivos().map(t => `<option value="${t.id}">${esc(t.nome)} (${minParaHHMM(t.minutos)})</option>`).join('')}
             </select>
           </label>
+          <label class="jor-inline" id="bDescRot" hidden><input type="checkbox" id="bDesc"> Trabalhou no descanso</label>
           <label class="jor-inline" id="bInsalRot" title=""><input type="checkbox" id="bInsal"> <span id="bInsalTxt">Insalubridade no dia</span></label>
           <label class="jor-inline" id="bDifRot"><input type="checkbox" id="bDif"> Marcou diferente do correto</label>
         </div>
@@ -564,6 +566,7 @@ function desenharLancar() {
 
   ['bFunc','bData','bTipo','bIni','bFim','bInterv','bEspecial','bMIni','bMFim','bMInterv'].forEach(id =>
     $(id).addEventListener('input', mostrarApurado));
+  $('bDesc').addEventListener('change', () => { mostrarDiaAuto(); mostrarApurado(); });
   $('bDif').addEventListener('change', () => {
     // Ao marcar, o que está em cima (o que veio do talão) desce para "marcado";
     // aí é só corrigir em cima o horário certo.
@@ -577,12 +580,14 @@ function desenharLancar() {
   // Funcionário, data ou tipo do dia mudou → a jornada padrão entra de novo.
   ['bFunc','bData','bTipo'].forEach(id => $(id).addEventListener('change', () => {
     if (id === 'bFunc') cadastroDoSelecionado();
+    if (id !== 'bTipo') $('bDesc').checked = false;      // a marca é daquela pessoa naquele dia
     if (id === 'bTipo') marcarNivelObrigatorio();
     mostrarDiaAuto(); mostrarMotivo();
     preencherJornadaPadrao(); mostrarApurado();
     carregarDia();
   }));
   $('bCadastro').addEventListener('input', () => {
+    $('bDesc').checked = false;
     buscarPorCadastro(); preencherJornadaPadrao(); mostrarApurado(); carregarDia();
   });
   $('bLimpar').addEventListener('click', () => {
@@ -700,7 +705,30 @@ function proximaData(iso) {
    07–19, desconta o que já foi pago e grava 3h, pagas em outubro. */
 const dia = { chave: '', boletins: [], apuracoes: [], semana: null };
 /* Escala de 42 h (23/12/2026): sábado/domingo trabalhado — trocado ou a 100%. */
-const descansoDoForm = () => jd.descansoEm($('bFunc')?.value, $('bData')?.value, dia.semana, estadoTela.editando);
+const descansoDoForm = () => jd.descansoEm($('bFunc')?.value, $('bData')?.value, dia.semana, estadoTela.editando,
+  !!$('bDesc')?.checked && !pedeMotivo());
+
+/* Caixinha "Trabalhou no descanso" (23/12/2026, pedido dele). Sábado e domingo
+   o app marca sozinho; em dia de semana quem lança marca, quando o descanso
+   combinado era aquele dia. Fica em jor_apuracoes.parametros._descanso.marcado. */
+function mostrarCaixaDescanso() {
+  const cx = $('bDesc'), rot = $('bDescRot'), data = $('bData').value, fid = $('bFunc').value;
+  if (!cx) return;
+  rot.hidden = !escala.vale(data);
+  const v = jd.vinculoDe(fid);
+  const fer = data && jd.feriadoEm(data, jd.fazendaDe(jd.unidadeDe(v))?.municipio, jd.unidadeDe(v)?.destino_id);
+  const outros = data ? outrosDoDia(fid, data) : [];
+  const auto = !escala.vale(data) || escala.fimDeSemana(data) || !!fer || !!outros.length || pedeMotivo();
+  if (auto) {
+    cx.checked = !fer && !pedeMotivo() && escala.vale(data) && (escala.fimDeSemana(data)
+      ? jd.descansoEm(fid, data, dia.semana, estadoTela.editando)?.estado === 'trabalhado'
+      : outros.some(b => dia.apuracoes.find(a => a.boletim_id === b.id)?.parametros?._descanso?.marcado));
+  } else if (cx.disabled) cx.checked = false;      // saiu do automático: começa desmarcada
+  cx.disabled = auto;
+  rot.style.opacity = auto ? '.6' : '';
+  rot.title = escala.fimDeSemana(data || '2026-12-16') ? 'Sábado e domingo o app marca sozinho' : fer ? 'Feriado já é pago a 100%'
+    : outros.length ? 'Segue o lançamento que já existe neste dia' : 'Marque só se o descanso combinado da semana era neste dia';
+}
 
 /* Coluna "Horário": com entrada/saída mostra a faixa; boletim só de hora
    extra especial (23/10/2026) mostra o tipo; senão, o tipo do dia. */
@@ -867,6 +895,8 @@ function prepararEdicao() {
   $('bInterv').value = b.intervalo_min ?? 0;
   $('bEspecial').value = b.he_especial_tipo_id || '';
   $('bInsal').checked = !!b.insalubridade_dia;
+  $('bDesc').disabled = false;
+  $('bDesc').checked = !!jd.dados.apuracoes.find(a => a.boletim_id === b.id)?.parametros?._descanso?.marcado;
   $('bObs').value = b.observacao || '';
   document.querySelectorAll('input[name="bNivel"]').forEach(r => { r.checked = r.value === b.qualidade; });
   mostrarMotivo();
@@ -903,6 +933,7 @@ function mostrarDiaAuto() {
   const fer = jd.feriadoEm(data, jd.fazendaDe(jd.unidadeDe(v))?.municipio, jd.unidadeDe(v)?.destino_id);
   const p = jd.parametrosEm(data);
   const perc = (k, pad) => p[k] != null ? Number(p[k]) : pad;
+  mostrarCaixaDescanso();
   const desc = descansoDoForm();
   let cls = '', txt;
   if (fer) { cls = 'forte'; txt = `<b>Feriado</b> — ${esc(fer.nome)} · todas as horas são extra a ${perc('perc_extra_feriado', 100)}%`; }
@@ -940,6 +971,8 @@ function mostrarDiaAuto() {
     cls = desc.estado === 'trocado' ? 'troca' : 'forte';
     txt = (desc.estado === 'trocado'
       ? `<b>${esc(desc.texto)}.</b> Um abate o outro: este dia conta como dia normal.`
+      : desc.marcado ? `<b>${esc(desc.texto)}.</b> Conta como dia a 100%. Se ele também trabalhar no sábado, o sábado vira dia normal.
+         Se ele folgar sábado e domingo, não marque: já teve os dois descansos.`
       : `<b>Descanso trabalhado. ${esc(desc.texto)}.</b> Conta a 100%: menos de 60% do dia paga as horas; de 60% para cima, o dia inteiro.
          Se descansou em outro dia, marque <b>Descanso</b> em Boletins diários.`) + (txt ? '<br>' + txt : '');
   }
@@ -1007,7 +1040,7 @@ function preencherJornadaPadrao() {
   const tipo = jd.dados.tipos.find(t => t.id === $('bTipo').value);
   const j = jd.jornadaDe(v);
   const desc = descansoDoForm();
-  const dia = jd.jornadaComDescanso(v, data, desc);
+  const dia = jd.jornadaComDescanso(v, data, desc?.marcado ? null : desc);
   if (tipo && tipo.apura === false) {
     $('bIni').value = ''; $('bFim').value = '';
     dica.textContent = `${tipo.nome}: sem horários.`;
@@ -1033,7 +1066,7 @@ function preencherJornadaPadrao() {
   $('bIni').value = dia.ini || '';
   $('bFim').value = dia.fim || '';
   $('bInterv').value = dia.int ?? 0;
-  dica.textContent = desc ? `Jornada de ${escala.NOMES[escala.dow(desc.com)]}, o dia do descanso, preenchida — altere se o boletim trouxer outro horário.`
+  dica.textContent = desc && !desc.marcado ? `Jornada de ${escala.NOMES[escala.dow(desc.com)]}, o dia do descanso, preenchida — altere se o boletim trouxer outro horário.`
     : `Jornada padrão (${escala.vale(data) ? 'escala de 42 h' : j.nome}) preenchida — altere se o boletim trouxer outro horário.`;
 }
 
@@ -1180,6 +1213,13 @@ async function gravarBoletim(ev) {
     $('bMotivoTipo').focus(); return;
   }
 
+  // São dois descansos por semana: uma terceira marca pagaria dobrado a mais.
+  if (entrada.descanso?.marcado) {
+    const sem = await jd.carregarSemana(funcionarioId, entrada.data);
+    const ja = jd.diasMarcados(funcionarioId, entrada.data, sem, estadoTela.editando).filter(d => d !== entrada.data);
+    if (ja.length >= 2) { aviso(`Já há dois descansos trabalhados marcados nesta semana (${ja.map(dataBR).join(' e ')}). Desmarque um deles antes.`); return; }
+  }
+
   let marcadoNovo = null;
   if ($('bDif').checked) {
     const em = entradaMarcada(entrada);
@@ -1274,7 +1314,7 @@ async function gravarBoletim(ev) {
   }
 
   $('bNumero').value = '';
-  $('bEspecial').value = ''; $('bInsal').checked = false; $('bObs').value = ''; $('bMotivo').value = ''; $('bMotivoTipo').value = '';
+  $('bDesc').checked = false; $('bEspecial').value = ''; $('bInsal').checked = false; $('bObs').value = ''; $('bMotivo').value = ''; $('bMotivoTipo').value = '';
   $('bDif').checked = false; ['bMIni','bMFim','bMInterv','bMOrigem','bMMotivo'].forEach(id => { $(id).value = ''; });
   document.querySelectorAll('input[name="bNivel"]').forEach(r => { r.checked = false; });
   mostrarMarcado();

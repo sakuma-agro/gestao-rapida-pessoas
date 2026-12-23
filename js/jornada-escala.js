@@ -48,15 +48,17 @@ const curto = d => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
  *   marcas       { 'AAAA-MM-DD': situação } de Boletins diários
  *   trabalhados  dias da semana com boletim de horário (Set)
  *   faltas       dias com falta lançada (Set)
+ *   marcados     dias de semana trabalhados com "Trabalhou no descanso" (Set): o
+ *                descanso era ali e já é pago a 100%, então abate o sábado/domingo
  *   ehFeriado    fn(data) → bool
  * Devolve null (dia de semana, feriado ou antes de INICIO),
  * { estado:'trocado', com, texto } ou { estado:'trabalhado', texto, minDia, corte }.
  */
-export function descansoDoDia({ data, marcas = {}, trabalhados = new Set(), faltas = new Set(), ehFeriado = () => false }) {
+export function descansoDoDia({ data, marcas = {}, trabalhados = new Set(), faltas = new Set(), marcados = new Set(), ehFeriado = () => false }) {
   if (!vale(data) || !fimDeSemana(data) || ehFeriado(data)) return null;
   const dias = semanaDe(data);
   const uteis = dias.slice(0, 5).filter(d => vale(d) && !ehFeriado(d));
-  const descansos = uteis.filter(d => marcas[d] === 'folga' && !trabalhados.has(d));
+  const descansos = uteis.filter(d => marcados.has(d) || (marcas[d] === 'folga' && !trabalhados.has(d)));
   // Sábado vem antes do domingo: um descanso só abate o sábado.
   const fds = dias.slice(5).filter(d => !ehFeriado(d) && (d === data || trabalhados.has(d) || faltas.has(d)));
   const com = descansos[fds.indexOf(data)] || null;
@@ -67,9 +69,13 @@ export function descansoDoDia({ data, marcas = {}, trabalhados = new Set(), falt
     : 'Sem outro descanso na semana';
   // Domingo com o sábado também trabalhado sem troca: a semana ficou sem nenhum
   // descanso. É o 7º dia, que sai inteiro no excedente.
-  const setimo = dow(data) === 0 && trabalhados.has(dias[5]) && !descansos.length && !ehFeriado(dias[5]);
+  const setimo = dow(data) === 0 && trabalhados.has(dias[5]) && !descansos.some(d => !marcados.has(d)) && !ehFeriado(dias[5]);
   return { estado: 'trabalhado', texto, minDia: MIN_DIA, corte: CORTE, ...(setimo ? { setimo: true } : {}) };
 }
+
+/** Descanso combinado num dia de semana e trabalhado (caixinha do Lançar). */
+export const descansoMarcado = data => ({ estado: 'trabalhado', marcado: true, minDia: MIN_DIA, corte: CORTE,
+  texto: `Descanso combinado na ${NOMES[dow(data)]}, marcado no lançamento` });
 
 /* Falta não abate mais das horas extras nem das guardadas (Guilherme,
    23/12/2026): da competência de dezembro/2026 em diante, a não justificada

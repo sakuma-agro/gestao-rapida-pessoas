@@ -133,6 +133,7 @@ export async function desenharDescansos(aviso = () => {}) {
       if (b.some(x => codigo(x) === 'ATESTADO') || marca === 'atestado') return '<td class="ds-neutro">Atestado</td>';
       if (['ferias', 'afastado'].includes(marca)) return `<td class="ds-neutro">${marca === 'ferias' ? 'Férias' : 'Afastado'}</td>`;
       if (i < 5) {
+        if (horario && jd.diasMarcados(f.id, d, semana).includes(d)) { nota.push(`${escala.NOMES[escala.dow(d)]} a 100%`); return '<td class="ds-cem" title="Descanso combinado, marcado no lançamento">100%<small>trabalhou</small></td>'; }
         if (horario) return '<td>✓</td>';
         if (marca === 'folga') { descansos++; return '<td class="ds-desc">Descanso</td>'; }
         return `<td>${marca === 'entregou' ? '✓' : '<span class="dc-sem">—</span>'}</td>`;

@@ -313,9 +313,10 @@ function separarExcedente(l, competencia, parte = null) {
     const passou = Math.max(0, d.trab - LIMITE_DIA);
     const feriado = !!jd.feriadoEm(data, mun, u?.destino_id);
     const inteiro = !feriado && d.estado === 'trabalhado' && d.trab >= escala.MIN_DIA * escala.CORTE;
-    // 7º dia. Lançado antes desta regra não tem a marca: olha o sábado do mesmo mês.
-    const setimo = !feriado && d.estado === 'trabalhado' && escala.dow(data) === 0
-      && (d.setimo || porDia.get(escala.somar(data, -1))?.estado === 'trabalhado');
+    // 7º dia: o segundo descanso trabalhado da mesma semana (não sobrou nenhum).
+    const setimo = !feriado && d.estado === 'trabalhado' && (d.setimo
+      || (escala.semanaDe(data).some(x => x < data && porDia.get(x)?.estado === 'trabalhado')
+        && escala.semanaDe(data).slice(5).every(x => porDia.has(x))));
     x50 += Math.min(d.e50, passou);
     if (setimo) { if (inteiro) diasX++; x100 += Math.max(0, d.e100 - (inteiro ? escala.MIN_DIA : 0)); }
     else { if (inteiro) dias++; x100 += Math.min(d.e100, Math.max(0, passou - d.e50)); }

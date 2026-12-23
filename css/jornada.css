@@ -761,3 +761,6 @@
 /* Excedente em cinza (23/12/2026, pedido dele): folha complementar e Relatório 2 */
 .rel-tabela.rel-compl th.rel-exc, .rel-cinza .rel-tabela th { background: #51534A !important; color: #fff !important; }
 .rel-tabela.rel-compl td.rel-exc { background: #EFEFED !important; }
+/* Linha com a caixinha "Trabalhou no descanso" (23/12/2026) */
+@media (min-width: 700px) { .jl-linha.jl-3:has(#bDescRot:not([hidden])) { grid-template-columns: minmax(150px, 1fr) auto auto auto; } }
+#bDescRot[hidden] { display: none !important; }
