@@ -1223,3 +1223,5 @@ td.qa-ps small.r{color:#C0392B;font-weight:bold}
 /* Suporte no cartão (23/12/2026) */
 .cr-tk-sup{border:1px dashed #B9BCB2;background:#fff}.cr-tk-sup.on{border:1px solid #84BD00;background:#F4F9E8}
 .qs-n small.qs-sup{font-weight:600}
+/* Filtro do Ano no Quadro da semana (23/12/2026) */
+.qs-anof .cr-chip b{margin-left:4px}.qs-anof .an-feitas[aria-pressed="true"]{background:#4E7B00;border-color:#4E7B00;color:#fff}.qs-anof .an-atrasadas[aria-pressed="true"]{background:#B42318;border-color:#B42318;color:#fff}
