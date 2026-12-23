@@ -1428,6 +1428,7 @@ const vis = ler('gr.cronograma.vis', null) || {};
 const est = {
   // 02/12/2026: o Rastro abre no "Hoje" (o quadro do foco ficou em Organizar)
   visao: ['kanban', 'reuniao', 'foco', 'anomalias'].includes(vis.visao) || !vis.visao ? 'hoje' : vis.visao === 'semana' ? 'pessoa' : vis.visao,
+  qsDia: ler('gr.cronograma.qsDia', true),   // Quadro da semana: diárias à mostra
   tpMostra: 'ativas', smDia: false, smSem: false,
   hAbre: { atr: true, sem: true },
   anomSit: 'abertas',
@@ -1451,6 +1452,7 @@ export function abrirCronograma(el) {
   if (!ligado) { ligado = true; ouvintes.add(() => {
     if (!alvo || alvo.closest('[hidden]')) return;
     if (est.visao === 'frase' && fraseMexida()) return;   // não apaga a frase que está sendo escrita
+    if (qsArr) return;   // arrastando um post-it no Quadro da semana
     if (est.visao === 'compras') return;   // a aba Compras se redesenha sozinha (js/compras.js) — não apaga o que está sendo digitado
     const b = document.activeElement?.id === 'crBusca' ? $('crBusca') : null, pos = b?.selectionStart;
     desenhar();
@@ -1763,7 +1765,7 @@ function rotuloData(it) {
 function desenhar() {
   if (!alvo) return;
   cacheAgora = null;
-  if (est.visao === 'semana') { diaUtilSemana(); const sg = segDe(est.dia); verSemana = [sg, addDias(sg, 4)]; } else if (est.visao === 'reuniao') verSemana = r7Janela(); else verSemana = null;
+  if (est.visao === 'semana') { diaUtilSemana(); const sg = segDe(est.dia); verSemana = [sg, addDias(sg, 4)]; } else if (est.visao === 'reuniao') verSemana = r7Janela(); else if (est.visao === 'quadrosem') verSemana = [qsSeg(), addDias(qsSeg(), 4)]; else verSemana = null;
   const meu = eu();
   const pessoas = pessoasAtivas();
   const ultima = dados.em ? new Date(dados.em) : null;
@@ -1791,6 +1793,7 @@ function desenhar() {
     <div class="cr-seg" role="tablist">
       <button type="button" role="tab" data-visao="hoje" aria-selected="${est.visao === 'hoje'}">Hoje</button>
       <button type="button" role="tab" data-visao="reuniao" aria-selected="${est.visao === 'reuniao'}">🗓 Reunião</button>
+      <button type="button" role="tab" data-visao="quadrosem" aria-selected="${est.visao === 'quadrosem'}">📌 Quadro da semana</button>
       <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Boletins</button>
       <button type="button" role="tab" data-visao="irrigacao" aria-selected="${est.visao === 'irrigacao'}">💧 Irrigação</button>
       <button type="button" role="tab" data-visao="agroclaude" aria-selected="${est.visao === 'agroclaude'}">🤖 Lançamentos Agro</button>
@@ -1812,7 +1815,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="hoje">‹ Voltar ao Rastro</button> <b>Compras</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'agroclaude' ? `<div id="crCorpo">${painelAgroClaude()}</div>` : est.visao === 'nfclaude' ? `<div id="crCorpo">${painelNfClaude()}</div>` : est.visao === 'kmclaude' ? `<div id="crCorpo">${painelKmClaude()}</div>` : est.visao === 'nffutura' ? `<div id="crCorpo">${painelNfFutura()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadrosem' ? `<div id="crCorpo">${painelSemana()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'agroclaude' ? `<div id="crCorpo">${painelAgroClaude()}</div>` : est.visao === 'nfclaude' ? `<div id="crCorpo">${painelNfClaude()}</div>` : est.visao === 'kmclaude' ? `<div id="crCorpo">${painelKmClaude()}</div>` : est.visao === 'nffutura' ? `<div id="crCorpo">${painelNfFutura()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>
@@ -1858,6 +1861,7 @@ function desenhar() {
     ev.stopPropagation();
     const t = dados.tarefas.find(x => x.id === b.dataset.pcetq); if (t) etiquetaPacote(t);
   });
+  if (est.visao === 'quadrosem') ligarSemana();
   if (est.visao === 'quadroadm') ligarQuadro();
   if (est.visao === 'irrigacao') ligarIrrigacao();
   if (est.visao === 'agroclaude') document.querySelectorAll('[data-clmes]').forEach(b => b.onclick = () => { est.clMes = b.dataset.clmes; desenhar(); });
@@ -1865,6 +1869,127 @@ function desenhar() {
   if (est.visao === 'frase') ligarFrase(); else fraseLida = false;
 }
 
+/* ---------------- Quadro da semana (23/12/2026, pedido do Guilherme com foto da parede) ----------------
+   "Temos uma tela simples dessa forma no Rastro?" Pessoa × seg a sex + Bloqueado
+   + Feito, com post-its que se arrastam. Só lê as tarefas que já existem:
+   - soltar noutro dia muda a data (só tarefa que não repete); noutra pessoa,
+     passa para ela; em Feito conclui; em Bloqueado abre a janela do motivo;
+   - "Diárias" dá para esconder; as "do app" só aparecem se marcar; atrasadas de outras
+     semanas viram um número ao lado do nome (tocar abre a lista);
+   - os lançamentos do Claude (NF, Agro, KM) viram um post-it só, que abre a aba deles.
+   Cor do post-it = periodicidade (pedido dele, 23/12/2026: uma para as diárias, semanais,
+   mensais e avulsas); o código fica em destaque e tocar abre a tarefa com data,
+   repetição e POP.
+   Começa com os três da parede; "Todos" mostra a equipe inteira. Privadas ficam fora. */
+const QS_PAREDE = ['reu-vinicius', 'reu-lincoln', 'reu-guilherme'];
+const QS_CLAUDE = { 'nf-coopadap': ['🧾 NF Coopadap', 'nfclaude', 'nota'], 'agro-custo': ['🤖 Lançamentos Agro', 'agroclaude', 'lançamento'], 'agro-km': ['🚗 KM veículos', 'kmclaude', 'lançamento'], 'nf-futura': ['📑 Entrega futura', 'nffutura', 'nota'] };
+let qsArr = null;   // {chave, pid} enquanto arrasta: a tela não se redesenha no meio
+const qsSeg = () => est.qsSeg || (est.qsSeg = segDe([0, 6].includes(dataDe(hoje()).getDay()) ? addDias(hoje(), 2) : hoje()));
+const qsRep = it => !!(it.tarefa?.recorrencia && it.tarefa.recorrencia !== 'nenhuma');
+/* Dia do post-it na semana: o prazo; mensal com período que passa da semana fica no
+   dia em que começa (ou na segunda) com "até dd/mm"; sábado e domingo ficam na sexta. */
+function qsDia(it, seg, sex) {
+  const dom = addDias(seg, 6), ini = it.comeca || it.data;
+  if (it.data < seg || ini > dom) return null;
+  const d = it.data <= dom ? it.data : ini > seg ? ini : seg;
+  return d > sex ? sex : d;
+}
+function painelSemana() {
+  const seg = qsSeg(), sex = addDias(seg, 4), dom = addDias(seg, 6), atual = segDe(hoje()) === seg;
+  const dias = [0, 1, 2, 3, 4].map(i => addDias(seg, i));
+  const todos = todosItens(), base = todos.filter(i => !i.privada);
+  const fer = d => todos.find(i => i.origem === 'dp-feriado' && i.data === d);
+  const passa = it => (est.qsDia || !it.tarefa || freqDaTarefa(it.tarefa) !== 'diaria') && (est.qsApp || !it.auto) && it.origem !== 'dp-feriado';
+  const pes = est.qsTodos ? pessoasAtivas().slice().sort((a, b) => (QS_PAREDE.indexOf(a.id) + 1 || 9) - (QS_PAREDE.indexOf(b.id) + 1 || 9))
+    : QS_PAREDE.map(id => pessoasAtivas().find(p => p.id === id)).filter(Boolean);
+  const nota = (it, pid) => {
+    const n = numDe(it), rep = qsRep(it), atr = atrasado(it), dd = SEMANA[dataDe(it.data).getDay()].slice(0, 3).toLowerCase();
+    const cod = it.tarefa?.codigo, st = setorDe(it.tarefa?.setor);
+    const topo = cod || n || temPop(it.tarefa) ? `<span class="qs-cod">${cod ? `<i style="background:${st?.cor || '#51534A'};color:${st?.tx || '#fff'}">${esc(cod)}</i>` : ''}${n ? `<em>#${n}</em>` : ''}${temPop(it.tarefa) ? '<span class="qs-pop" title="Tem POP">📘 POP</span>' : ''}</span>` : '';
+    const pe = [
+      it.sit === 'feito' ? '✓ ' + (it.feitaEm ? SEMANA[dataDe(it.feitaEm).getDay()].slice(0, 3).toLowerCase() + ' ' + brCurto(it.feitaEm) : 'feito')
+      : it.sit === 'bloqueado' ? '🔒 ' + esc(it.bloq?.motivo || 'sem motivo')
+      : [it.sit === 'fazendo' ? '▶ em andamento' : '', atr ? 'venceu ' + brCurto(it.data) : it.data > sex ? (it.data > dom ? 'até ' : dd + ' ') + brCurto(it.data) : '', it.acumuladas?.length ? `⧉ ${it.acumuladas.length + 1} acumuladas` : ''].filter(Boolean).join(' · ')].filter(Boolean).join(' · ');
+    return `<div class="qs-n f-${it.auto ? 'app' : rep ? freqDaTarefa(it.tarefa) || 'mensal' : 'avulsa'}${atr ? ' atr' : ''}${it.sit === 'feito' ? ' ok' : ''}" draggable="true" role="button" tabindex="0" data-item="${esc(it.chave)}" data-qspid="${esc(pid)}" title="${esc(it.titulo)}">${topo}<b>${esc(it.titulo)}</b>${pe ? `<small>${pe}</small>` : ''}</div>`;
+  };
+  const pilha = (l, pid) => {
+    const g = new Map(), out = [];
+    for (const it of l) { const k = it.tarefa?.claude?.tipo; if (QS_CLAUDE[k]) g.set(k, (g.get(k) || 0) + 1); else out.push(it); }
+    return [...g].map(([k, n]) => `<div class="qs-n f-avulsa" role="button" tabindex="0" data-visao="${QS_CLAUDE[k][1]}" title="Abrir a aba"><b>${QS_CLAUDE[k][0]}</b><small>${n} ${QS_CLAUDE[k][2]}${n > 1 ? 's' : ''} ›</small></div>`).join('')
+      + out.map(it => nota(it, pid)).join('');
+  };
+  const ord = (a, b) => (atrasado(b) - atrasado(a)) || (a.tarefa?.lembrete_hora || '99').localeCompare(b.tarefa?.lembrete_hora || '99') || a.titulo.localeCompare(b.titulo, 'pt-BR');
+  const linhas = pes.map(p => {
+    const l = unicos(base.filter(i => i.resps.includes(p.id)).map(i => paraPessoa(i, p.id))).filter(passa);
+    const ab = l.filter(i => i.sit !== 'feito' && i.sit !== 'bloqueado');
+    const velhas = atual ? ab.filter(i => i.data < seg).sort((a, b) => a.data.localeCompare(b.data)) : [];
+    const aberta = est.qsAtr === p.id && velhas.length;
+    const bloq = l.filter(i => i.sit === 'bloqueado'), ok = l.filter(i => i.sit === 'feito' && (i.feitaEm || '') >= seg && (i.feitaEm || '') <= dom).sort((a, b) => b.feitaEm.localeCompare(a.feitaEm));
+    return `<tr><td class="qs-p"><b>${esc((p.nome || '').split(' ')[0])}</b>${velhas.length ? `<button type="button" class="qs-atr" data-qsatr="${esc(p.id)}" aria-expanded="${!!aberta}">${velhas.length} atrasada${velhas.length > 1 ? 's' : ''} ${aberta ? '▴' : '▾'}</button>` : ''}</td>
+      ${dias.map(d => `<td class="qs-c${d === hoje() ? ' hj' : ''}${fer(d) ? ' fer' : ''}" data-qsc="${d}" data-qsp="${esc(p.id)}">${pilha(ab.filter(i => qsDia(i, seg, sex) === d).sort(ord), p.id)}<button type="button" class="qs-mais" data-qsnova="${d}" data-pid="${esc(p.id)}" title="Nova tarefa neste dia" aria-label="Nova tarefa para ${esc(p.nome)} em ${brCurto(d)}">+</button></td>`).join('')}
+      <td class="qs-c bq" data-qsc="bloqueado" data-qsp="${esc(p.id)}">${pilha(bloq, p.id)}</td><td class="qs-c ft" data-qsc="feito" data-qsp="${esc(p.id)}">${pilha(est.qsOk === p.id ? ok : ok.slice(0, 5), p.id)}${ok.length > 5 ? `<button type="button" class="qs-okm" data-qsok="${esc(p.id)}">${est.qsOk === p.id ? 'Mostrar menos' : `+ ${ok.length - 5} feitas`}</button>` : ''}</td></tr>
+      ${aberta ? `<tr class="qs-velhas"><td colspan="8"><small>Atrasadas de outras semanas · arraste para o dia em que vai ser feita</small><div>${pilha(velhas, p.id)}</div></td></tr>` : ''}`;
+  }).join('');
+  const sw = (k, txt) => `<button type="button" class="cr-chip" data-smt="${k}" aria-pressed="${!!est[k]}">${est[k] ? '☑' : '☐'} ${txt}</button>`;
+  return `<div class="qs">
+    <div class="qs-top"><button type="button" class="btn mini" data-qsnav="-7" aria-label="Semana anterior">‹</button><b>${brCurto(seg)} a ${brCurto(sex)}</b><button type="button" class="btn mini" data-qsnav="7" aria-label="Próxima semana">›</button>
+      ${atual ? '' : '<button type="button" class="btn mini" data-qsnav="0">Esta semana</button>'}<span class="qs-esp"></span>${sw('qsDia', 'Diárias')}${sw('qsApp', 'Do app')}${sw('qsTodos', 'Todos da equipe')}</div>
+    <div class="qs-rol"><table class="qs-t"><thead><tr><th class="qs-p"></th>${dias.map((d, i) => `<th class="${d === hoje() ? 'hj' : ''}">${SEMANA[i + 1].slice(0, 3).toUpperCase()}<small>${brCurto(d)}${d === hoje() ? ' · hoje' : ''}${fer(d) ? ' · ' + esc(fer(d).titulo.replace(/^Feriado:\s*/, '')) : ''}</small></th>`).join('')}<th class="bq">BLOQUEADO</th><th class="ft">FEITO</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <p class="cr-sub">${[['diaria', 'Diária'], ['semanal', 'Semanal'], ['mensal', 'Mensal'], ['avulsa', 'Avulsa (não repete)'], ['outras', 'Trimestral, semestral, anual'], ...(est.qsApp ? [['app', 'Do app']] : [])].map(([k, t]) => `<span class="qs-l f-${k}"></span> ${t}`).join(' ')} <span class="qs-l atr"></span> Borda vermelha: atrasada</p><p class="cr-sub">Arraste o post-it para outro dia, para outra pessoa, para Bloqueado ou para Feito. Toque para abrir. No celular, mude a data dentro da tarefa.</p>
+  </div>`;
+}
+async function qsSoltar(chave, de, col, para) {
+  const it0 = todosItens().find(x => x.chave === chave); if (!it0) return;
+  const it = paraPessoa(it0, de), t = it0.tarefa, avulsa = !it0.auto && !qsRep(it0);
+  const parte = it0.multi ? { parte: de } : {};
+  if (para !== de) {
+    if (!avulsa || it0.multi) return alert('Só dá para passar para outra pessoa, por aqui, a tarefa que não repete e tem um responsável só. Nas outras, abra a tarefa e troque o responsável.');
+    if (!confirm(`Passar "${it0.titulo}" de ${primNome(de)} para ${primNome(para)}?`)) return;
+  }
+  const resp = para !== de ? { resp: para } : {};
+  if (col === 'bloqueado') {
+    if (it.sit === 'bloqueado') return para !== de ? mudar(it0, resp) : undefined;
+    if (para !== de) await mudar(it0, resp);
+    const novo = todosItens().find(x => x.chave === chave); return novo && abrirBloquear(novo);
+  }
+  if (col === 'feito') {
+    if (it.sit === 'feito') return para !== de ? mudar(it0, resp) : undefined;
+    if (t?.pacote?.etapa === 'conferir') return pacotePronto(it0);   // pacote da Laís: conferido passa para o Lincoln
+    return mudar(it0, { sit: 'feito', foco: true, ...parte, ...resp });
+  }
+  const volta = it.sit === 'feito' || it.sit === 'bloqueado';
+  if (!avulsa) {
+    if (volta) return mudar(it0, { sit: 'afazer', ...parte });
+    if (qsDia(it, qsSeg(), addDias(qsSeg(), 4)) !== col) alert(it0.auto ? 'Esta vem sozinha de outra área do app: a data muda lá.' : 'Esta é uma rotina: o dia dela muda abrindo a tarefa.');
+    return;
+  }
+  if (t.data === col && !volta && para === de) return;
+  if (volta || para !== de) await mudar(it0, { ...(volta ? { sit: 'afazer' } : {}), ...(volta ? parte : {}), ...resp });
+  const at = dados.tarefas.find(x => x.id === t.id) || t;
+  if (at.data !== col) recado(await gravar('cron_tarefas', 'id', { ...at, data: col, ...(col > hoje() && at.foco_em ? { foco_em: null } : {}) }));
+}
+function ligarSemana() {
+  const r = alvo.querySelector('.qs'); if (!r) return;
+  r.querySelectorAll('[data-qsnav]').forEach(b => b.onclick = () => { const n = +b.dataset.qsnav; est.qsSeg = n ? addDias(qsSeg(), n) : ''; desenhar(); });
+  gravarLocal('gr.cronograma.qsDia', !!est.qsDia);
+  r.querySelectorAll('[data-qsok]').forEach(b => b.onclick = () => { est.qsOk = est.qsOk === b.dataset.qsok ? '' : b.dataset.qsok; desenhar(); });
+  r.querySelectorAll('[data-qsatr]').forEach(b => b.onclick = () => { est.qsAtr = est.qsAtr === b.dataset.qsatr ? '' : b.dataset.qsatr; desenhar(); });
+  r.querySelectorAll('[data-qsnova]').forEach(b => b.onclick = () => {
+    est.dia = b.dataset.qsnova; abrirItem(null);
+    const s = $('crRespSel'); if (s && [...s.options].some(o => o.value === b.dataset.pid)) s.value = b.dataset.pid;
+    $('crTit')?.focus();
+  });
+  r.querySelectorAll('.qs-n').forEach(n => n.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); n.click(); } });
+  r.querySelectorAll('.qs-n[draggable]').forEach(n => {
+    n.addEventListener('dragstart', ev => { qsArr = { chave: n.dataset.item, pid: n.dataset.qspid }; n.classList.add('arrastando'); ev.dataTransfer.setData('text/plain', n.dataset.item); ev.dataTransfer.effectAllowed = 'move'; });
+    n.addEventListener('dragend', () => { qsArr = null; n.classList.remove('arrastando'); r.querySelectorAll('.qs-c.alvo').forEach(x => x.classList.remove('alvo')); });
+  });
+  r.querySelectorAll('.qs-c').forEach(c => {
+    c.addEventListener('dragover', ev => { if (!qsArr) return; ev.preventDefault(); c.classList.add('alvo'); });
+    c.addEventListener('dragleave', ev => { if (!c.contains(ev.relatedTarget)) c.classList.remove('alvo'); });
+    c.addEventListener('drop', ev => { ev.preventDefault(); c.classList.remove('alvo'); const a = qsArr; qsArr = null; if (a) qsSoltar(a.chave, a.pid, c.dataset.qsc, c.dataset.qsp); });
+  });
+}
 /* Itens de um dia do calendário (o vencimento, o "Começa:" e o "Cobrar:"). */
 function itensDoDia(dia) {
   const l = [];
