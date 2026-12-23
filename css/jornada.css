@@ -750,3 +750,10 @@
 .rel-cab-dp .rel-parte { font-size: 11px; margin: 0; }
 .jor-destino > .jor-acoes { flex-wrap: wrap; }
 .rel-resumo-exc { font-size: 12px; color: #51534A; margin: 0 0 10px; }
+/* Relatório Horas Extras com folha mensal e complementar (23/12/2026) */
+.rel-tabela.rel-compl { table-layout: fixed; width: 100%; }
+.rel-tabela.rel-compl th, .rel-tabela.rel-compl td { width: auto !important; min-width: 0; vertical-align: middle; }
+.rel-tabela.rel-compl th { padding: 5px 4px; white-space: normal; }
+.rel-tabela.rel-compl td { padding: 6px 5px; }
+.rel-legenda { font-size: 11px; color: #51534A; margin: 0 0 10px; text-align: right; }
+.rel-caixa { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 13px; height: 13px; border: 1.2px solid #51534A; border-radius: 2px; background: #fff; color: #51534A; font-size: 11px; font-weight: 700; line-height: 1; vertical-align: middle; overflow: hidden; }

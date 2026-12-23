@@ -195,11 +195,16 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
   }
   paginas.sort((a, b) => (a.k === 'sem') - (b.k === 'sem') || a.k.localeCompare(b.k));
 
+  // I e P com caixinha e legenda em cima (23/12/2026, pedido dele). De 01 a 15/12
+  // os adicionais não se aplicam (são do mês, saem no segundo): traço, não caixa vazia.
+  const caixa = sim => primeira ? '—' : `<span class="rel-caixa">${sim ? '✓' : ''}</span>`;
+  const legenda = !complementar ? '' : `<p class="rel-legenda"><b>I</b> = Insalubridade &nbsp;·&nbsp; <b>P</b> = Periculosidade 30% &nbsp;·&nbsp; <span class="rel-caixa">✓</span> pagar &nbsp;·&nbsp; <span class="rel-caixa"></span> não tem</p>`;
   const tabela = g => `
       ${blocoEmp(g.rotulo)}
-      <table class="rel-tabela rel-tabela-dp rel-he">
-        ${complementar ? `<thead><tr><th rowspan="2" style="min-width:150px">Funcionário</th><th class="rel-c" colspan="3">Folha mensal<br><span style="font-weight:400">dentro da regra</span></th>
-          <th class="rel-c" colspan="3">Folha complementar<br><span style="font-weight:400">excedente</span></th>${['Total de horas', 'Insalub.', 'Pericul. 30%', 'Faltas justif.', 'Faltas não justif.', 'Atestado (dias)', 'Saldo devedor'].map(t => `<th class="rel-c" rowspan="2">${t}</th>`).join('')}</tr>
+      <table class="rel-tabela rel-tabela-dp rel-he${complementar ? ' rel-compl' : ''}">
+        ${complementar ? `<colgroup><col style="width:21%">${[6, 6, 7.5, 6, 6, 7.5, 7, 4, 4, 6, 6, 6, 7].map(w => `<col style="width:${w}%">`).join('')}</colgroup>
+          <thead><tr><th rowspan="2">Funcionário</th><th class="rel-c" colspan="3">Folha mensal<br><span style="font-weight:400">dentro da regra</span></th>
+          <th class="rel-c" colspan="3">Folha complementar<br><span style="font-weight:400">excedente</span></th>${['Total de horas', 'I', 'P', 'Faltas justif.', 'Faltas não just.', 'Atest. (dias)', 'Saldo devedor'].map(t => `<th class="rel-c" rowspan="2">${t}</th>`).join('')}</tr>
           <tr>${['50%', '100%', 'Subtotal', '50%', '100%', 'Subtotal'].map(t => `<th class="rel-c">${t}</th>`).join('')}</tr></thead>` : `<thead><tr>
           <th>Funcionário</th>${antes ? '<th class="rel-c" title="Dias com lançamento de segunda a sábado, fora feriado, falta e atestado">Diárias</th>' : ''}<th class="rel-c">Horas extras 50%</th><th class="rel-c">Horas extras 100%<br><span style="font-weight:400">descanso e feriado</span></th><th class="rel-c">Total de horas</th>
           <th class="rel-c rel-justo">Insalubridade</th><th class="rel-c rel-justo">Periculosidade 30%</th>
@@ -214,8 +219,8 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
           ${antes ? `<td class="rel-c"><b>${l.diarias || ''}</b></td>` : ''}${complementar
             ? (s => [s.d50, s.d100, s.d50 + s.d100, s.x50, s.x100, s.x50 + s.x100].map((v, i) => `<td class="rel-c">${i % 3 === 2 ? `<b>${h(v)}</b>` : h(v)}</td>`).join(''))(separarExcedente(l, competencia, c.parte))
             : `<td class="rel-c">${h(l.minPagar50)}</td><td class="rel-c">${h(l.minPagar100)}</td>`}<td class="rel-c"><b>${h(l.minExtraPagar)}</b></td>
-          <td class="rel-c">${l.insalubridadePagar && !primeira ? 'PAGAR' : ''}</td>
-          <td class="rel-c">${l.periculosidade && !primeira ? 'PAGAR' : ''}</td>
+          <td class="rel-c">${complementar ? caixa(l.insalubridadePagar) : l.insalubridadePagar && !primeira ? 'PAGAR' : ''}</td>
+          <td class="rel-c">${complementar ? caixa(l.periculosidade) : l.periculosidade && !primeira ? 'PAGAR' : ''}</td>
           <td class="rel-c">${Math.max(0, l.faltasJ.length - l.faltasJComp.length) || ''}${l.faltasJDesc.length ? `<br><span class="rel-mini">${l.faltasJDesc.length} a descontar</span>` : ''}</td>
           <td class="rel-c">${l.faltasInformadas || ''}</td>
           <td class="rel-c">${l.diasAtestado || ''}</td>
@@ -243,7 +248,7 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
     classe: 'rel-paisagem' + (i ? ' folha2' : ''),
     pagina: `${p.k === 'sem' ? 'sem CAEPF' : `CAEPF ${p.k.slice(0, 3)}.${p.k.slice(3)}`}${paginas.length > 1 ? ` · folha ${i + 1} de ${paginas.length}` : ''}`,
     versao: comp?.versao || 1,
-    corpo: p.grupos.map(tabela).join('') + nota(p.grupos.flatMap(g => g.linhas)) + notaAntes + notaParte + notaCompl,
+    corpo: legenda + p.grupos.map(tabela).join('') + nota(p.grupos.flatMap(g => g.linhas)) + notaAntes + notaParte + notaCompl,
     assinaturas: assinaturasDP,
   })).join('');
 }
