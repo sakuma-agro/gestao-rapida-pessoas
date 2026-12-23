@@ -46,6 +46,7 @@ import { entrarNaArea, areasLiberadas } from './areas.js';
 import { resumoSemana, marcarAtividadeSemana, salvarFraseSemana, aoMudarReuniao, dadosFrases, carregarReuniao } from './reuniao.js';
 import { abrirCompras, carregarCompras, pedidosAbertos, ehComprador, URG as URG_CMP, svgQr } from './compras.js';
 import { imprimirEtiqueta } from './pacote-etiqueta.js';
+import { imprimirAnomalias } from './etiquetas-anomalia.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
@@ -1874,6 +1875,7 @@ function desenhar() {
   if (est.visao === 'compras') abrirCompras($('crCmp'), { rastro: true });
   mostrarMoldVist();
   if ($('pcNovo')) $('pcNovo').onclick = () => abrirPacote();
+  if ($('pcAnom')) $('pcAnom').onclick = () => imprimirAnomalias();
   document.querySelectorAll('[data-pcetq]').forEach(b => b.onclick = ev => {
     ev.stopPropagation();
     const t = dados.tarefas.find(x => x.id === b.dataset.pcetq); if (t) etiquetaPacote(t);
@@ -2715,6 +2717,7 @@ function painelPacotes() {
   const comAnom = todos.filter(i => i.sit !== 'feito' && (i.sit === 'bloqueado' || anomAbertas(i).length)).length;
   return `<div class="cr-pc">
     <div class="cr-pc-cab"><button type="button" class="btn principal" id="pcNovo">+ Novo pacote</button>
+      <button type="button" class="btn" id="pcAnom" title="As 3 folhas das pastas de anomalias">🖨 Etiquetas de anomalias</button>
       <div class="cr-pc-kpis">
         <div><small>A lançar</small><b>${aLancar.length} · ${bol(aLancar)} boletins</b></div>
         <div class="r"><small>Com anomalia</small><b>${comAnom} pacote${comAnom === 1 ? '' : 's'}</b></div>

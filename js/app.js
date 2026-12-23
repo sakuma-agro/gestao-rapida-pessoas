@@ -57,6 +57,7 @@ import { desenharCadRelatorios, desenharCadFerias } from './cad-relatorios.js';
 import { abrirEtiquetas } from './etiquetas.js';
 import { abrirEnvelopes } from './etiquetas-envelope.js';
 import { abrirPastas } from './etiquetas-pasta.js';
+import { abrirAnomalias } from './etiquetas-anomalia.js';
 import { abrirOrganograma, limparOrganograma } from './organograma.js';
 import { abrirIndicadores, limparIndicadores, TELAS_INDICADORES } from './rh-indicadores.js';
 import { abrirSalarios, limparSalarios, TELAS_SALARIOS, _sal } from './rh-salarios.js';
@@ -253,6 +254,8 @@ function abrirAba(nome) {
   if (nome === 'etqEnvelopes') abrirEnvelopes();
   $('telaEtqPastas').hidden = nome !== 'etqPastas';
   if (nome === 'etqPastas') abrirPastas();
+  $('telaEtqAnomalias').hidden = nome !== 'etqAnomalias';
+  if (nome === 'etqAnomalias') abrirAnomalias();
   if (nome === 'disc') abrirDisc();
   if (['rhCargos', 'rhProposta', 'rhAlteracao', 'rhQuadro'].includes(nome)) abrirRh(nome);
   if (nome === 'config') desenharConfig();

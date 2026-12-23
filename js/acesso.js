@@ -67,6 +67,8 @@ export const MODULOS = [
       ['etqEnvelopes', 'Envelopes'],
       /* Pastas suspensas (03/11/2026): js/etiquetas-pasta.js, 50 × 30 mm. */
       ['etqPastas', 'Pastas suspensas'],
+      /* Anomalias dos boletins (23/12/2026): js/etiquetas-anomalia.js, 3 folhas A4 fixas. */
+      ['etqAnomalias', 'Anomalias dos boletins'],
     ] },
     /* "Estrutura" (29/09/2026): Funções e setores e Empregador e fazenda viraram
        um submódulo só, a pedido dele. As chaves das telas não mudaram. */
@@ -639,6 +641,7 @@ export function podeTela(tela) {
   if (tela === 'ceImpressoes' && ['ceDocumentos', 'gpPainel'].some(t => acesso.telas.includes(m + ':' + t))) return true;
   if (tela === 'ceVencimentos' && acesso.telas.includes(m + ':cePendencias')) return true;
   if (tela === 'foCl07' && acesso.telas.includes(m + ':foPainel')) return true;   /* 05/11/2026: quem vê o painel de fornecedores vê o CL 07 */
+  if (tela === 'etqAnomalias' && ['etqArmarios', 'etqEnvelopes', 'etqPastas'].some(t => acesso.telas.includes(m + ':' + t))) return true;   /* 23/12/2026 */
   if (tela === 'etqPastas' && ['etqArmarios', 'etqEnvelopes'].some(t => acesso.telas.includes(m + ':' + t))) return true;
   /* Impressão do ASO (19/11/2026): nasceu dentro do Relatório por funcionário, então quem tinha ele ganha esta. */
   if (tela === 'exAso' && acesso.telas.includes(m + ':exRel')) return true;

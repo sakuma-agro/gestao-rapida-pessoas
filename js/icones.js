@@ -66,7 +66,7 @@ export const ICONES = {
 export const ICONE_TELA = {
   funcionarios: 'pessoa', aniversarios: 'bolo', folhaPonto: 'calendario',
   lista: 'check', termoSindical: 'documento', termoContrato: 'documento', contratoTrab: 'documento',
-  cadRelatorios: 'grafico', rhQuadro: 'pizza', cadFerias: 'sol', etqArmarios: 'armario', etqEnvelopes: 'envelope', etqPastas: 'pasta', cadFuncoes: 'cargo', cadEstrutura: 'predio',
+  cadRelatorios: 'grafico', rhQuadro: 'pizza', cadFerias: 'sol', etqArmarios: 'armario', etqEnvelopes: 'envelope', etqPastas: 'pasta', etqAnomalias: 'alerta', cadFuncoes: 'cargo', cadEstrutura: 'predio',
   fichas: 'escudo', epis: 'lista', epiCrono: 'calendario', epiSaida: 'ficha', epiEntrada: 'mais', epiSaldo: 'balanca', epiDevol: 'historico', epiUso: 'lista', epiLavagem: 'vassoura', modelo: 'lapis', fichaRev: 'historico',
   exPainel: 'painel', exVenc: 'exame', exRel: 'ficha', exAso: 'ficha', exFuncoes: 'cargo', exRiscos: 'alerta', exTipos: 'ajuste',
   trPainel: 'painel', trVenc: 'treino', trConsol: 'lista', sstAtv: 'check', trTipos: 'ajuste', trFuncoes: 'cargo', sstCal: 'calendario',

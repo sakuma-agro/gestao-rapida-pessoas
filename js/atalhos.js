@@ -43,6 +43,7 @@ const PROPRIOS = {
   etqArmarios:   ['armario', 'Etiquetas de armário'],
   etqEnvelopes:  ['envelope', 'Etiquetas de envelope'],
   etqPastas:     ['pasta', 'Etiquetas de pasta suspensa'],
+  etqAnomalias:  ['alerta', 'Etiquetas de anomalias dos boletins'],
   jorPainel:     ['painel', 'Painel DP'],
   jorLancar:     ['relogio', 'Lançar jornada'],
   jorBoletins:   ['relogio', 'Jornadas lançadas'],
