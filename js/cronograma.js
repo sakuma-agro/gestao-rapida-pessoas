@@ -1426,8 +1426,10 @@ const diasParado = it => it.bloq?.desde ? Math.max(0, -diasAte(it.bloq.desde)) :
 /* ---------------- tela ---------------- */
 const vis = ler('gr.cronograma.vis', null) || {};
 const est = {
+  // 23/12/2026 (pedido dele, "mais enxuto"): Tarefas da pessoa ('pessoa') e Mapa das
+  // tarefas ('semanas') inativadas por enquanto — só saíram das abas; o código continua.
   // 02/12/2026: o Rastro abre no "Hoje" (o quadro do foco ficou em Organizar)
-  visao: ['kanban', 'reuniao', 'foco', 'anomalias'].includes(vis.visao) || !vis.visao ? 'hoje' : vis.visao === 'semana' ? 'pessoa' : vis.visao,
+  visao: ['kanban', 'reuniao', 'foco', 'anomalias'].includes(vis.visao) || !vis.visao ? 'hoje' : ['semana', 'pessoa', 'semanas'].includes(vis.visao) ? 'quadrosem' : vis.visao,
   qsDia: ler('gr.cronograma.qsDia', true),   // Quadro da semana: diárias à mostra
   tpMostra: 'ativas', smDia: false, smSem: false,
   hAbre: { atr: true, sem: true },
@@ -1801,9 +1803,7 @@ function desenhar() {
       <button type="button" role="tab" data-visao="nfclaude" aria-selected="${est.visao === 'nfclaude'}">🧾 NF Coopadap</button>
       <button type="button" role="tab" data-visao="nffutura" aria-selected="${est.visao === 'nffutura'}">📑 Entrega futura</button>
       <button type="button" role="tab" data-visao="frase" aria-selected="${est.visao === 'frase'}">💬 Frase da semana</button>
-      <button type="button" role="tab" data-visao="pessoa" aria-selected="${est.visao === 'pessoa'}">📋 Tarefas da pessoa</button>
       <button type="button" role="tab" data-visao="quadroadm" aria-selected="${est.visao === 'quadroadm'}">🗂 Quadro do Administrativo</button>
-      <button type="button" role="tab" data-visao="semanas" aria-selected="${est.visao === 'semanas'}">🗺 Mapa das tarefas</button>
       <button type="button" role="tab" data-visao="calendario" aria-selected="${est.visao === 'calendario' || est.visao === 'ano'}">Calendário</button>
       ${podeVist() ? `<button type="button" role="tab" data-visao="anomalias" aria-selected="${est.visao === 'anomalias'}">⚠ Anomalias</button>
       <button type="button" role="tab" data-visao="antesdepois" aria-selected="${est.visao === 'antesdepois'}">🖼 Antes e Depois</button>` : ''}
@@ -4574,7 +4574,7 @@ function ligarTela() {
   r.querySelectorAll('[data-tpsel]').forEach(b => b.onclick = () => { const v = b.dataset.tpsel; est.tpSel = est.tpSel === v ? '' : v; desenhar(); });
   r.querySelectorAll('[data-tpm]').forEach(b => b.onclick = () => { est.tpMostra = b.dataset.tpm; desenhar(); });
   r.querySelectorAll('[data-hsec]').forEach(x => x.ontoggle = () => { est.hAbre[x.dataset.hsec] = x.open; });
-  r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; if (est.visao !== 'hoje') est.visao = 'pessoa'; guardarVis(); desenhar(); });
+  r.querySelectorAll('[data-eqp]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.eqp; est.filtro = 'todos'; est.visao = 'hoje'; guardarVis(); desenhar(); });
   if ($('crEquipe')) $('crEquipe').ontoggle = () => { est.eqFechado = !$('crEquipe').open; };
   r.querySelectorAll('[data-sempessoa]').forEach(b => b.onclick = () => { est.pessoa = b.dataset.sempessoa; est.filtro = 'todos'; guardarVis(); desenhar(); });
   r.querySelectorAll('[data-semdia]').forEach(b => b.onclick = () => { est.dia = b.dataset.semdia; desenhar(); });
