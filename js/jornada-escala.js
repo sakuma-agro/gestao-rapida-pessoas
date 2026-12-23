@@ -19,6 +19,7 @@
 export const INICIO = '2026-12-16';
 export const MIN_DIA = 510;      // 8h30 — referência do dia de descanso
 export const CORTE = 0.6;        // 60% → 5h06
+export const EXTRA_APOS = 480;   // no descanso, o que passa de 8 h é extra além do dia (Guilherme, 23/12/2026)
 export const GRADE = {
   1: { ini: '07:00', fim: '16:30', int: 60 },
   2: { ini: '07:00', fim: '16:30', int: 60 },
@@ -64,7 +65,10 @@ export function descansoDoDia({ data, marcas = {}, trabalhados = new Set(), falt
   const texto = descansos.length ? `Descanso de ${NOMES[dow(descansos[0])]} já abateu o sábado`
     : faltou ? `Faltou na ${NOMES[dow(faltou)]}: falta não abate`
     : 'Sem outro descanso na semana';
-  return { estado: 'trabalhado', texto, minDia: MIN_DIA, corte: CORTE };
+  // Domingo com o sábado também trabalhado sem troca: a semana ficou sem nenhum
+  // descanso. É o 7º dia, que sai inteiro no excedente.
+  const setimo = dow(data) === 0 && trabalhados.has(dias[5]) && !descansos.length && !ehFeriado(dias[5]);
+  return { estado: 'trabalhado', texto, minDia: MIN_DIA, corte: CORTE, ...(setimo ? { setimo: true } : {}) };
 }
 
 /* Falta não abate mais das horas extras nem das guardadas (Guilherme,
@@ -85,5 +89,5 @@ export const periodosDe = competencia => competencia === '2026-12-01' ? [
 /** Minutos a pagar (a 100%) num descanso trabalhado. */
 export function minutosDoDescanso(trabalhado, minDia = MIN_DIA, corte = CORTE) {
   if (!trabalhado) return 0;
-  return trabalhado >= minDia * corte ? Math.max(trabalhado, minDia) : trabalhado;
+  return trabalhado >= minDia * corte ? minDia + Math.max(0, trabalhado - EXTRA_APOS) : trabalhado;
 }

@@ -758,3 +758,6 @@
 .rel-caixa { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 13px; height: 13px; border: 1.2px solid #51534A; border-radius: 2px; background: #fff; color: #51534A; font-size: 11px; font-weight: 700; line-height: 1; vertical-align: middle; overflow: hidden; }
 .rel-ip { font-size: 13px !important; }
 .rel-ip small { display: block; font-size: 7.5px; font-weight: 400; letter-spacing: 0; line-height: 1.2; }
+/* Excedente em cinza (23/12/2026, pedido dele): folha complementar e Relatório 2 */
+.rel-tabela.rel-compl th.rel-exc, .rel-cinza .rel-tabela th { background: #51534A !important; color: #fff !important; }
+.rel-tabela.rel-compl td.rel-exc { background: #EFEFED !important; }

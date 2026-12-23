@@ -15,7 +15,7 @@
 
 'use strict';
 
-import { vale as escalaNova, minutosDoDescanso, MIN_DIA, CORTE } from './jornada-escala.js';
+import { vale as escalaNova, minutosDoDescanso, MIN_DIA, CORTE, EXTRA_APOS } from './jornada-escala.js';
 
 // ------------------------------------------------------------------
 // Conversões. O sistema guarda SEMPRE minutos. Decimal e h:mm são
@@ -222,15 +222,15 @@ export function apurarDia(e) {
     }
   } else if (situacao === 'DESCANSO TRABALHADO') {
     // Descanso trabalhado sem troca (23/12/2026): menos de 60% do dia paga as
-    // horas; de 60% para cima, o dia inteiro; o que passar do dia soma.
+    // horas; de 60% para cima, o dia inteiro; o que passar de 8 h soma.
     const { minDia, corte } = e.descanso;
     const pagar = minutosDoDescanso(minTrabalhados, minDia, corte);
     minExtra100 = pagar + heEspecial;
     if (minTrabalhados > 0) linhas.push(minTrabalhados < minDia * corte
       ? `Menos de ${corte * 100}% do dia (${minParaHHMM(minDia * corte)}) → paga as horas: ${minParaHHMM(pagar)} a 100%`
-      : minTrabalhados < minDia
+      : minTrabalhados <= EXTRA_APOS
         ? `${corte * 100}% do dia ou mais → dia inteiro dobrado: ${minParaHHMM(pagar)} a 100% (trabalhou ${minParaHHMM(minTrabalhados)})`
-        : `Dia dobrado${minTrabalhados > minDia ? ` + ${minParaHHMM(minTrabalhados - minDia)} extra` : ''}: ${minParaHHMM(pagar)} a 100%`);
+        : `Dia dobrado + ${minParaHHMM(minTrabalhados - EXTRA_APOS)} extra: ${minParaHHMM(pagar)} a 100%`);
     if (heEspecial > 0) linhas.push(`Hora extra especial: ${minParaHHMM(heEspecial)} a 100%`);
   } else if (situacao === 'DOMINGO' || situacao === 'FERIADO') {
     // 5b. Domingo e feriado: TODO o tempo trabalhado é extra (RN-15/RN-16).
