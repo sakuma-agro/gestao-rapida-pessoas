@@ -2170,7 +2170,7 @@ function desenharRelatorios() {
     conf: [
       { k: 'mes', nome: 'Horas extras por mês', desc: 'Uma coluna por mês do fato — mostra o boletim atrasado no mês em que aconteceu', html: () => rel.relatorioPorMes(comp(), dest()) },
       { k: 'ftot', nome: 'Faltas totais', desc: 'Todas as faltas do mês, inclusive as compensadas por horas extras', html: () => rel.relatorioFaltas(comp(), dest(), { totais: true }) },
-      { k: 'compl', nome: 'Relatório Horas Extras — folha mensal e complementar', desc: 'O mesmo Relatório Horas Extras, com o excedente separado para a folha complementar e o total do mês', html: () => rel.relatorioDP(comp(), dest(), { complementar: true }) },
+      { k: 'compl', nome: 'Relatório Horas Extras — folha mensal e complementar', desc: 'O mesmo Relatório Horas Extras, com o excedente separado para a folha complementar', html: () => rel.relatorioDP(comp(), dest(), { complementar: true }) },
       { k: 'regra', nome: 'Relatório 1 — Horas dentro da regra', desc: 'O que está ok: até 10 h por dia e feriado — uso interno', html: () => rel.relatorioDentroDaRegra(comp(), dest()) },
       { k: 'exc', nome: 'Relatório 2 — Excedente da escala', desc: 'O que passou e o que melhorar: mais de 10 h no dia, descanso não dado, 7 dias seguidos e menos de 11 h entre jornadas — uso interno', html: () => rel.relatorioExcecoes(comp(), dest()) },
       { k: 'det', nome: 'Detalhado DP', desc: 'Abertura por percentual, intervalo e déficit', html: () => rel.relatorioDetalhado(comp(), dest()) },

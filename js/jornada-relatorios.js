@@ -161,8 +161,8 @@ export function relatorioAntesRegistro(competencia, destinoId) {
    16 a 31. Sem `periodo`, vêm os dois, um depois do outro. Adicionais e saldo
    devedor são do mês: só no segundo, para não pagar nem descontar em dobro. */
 /* `complementar` (23/12/2026): mesmo relatório, com as horas abertas em folha
-   mensal (dentro da regra) e folha complementar (excedente), sempre com o total
-   do mês no mesmo documento. A folha complementar é oficial, informada no eSocial. */
+   mensal (dentro da regra) e folha complementar (excedente), sempre as duas no
+   mesmo documento: o DP recebe o mês completo. Sem subtotal nem total (pedido dele). A folha complementar é oficial, informada no eSocial. */
 export function relatorioDP(competencia, destinoId, { antes = false, periodo = null, complementar = false } = {}) {
   const partes = antes ? null : escala.periodosDe(competencia);
   if (partes && !periodo) return partes.map((p, i) => {
@@ -195,17 +195,16 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
   }
   paginas.sort((a, b) => (a.k === 'sem') - (b.k === 'sem') || a.k.localeCompare(b.k));
 
-  // I e P com caixinha e legenda em cima (23/12/2026, pedido dele). De 01 a 15/12
+  // I e P com caixinha e o nome por extenso, pequeno, no cabeçalho (23/12/2026, pedido dele). De 01 a 15/12
   // os adicionais não se aplicam (são do mês, saem no segundo): traço, não caixa vazia.
   const caixa = sim => primeira ? '—' : `<span class="rel-caixa">${sim ? '✓' : ''}</span>`;
-  const legenda = !complementar ? '' : `<p class="rel-legenda"><b>I</b> = Insalubridade &nbsp;·&nbsp; <b>P</b> = Periculosidade 30% &nbsp;·&nbsp; <span class="rel-caixa">✓</span> pagar &nbsp;·&nbsp; <span class="rel-caixa"></span> não tem</p>`;
   const tabela = g => `
       ${blocoEmp(g.rotulo)}
       <table class="rel-tabela rel-tabela-dp rel-he${complementar ? ' rel-compl' : ''}">
-        ${complementar ? `<colgroup><col style="width:21%">${[6, 6, 7.5, 6, 6, 7.5, 7, 4, 4, 6, 6, 6, 7].map(w => `<col style="width:${w}%">`).join('')}</colgroup>
-          <thead><tr><th rowspan="2">Funcionário</th><th class="rel-c" colspan="3">Folha mensal<br><span style="font-weight:400">dentro da regra</span></th>
-          <th class="rel-c" colspan="3">Folha complementar<br><span style="font-weight:400">excedente</span></th>${['Total de horas', 'I', 'P', 'Faltas justif.', 'Faltas não just.', 'Atest. (dias)', 'Saldo devedor'].map(t => `<th class="rel-c" rowspan="2">${t}</th>`).join('')}</tr>
-          <tr>${['50%', '100%', 'Subtotal', '50%', '100%', 'Subtotal'].map(t => `<th class="rel-c">${t}</th>`).join('')}</tr></thead>` : `<thead><tr>
+        ${complementar ? `<colgroup><col style="width:19%">${[8, 8, 8, 8, 8, 8, 8, 8, 8, 9].map(w => `<col style="width:${w}%">`).join('')}</colgroup>
+          <thead><tr><th rowspan="2">Funcionário</th><th class="rel-c" colspan="2">Folha mensal<br><span style="font-weight:400">dentro da regra</span></th>
+          <th class="rel-c" colspan="2">Folha complementar<br><span style="font-weight:400">excedente</span></th><th class="rel-c" colspan="2">A pagar</th>${['Faltas justif.', 'Faltas não just.', 'Atest. (dias)', 'Saldo devedor'].map(t => `<th class="rel-c" rowspan="2">${t}</th>`).join('')}</tr>
+          <tr>${['50%', '100%', '50%', '100%'].map(t => `<th class="rel-c">${t}</th>`).join('')}<th class="rel-c rel-ip">I<small>Insalubridade</small></th><th class="rel-c rel-ip">P<small>Periculosidade</small></th></tr></thead>` : `<thead><tr>
           <th>Funcionário</th>${antes ? '<th class="rel-c" title="Dias com lançamento de segunda a sábado, fora feriado, falta e atestado">Diárias</th>' : ''}<th class="rel-c">Horas extras 50%</th><th class="rel-c">Horas extras 100%<br><span style="font-weight:400">descanso e feriado</span></th><th class="rel-c">Total de horas</th>
           <th class="rel-c rel-justo">Insalubridade</th><th class="rel-c rel-justo">Periculosidade 30%</th>
           <th class="rel-c">Faltas justif.</th><th class="rel-c">Faltas não justif.</th><th class="rel-c" title="Dias com boletim do tipo Atestado no período">Atestado (dias)</th>
@@ -217,8 +216,8 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
           return `<tr>
           <td>${esc(l.nome)}${per ? `<br><span class="rel-mini rel-obs">${esc(per)}</span>` : ''}</td>
           ${antes ? `<td class="rel-c"><b>${l.diarias || ''}</b></td>` : ''}${complementar
-            ? (s => [s.d50, s.d100, s.d50 + s.d100, s.x50, s.x100, s.x50 + s.x100].map((v, i) => `<td class="rel-c">${i % 3 === 2 ? `<b>${h(v)}</b>` : h(v)}</td>`).join(''))(separarExcedente(l, competencia, c.parte))
-            : `<td class="rel-c">${h(l.minPagar50)}</td><td class="rel-c">${h(l.minPagar100)}</td>`}<td class="rel-c"><b>${h(l.minExtraPagar)}</b></td>
+            ? (s => [s.d50, s.d100, s.x50, s.x100].map(v => `<td class="rel-c">${h(v)}</td>`).join(''))(separarExcedente(l, competencia, c.parte))
+            : `<td class="rel-c">${h(l.minPagar50)}</td><td class="rel-c">${h(l.minPagar100)}</td><td class="rel-c"><b>${h(l.minExtraPagar)}</b></td>`}
           <td class="rel-c">${complementar ? caixa(l.insalubridadePagar) : l.insalubridadePagar && !primeira ? 'PAGAR' : ''}</td>
           <td class="rel-c">${complementar ? caixa(l.periculosidade) : l.periculosidade && !primeira ? 'PAGAR' : ''}</td>
           <td class="rel-c">${Math.max(0, l.faltasJ.length - l.faltasJComp.length) || ''}${l.faltasJDesc.length ? `<br><span class="rel-mini">${l.faltasJDesc.length} a descontar</span>` : ''}</td>
@@ -234,7 +233,7 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
   const nota = () => '';
 
   const notaParte = primeira ? '<p class="rel-nota">Insalubridade, periculosidade e saldo devedor são do mês inteiro e estão no relatório de 16 a 31/12.</p>' : '';
-  const notaCompl = complementar ? '<p class="rel-nota">Folha mensal: horas extras até 10 h por dia e feriado. Folha complementar: horas acima de 10 h no dia e descanso trabalhado. As duas são da mesma competência e formam o total de horas do mês; a complementar é oficial, com encargos e eSocial.</p>' : '';
+  const notaCompl = complementar ? '<p class="rel-nota">Folha mensal: horas extras até 10 h por dia e feriado. Folha complementar: horas acima de 10 h no dia e descanso trabalhado. As duas são da mesma competência e, juntas, são todas as horas extras do período; a complementar é oficial, com encargos e eSocial.</p>' : '';
   const notaAntes = antes ? `<p class="rel-nota">Só os dias trabalhados antes da data do registro (admissão). A partir do registro, as horas estão no Relatório Horas Extras. Diárias: dias com lançamento de segunda a sábado — domingo e feriado entram inteiros nas horas extras; falta e atestado não contam.</p>` : '';
 
   if (!paginas.length) return documentoDP({
@@ -248,7 +247,7 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
     classe: 'rel-paisagem' + (i ? ' folha2' : ''),
     pagina: `${p.k === 'sem' ? 'sem CAEPF' : `CAEPF ${p.k.slice(0, 3)}.${p.k.slice(3)}`}${paginas.length > 1 ? ` · folha ${i + 1} de ${paginas.length}` : ''}`,
     versao: comp?.versao || 1,
-    corpo: legenda + p.grupos.map(tabela).join('') + nota(p.grupos.flatMap(g => g.linhas)) + notaAntes + notaParte + notaCompl,
+    corpo: p.grupos.map(tabela).join('') + nota(p.grupos.flatMap(g => g.linhas)) + notaAntes + notaParte + notaCompl,
     assinaturas: assinaturasDP,
   })).join('');
 }
