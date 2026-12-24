@@ -81,6 +81,9 @@ export const TABELAS = {
      (turmeiro, fretes) e o cadastro de quem paga / quem recebe. */
   rsPartes:       'jor_rs_partes',
   rsRecibos:      'jor_recibos_servico',
+  /* Escala de descansos (24/12/2026): uma linha por fazenda e período, com o
+     mínimo por dia, a equipe e os descansos. É planejamento: não paga nada. */
+  escalas:        'jor_escala_descansos',
 };
 
 /* Leituras de apoio que não são tabela própria: as faltas de todo o histórico
@@ -324,6 +327,28 @@ export async function boletinsDoPeriodo(ini, fim) {
     return soMeuDp(await todas(() => c.from(TABELAS.boletins).select(campos)
       .gte('data_fato', ini).lte('data_fato', fim).order('data_fato')));
   } catch { return local(); }
+}
+
+/** Escalas de descansos (24/12/2026). Sem rede, fica o que está no aparelho. */
+export async function carregarEscalas() {
+  if (!estado.cliente || !estado.sessao) return dados.escalas;
+  await enviarFila().catch(() => {});
+  const r = await estado.cliente.from(TABELAS.escalas).select('*').eq('ativo', true).order('inicio', { ascending: false });
+  if (r.error) throw r.error;
+  dados.escalas = comBase(r.data);
+  salvarCache();
+  return dados.escalas;
+}
+
+/** Dias com atividade da pessoa na Programação Campo. Quem não tem essa área
+    não enxerga as atividades: a escala sai sem elas (ok = false). */
+export async function atividadesCampo(ini, fim) {
+  if (!estado.cliente || !estado.sessao) return { ok: false, lista: [] };
+  try {
+    const r = await estado.cliente.schema('programacao').from('atividades').select('data,operador_id')
+      .eq('ativo', true).not('operador_id', 'is', null).gte('data', ini).lte('data', fim);
+    return r.error ? { ok: false, lista: [] } : { ok: true, lista: r.data };
+  } catch { return { ok: false, lista: [] }; }
 }
 
 /** Boletins de um período com o tipo do dia (Descansos da semana, 23/12/2026). */

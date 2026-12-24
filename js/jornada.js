@@ -21,6 +21,7 @@ import * as rsv from './recibo-servico.js';
 import * as hol from './jornada-holerite.js';
 import * as escala from './jornada-escala.js';
 import { acertarSemana, fraseDoAcerto, desenharDescansos, limparDescansos } from './jornada-descanso.js';
+import { desenharEscala, limparEscala } from './jornada-escala-tela.js';
 import { podeTela, acesso } from './acesso.js';
 import { SENHA_SALARIO } from './rh-salarios.js';
 
@@ -111,6 +112,7 @@ export async function abrirJornada(tela) {
   if (tela === 'jorBoletins')     desenharBoletins();
   if (tela === 'jorExtras')       desenharExtras();
   if (tela === 'jorDescansos')    desenharDescansos(aviso);
+  if (tela === 'jorEscala')       desenharEscala(aviso);
   if (tela === 'jorFechamento')   desenharFechamento();
   if (tela === 'jorHistorico')    desenharHistorico();
   if (tela === 'jorAbatimento')   desenharAbatimento();
@@ -124,6 +126,7 @@ export function limparJornada() {
   fer.limparFerias();
   bol.limparBoletins();
   limparDescansos();
+  limparEscala();
   docm.limparDocumentos();
   tk.limparTicket();
   estadoTela.competencia = jd.competenciaAtual();
@@ -2444,5 +2447,5 @@ export function ligarJornada(navegar) {
 }
 
 const telaAtual = () =>
-  ['jorPainel','jorLancar','jorBoletins','jorExtras','jorDescansos','jorAbatimento','jorFechamento','jorHistorico','jorRelatorios','jorConfig']
+  ['jorPainel','jorLancar','jorBoletins','jorExtras','jorDescansos','jorEscala','jorAbatimento','jorFechamento','jorHistorico','jorRelatorios','jorConfig']
     .find(t => !$('tela' + t.charAt(0).toUpperCase() + t.slice(1))?.hidden) || 'jorPainel';
