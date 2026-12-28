@@ -28,6 +28,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
   .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const limpo = s => String(s || '').trim();
+// a frase às vezes vem colada já com aspas; o app põe as dele
+const semAspas = f => limpo(f).replace(/^["“”\s]+|["“”\s]+$/g, '');
 const semAcento = s => limpo(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export const TELAS_REUNIAO = ['reuSemana', 'reuFrases', 'reuResp', 'reuAtiv'];
@@ -217,6 +219,10 @@ async function salvarRodizio(parcial) {
 
 /* ---------------- tela principal (áreas) ---------------- */
 
+/** Texto da frase para mandar no grupo (28/12/2026). No WhatsApp, *asterisco* é negrito e _sublinhado_ é itálico. */
+export const textoFraseWhatsapp = (frase, autor) =>
+  `💬 *Frase da semana*\n\n_“${semAspas(frase).replace(/\s*\n\s*/g, ' ')}”_${autor ? `\n\n— ${autor}` : ''}`;
+
 let pintarInicio = null;
 /** Cartão da frase da semana ao lado do "Boa tarde, …". */
 export function desenharFraseInicio(alvo, { abrir } = {}) {
@@ -226,14 +232,18 @@ export function desenharFraseInicio(alvo, { abrir } = {}) {
   const pintar = () => {
     const s = segundaDe();
     const reg = semanaReg(s);
-    const frase = limpo(reg?.frase);
+    const frase = semAspas(reg?.frase);
     if (!frase) { alvo.hidden = true; alvo.innerHTML = ''; return; }
     const autor = limpo(reg?.autor_nome) || responsavelFrase(s).pessoa?.nome || '';
     alvo.hidden = false;
     alvo.innerHTML = `
-      <div class="reu-ini-rot">${icone('aspas')} Frase da semana</div>
+      <div class="reu-ini-rot">${icone('aspas')} Frase da semana
+        <button type="button" class="reu-ini-zap" title="Enviar a frase no WhatsApp"><img class="ic-zap" src="img/whatsapp.png" alt="">Enviar</button></div>
       <blockquote class="reu-ini-frase">“${esc(frase)}”</blockquote>
       ${autor ? `<div class="reu-ini-autor">— ${esc(autor)}</div>` : ''}`;
+    // abre o WhatsApp com o texto pronto; o grupo quem escolhe é a pessoa
+    alvo.querySelector('.reu-ini-zap').onclick = () =>
+      window.open('https://wa.me/?text=' + encodeURIComponent(textoFraseWhatsapp(frase, autor)), '_blank', 'noopener');
   };
   if (pintarInicio) ouvintes.delete(pintarInicio);
   pintarInicio = pintar;
@@ -531,7 +541,7 @@ function telaFrases(sec) {
       ${lista.length ? `<div class="reu-frases">${lista.map(r => `
         <div class="reu-fr">
           <div class="reu-fr-data">${br(r.semana)}</div>
-          <blockquote>“${esc(r.frase)}”</blockquote>
+          <blockquote>“${esc(semAspas(r.frase))}”</blockquote>
           <div class="reu-fr-autor">— ${esc(r.autor_nome || '')}</div>
         </div>`).join('')}</div>`
         : `<p class="dica">${b ? 'Nenhuma frase encontrada.' : 'Nenhuma frase guardada ainda. Cadastre a primeira em “Esta semana”.'}</p>`}
@@ -714,7 +724,7 @@ function telaAtiv(sec, pode) {
 export function resumoSemana() {
   const s = segundaDe();
   const reg = semanaReg(s);
-  const frase = limpo(reg?.frase);
+  const frase = semAspas(reg?.frase);
   const resp = responsavelFrase(s).pessoa;
   return { semana: s, faixa: faixaSemana(s), frase, autor: limpo(reg?.autor_nome) || resp?.nome || '', resp,
     escala: escalaDaSemana(s).filter(e => e.pessoa), podeFrase: podeTela('reuSemana') };

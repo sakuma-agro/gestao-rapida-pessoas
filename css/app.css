@@ -2148,6 +2148,11 @@ body.ce-apr-aberto{overflow:hidden}
 .reu-ini-frase{margin:3px 0 0;font-size:13.5px;line-height:1.35;font-weight:500;
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .reu-ini-autor{font-size:12px;margin-top:1px}
+/* Enviar a frase no WhatsApp (28/12/2026, pedido dele) */
+.reu-ini-zap{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;font-weight:600;letter-spacing:0;
+  text-transform:none;color:var(--texto);background:var(--papel);border:1px solid var(--linha);border-radius:999px;padding:4px 11px;cursor:pointer}
+.reu-ini-zap .ic-zap{width:15px;height:15px;margin:0}
+.reu-ini-zap:hover{border-color:var(--verde);background:var(--verde-fundo)}
 
 /* Certificação: submódulo em foco no lugar do botão verde (26/10/2026) */
 #navModulos .foco-oculto{display:none !important}
