@@ -37,6 +37,8 @@ export function pacotesDoDia(tarefas, t) {
 /* Anomalias na folha da Matriz (23/12/2026, pedido dele): só a quantidade, com insumos e
    normais. Quem lança separa esses boletins em outro pacote, para o dia seguinte de manhã.
    O operador e o que foi ficam no pacote, dentro do Rastro. */
+/* A folha tem 275 mm, e não os 297 do A4, para caber numa página só também quando a
+   impressora está em papel Carta (279 mm) — saía o pé numa 2ª folha (28/12/2026). */
 const LINHA_VAZIA = '<tr><td></td><td></td><td></td><td></td></tr>';
 
 export function htmlEtiqueta({ rec, linhas, principal, qc }, { numero, qr, base }) {
@@ -49,34 +51,34 @@ export function htmlEtiqueta({ rec, linhas, principal, qc }, { numero, qr, base 
       <td class="cod">${(x.t && nro(x.t)) || (x.vazio ? '—' : '# <i></i>')}</td><td>${v(n)}</td><td>${v(i)}</td><td>${v(x.t || x.vazio ? n + i : '')}</td>
       <td>${x.vazio ? '—' : `<span class="q">${feito ? '✓' : ''}</span>`}</td></tr>`;
   };
-  const [a, m, d] = rec.split('-');
+  const [a, m, d] = rec.split('-'), muitas = linhas.length > 4;
   const quando = t => `<div><b>${t}</b><p>Data: ____ / ____ / ______</p><p>Horário: ____ : ____</p></div>`;
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Etiqueta pacote boletim ${d}-${m}-${a}</title><style>
 @page{size:A4 portrait;margin:0}*{box-sizing:border-box}
 body{margin:0;background:#e9ebe6;font-family:Arial,Helvetica,sans-serif;color:#51534A}
 .bar{text-align:center;padding:10px}.bar button{font:bold 16px Arial;padding:10px 22px;border:0;border-radius:8px;background:#84BD00;color:#1B232B;cursor:pointer}
-.f{width:210mm;height:296mm;overflow:hidden;margin:0 auto;background:#fff;padding:10mm 12mm 7mm;display:flex;flex-direction:column;gap:4mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-header{display:flex;justify-content:space-between;align-items:center;border-bottom:1.2mm solid #84BD00;padding-bottom:2.5mm}
+.f{width:210mm;height:275mm;overflow:hidden;break-inside:avoid;margin:0 auto;background:#fff;padding:8mm 12mm 4mm;display:flex;flex-direction:column;gap:${muitas ? 2.2 : 3}mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1.2mm solid #84BD00;padding-bottom:2mm}
 header .lg{height:19mm}header div{text-align:center;font-size:12pt}header div b{display:block;font-size:18pt;color:#744F28}
-.qr{width:29mm;text-align:center;font-size:8pt}.qr svg{width:27mm;height:27mm;display:block;margin:0 auto}
-.cima{display:grid;grid-template-columns:1fr 1fr 1fr;border:.5mm solid #744F28}.cima div{padding:2.5mm 4mm;border-left:.5mm solid #744F28}.cima div:first-child{border:0}
+.qr{width:29mm;text-align:center;font-size:8pt}.qr svg{width:25mm;height:25mm;display:block;margin:0 auto}
+.cima{display:grid;grid-template-columns:1fr 1fr 1fr;border:.5mm solid #744F28}.cima div{padding:1.8mm 4mm;border-left:.5mm solid #744F28}.cima div:first-child{border:0}
 .cima small{display:block;font-size:10.5pt}.cima b{font-size:32pt;color:#744F28;line-height:1.1;white-space:nowrap}
 h2{font-size:13.5pt;color:#744F28;margin:0 0 1.5mm}table{width:100%;border-collapse:collapse}
 td,th{border:.35mm solid #51534A;text-align:center;padding:1mm 1.5mm}th{background:#744F28;color:#fff;font-size:10.5pt}
-td{height:${linhas.length > 4 ? 12 : 17}mm;font-size:18pt}tr:nth-child(odd) td{background:#F1F8E0}
-.o{width:12mm;font-weight:bold;color:#744F28}.nm{text-align:left;padding-left:3mm;width:64mm}.nm small{display:block;font-size:10pt;margin-top:.6mm}
+td{height:${muitas ? 10.5 : 14.5}mm;font-size:${muitas ? 14 : 18}pt}tr:nth-child(odd) td{background:#F1F8E0}
+.o{width:12mm;font-weight:bold;color:#744F28}.nm{text-align:left;padding-left:3mm;width:64mm}.nm small{display:block;font-size:10pt;margin-top:${muitas ? 0 : .6}mm}
 .cod{font-weight:bold;width:32mm;white-space:nowrap}td i{display:inline-block;width:11mm;height:7mm;border-bottom:.35mm solid #51534A}.cod i{width:19mm}
 .q{display:inline-block;width:9.5mm;height:9.5mm;line-height:8.4mm;font-size:17pt;border:.7mm solid #51534A;background:#fff;vertical-align:middle;flex:none}
-.p{display:flex;align-items:center;gap:4mm;font-size:13pt;border:.35mm solid #51534A;padding:1.8mm 4mm}.p+.p{border-top:0}
+.p{display:flex;align-items:center;gap:4mm;font-size:13pt;border:.35mm solid #51534A;padding:${muitas ? 1 : 1.5}mm 4mm}.p+.p{border-top:0}
 .h{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.h>div{border:.5mm solid #744F28;padding:3mm 4mm;font-size:12.5pt}
 .h b{display:block;color:#744F28;font-size:13.5pt;margin-bottom:4.5mm}.h p{margin:0 0 3.5mm;white-space:nowrap}.h p:last-child{margin:0}
 .an{flex:1;min-height:0;display:flex;flex-direction:column}.an table{flex:1}.an td{height:auto;background:#fff!important}.an th{height:7mm}
-.h.h3{grid-template-columns:1fr 1fr 1fr;gap:3mm}.h3>div{padding:2.5mm 3mm;font-size:12pt}.h3 b{margin-bottom:3.5mm}.h3 .tg{background:#F1F8E0}.tg p{font-size:14pt;margin-bottom:2mm}.tg small{font-size:9.5pt;display:block}
+.h.h3{grid-template-columns:1fr 1fr 1fr;gap:3mm}.h3>div{padding:2.5mm 3mm;font-size:12pt}.h3 b{margin-bottom:2.5mm}.h3 .tg{background:#F1F8E0}.tg p{font-size:14pt;margin-bottom:2mm}.tg small{font-size:9.5pt;display:block}
 /* de quais dias são os boletins da pasta (23/12/2026, igual à etiqueta antiga de papel) */
 .ds{display:flex;justify-content:space-between;align-items:center;border:.5mm solid #744F28;border-top:0;padding:2mm 4mm;font-size:12.5pt}.ds b{color:#744F28}
 .ds span{display:flex;align-items:center;gap:1.6mm;font-weight:bold}.ds i{width:6mm;height:6mm;border:.6mm solid #51534A;background:#fff}
-.an.res table{flex:none}.res td{height:15mm;width:33.33%}.res .tt{background:#DCE9B8!important}.res .p{margin-top:3mm}
-footer{text-align:center}footer img{height:9mm}
+.an.res table{flex:none}.res td{height:${muitas ? 11 : 13}mm;width:33.33%}.res .tt{background:#DCE9B8!important}.res .p{margin-top:2mm}
+footer{text-align:center;margin-top:auto}footer img{height:9mm}
 @media print{body{background:#fff}.bar{display:none}}
 </style></head><body><div class="bar"><button onclick="window.print()">Imprimir</button></div><div class="f">
 <header><img class="lg" src="${base}img/sakuma-logo.png" alt="SAKUMA"><div><b>PACOTE DE BOLETINS</b>${qc ? 'Controle da Quebra Cocão' : 'Roteiro de lançamento'}</div>${qr ? `<span class="qr">${qr}Abrir no Rastro</span>` : '<span class="qr"></span>'}</header>
