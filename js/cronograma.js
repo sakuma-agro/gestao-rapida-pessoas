@@ -1451,6 +1451,7 @@ const est = {
   visao: 'quadrosem',
   qsPes: ler('gr.cronograma.qsPes', ''),
   qsModo: ler('gr.cronograma.qsModo', 'semana'),
+  qsBusca: '',   // Quadro da semana: o que foi digitado em "Pesquisar" (não guarda)
   qsAnoF: ler('gr.cronograma.qsAnoF', 'todas'),   // Ano: todas | feitas | afazer | atrasadas
   qsDia: ler('gr.cronograma.qsDia', true),   // Quadro da semana: diárias à mostra
   tpMostra: 'ativas', smDia: false, smSem: false,
@@ -1478,9 +1479,9 @@ export function abrirCronograma(el) {
     if (est.visao === 'frase' && fraseMexida()) return;   // não apaga a frase que está sendo escrita
     if (qsArr) return;   // arrastando um post-it no Quadro da semana
     if (est.visao === 'compras') return;   // a aba Compras se redesenha sozinha (js/compras.js) — não apaga o que está sendo digitado
-    const b = document.activeElement?.id === 'crBusca' ? $('crBusca') : null, pos = b?.selectionStart;
+    const id = ['crBusca', 'qsBusca'].find(k => document.activeElement?.id === k), pos = id && $(id).selectionStart;
     desenhar();
-    if (b && $('crBusca')) { $('crBusca').focus(); try { $('crBusca').setSelectionRange(pos, pos); } catch {} }
+    if (id && $(id)) { $(id).focus(); try { $(id).setSelectionRange(pos, pos); } catch {} }
   }); }
   desenhar();
   carregarCronograma();
@@ -1952,7 +1953,17 @@ function qsFuturas(P, tem) {
    Cada post-it cai em um só, e as três somam o Todas; bloqueada conta em A fazer. */
 const QS_ANOF = [['todas', 'Todas'], ['feitas', 'Concluídas'], ['afazer', 'A fazer'], ['atrasadas', 'Atrasadas']];
 const qsAnoTipo = i => i.sit === 'feito' ? 'feitas' : atrasado(i) ? 'atrasadas' : 'afazer';
+/* Pesquisa do quadro (28/12/2026, pedido dele: "um filtro para digitar o nome da
+   tarefa"): só pelo que se lê no post-it — nome, nº ou código —, sem ligar para
+   acento nem maiúscula. Vale para o período e as pessoas que estão na tela. */
+function qsBate(it, q) {
+  const n = limpo(q).replace(/^#/, '');
+  if (/^\d+$/.test(n) && String(numDe(it) || '') === n) return true;
+  const txt = norm([it.titulo, it.tarefa?.codigo, QS_CLAUDE[it.tarefa?.claude?.tipo]?.[0]].filter(Boolean).join(' '));
+  return norm(n).split(/\s+/).every(p => txt.includes(p));
+}
 function painelSemana() {
+  const q = limpo(est.qsBusca); let achou = 0;
   const P = qsPer(), sem = P.m === 'semana', ano = P.m === 'ano', H = hoje(), atual = H >= P.ini && H <= P.fim;
   const nCol = P.cols.length + (ano ? 0 : 2);
   const todos = todosItens(), base = todos.filter(i => !i.privada);
@@ -2009,16 +2020,20 @@ function painelSemana() {
   };
   const anoF = ano && QS_ANOF.some(([k]) => k === est.qsAnoF) ? est.qsAnoF : 'todas', anoN = { todas: 0, feitas: 0, afazer: 0, atrasadas: 0 };
   const linhas = pes.map(p => {
-    const l = unicos(base.filter(i => i.resps.includes(p.id)).map(i => i.futura ? i : paraPessoa(i, p.id))).filter(passa);
+    const l = unicos(base.filter(i => i.resps.includes(p.id)).map(i => i.futura ? i : paraPessoa(i, p.id))).filter(i => passa(i) && (!q || qsBate(i, q)));
     const ab = l.filter(i => (ano || i.sit !== 'bloqueado') && i.sit !== 'feito');
     const velhas = atual ? ab.filter(i => i.data < P.ini && i.sit !== 'bloqueado').sort((a, b) => a.data.localeCompare(b.data)) : [];
-    const aberta = est.qsAtr === p.id && velhas.length;
+    const aberta = (q || est.qsAtr === p.id) && velhas.length;   // pesquisando, as atrasadas já vêm abertas
     const bloq = l.filter(i => i.sit === 'bloqueado'), feitas = l.filter(i => i.sit === 'feito');
     const ok = feitas.filter(i => (i.feitaEm || '') >= P.ini && (i.feitaEm || '') <= P.fim).sort((a, b) => b.feitaEm.localeCompare(a.feitaEm) || quandoFez(b, p.id).localeCompare(quandoFez(a, p.id)));
     const doAno = ano ? [...ab, ...feitas].filter(x => qsCol(x, P) >= 0) : [];
     for (const x of doAno) { anoN.todas++; anoN[qsAnoTipo(x)]++; }
     const naCol = i => (ano ? doAno.filter(x => anoF === 'todas' || qsAnoTipo(x) === anoF) : ab).filter(x => qsCol(x, P) === i).sort(ord);
-    const corta = (lst, k, txt) => { const id = `${p.id}|${k}`, tudo = est.qsOk === id; return pilha(tudo ? lst : lst.slice(0, 5), p.id) + (lst.length > 5 ? `<button type="button" class="qs-okm" data-qsok="${esc(id)}">${tudo ? 'Mostrar menos' : `+ ${lst.length - 5} ${txt}`}</button>` : ''); };
+    const corta = (lst, k, txt) => { const id = `${p.id}|${k}`, tudo = !!q || est.qsOk === id; return pilha(tudo ? lst : lst.slice(0, 5), p.id) + (!q && lst.length > 5 ? `<button type="button" class="qs-okm" data-qsok="${esc(id)}">${tudo ? 'Mostrar menos' : `+ ${lst.length - 5} ${txt}`}</button>` : ''); };
+    if (q) {
+      const n = velhas.length + (ano ? 0 : bloq.length + ok.length) + P.cols.reduce((t, c, i) => t + naCol(i).length, 0);
+      achou += n; if (!n) return '';   // quem não tem nada com esse nome sai do quadro
+    }
     return `<tr><td class="qs-p"><b>${esc((p.nome || '').split(' ')[0])}</b>${velhas.length ? `<button type="button" class="qs-atr" data-qsatr="${esc(p.id)}" aria-expanded="${!!aberta}">${velhas.length} atrasada${velhas.length > 1 ? 's' : ''} ${aberta ? '▴' : '▾'}</button>` : ''}</td>
       ${P.cols.map((c, i) => { const it = naCol(i), dn = H >= c.ini && H <= c.fim ? H : c.ini; return `<td class="qs-c${H >= c.ini && H <= c.fim ? ' hj' : ''}${fer(c) ? ' fer' : ''}" data-qsc="${i}" data-qsp="${esc(p.id)}">${P.m === 'mesd' ? porDia(it, c, p) : `${ano ? corta(it, i, 'tarefas') : pilha(it, p.id)}<button type="button" class="qs-mais" data-qsnova="${dn}" data-pid="${esc(p.id)}" title="Nova tarefa aqui" aria-label="Nova tarefa para ${esc(p.nome)} em ${esc(c.nome)}">+</button>`}</td>`; }).join('')}
       ${ano ? '' : `<td class="qs-c bq" data-qsc="bloqueado" data-qsp="${esc(p.id)}">${pilha(bloq, p.id)}</td><td class="qs-c ft" data-qsc="feito" data-qsp="${esc(p.id)}">${corta(ok, 'ok', 'feitas')}</td>`}</tr>
@@ -2029,9 +2044,9 @@ function painelSemana() {
     <div class="qs-top"><span class="qs-modo" role="group" aria-label="Período">${[['semana', 'Semana'], ['mes', 'Mês'], ['mesd', 'Mês detalhado'], ['ano', 'Ano']].map(([k, n]) => `<button type="button" data-qsmodo="${k}" aria-pressed="${P.m === k}">${n}</button>`).join('')}</span>
       <button type="button" class="btn mini" data-qsnav="-1" aria-label="Período anterior">‹</button><b>${P.nome}</b><button type="button" class="btn mini" data-qsnav="1" aria-label="Próximo período">›</button>
       ${atual ? '' : `<button type="button" class="btn mini" data-qsnav="0">Voltar para hoje</button>`}<span class="qs-esp"></span>${ano ? '' : sem ? sw('qsDia', 'Diárias') : sw('qsMDia', 'Diárias') + sw('qsMSem', 'Semanais')}${sw('qsApp', 'Do app')}</div>
-    <div class="qs-top qs-quem" role="group" aria-label="Quem aparece">${[['', 'Quadro da parede'], ['todos', 'Todos'], ...equipe.map(p => [p.id, (p.nome || '').split(' ')[0]])].map(([k, n]) => `<button type="button" class="cr-chip" data-qspes="${esc(k)}" aria-pressed="${(so ? so.id : est.qsPes === 'todos' ? 'todos' : '') === k}">${esc(n)}</button>`).join('')}</div>
+    <div class="qs-top qs-quem" role="group" aria-label="Quem aparece">${[['', 'Quadro da parede'], ['todos', 'Todos'], ...equipe.map(p => [p.id, (p.nome || '').split(' ')[0]])].map(([k, n]) => `<button type="button" class="cr-chip" data-qspes="${esc(k)}" aria-pressed="${(so ? so.id : est.qsPes === 'todos' ? 'todos' : '') === k}">${esc(n)}</button>`).join('')}<span class="qs-esp"></span>${q ? `<span class="qs-achou" role="status">${achou} encontrada${achou === 1 ? '' : 's'}</span>` : ''}<input type="search" id="qsBusca" class="cr-busca" placeholder="🔍 Digite o nome da tarefa" value="${esc(est.qsBusca)}" aria-label="Pesquisar tarefa pelo nome, número ou código" autocomplete="off"></div>
     ${ano ? `<div class="qs-top qs-anof" role="group" aria-label="Mostrar no ano">${QS_ANOF.map(([k, n]) => `<button type="button" class="cr-chip an-${k}" data-qsanof="${k}" aria-pressed="${anoF === k}">${n} <b>${anoN[k]}</b></button>`).join('')}</div>` : ''}
-    <div class="qs-rol"><table class="qs-t"><thead><tr><th class="qs-p"></th>${P.cols.map(c => { const hj = H >= c.ini && H <= c.fim, f = fer(c); return `<th class="${hj ? 'hj' : ''}">${c.nome}<small>${[c.sub, hj ? (sem ? 'hoje' : 'agora') : '', f ? esc(f.titulo.replace(/^Feriado:\s*/, '')) : ''].filter(Boolean).join(' · ')}</small></th>`; }).join('')}${ano ? '' : '<th class="bq">BLOQUEADO</th><th class="ft">FEITO</th>'}</tr></thead><tbody>${linhas}</tbody></table></div>
+    <div class="qs-rol"><table class="qs-t"><thead><tr><th class="qs-p"></th>${P.cols.map(c => { const hj = H >= c.ini && H <= c.fim, f = fer(c); return `<th class="${hj ? 'hj' : ''}">${c.nome}<small>${[c.sub, hj ? (sem ? 'hoje' : 'agora') : '', f ? esc(f.titulo.replace(/^Feriado:\s*/, '')) : ''].filter(Boolean).join(' · ')}</small></th>`; }).join('')}${ano ? '' : '<th class="bq">BLOQUEADO</th><th class="ft">FEITO</th>'}</tr></thead><tbody>${linhas || (q ? `<tr><td class="qs-nada" colspan="${nCol + 1}"><b>Nenhuma tarefa com "${esc(q)}" aqui.</b><br>Tente outra palavra, toque em Todos ou troque para Mês ou Ano.</td></tr>` : '')}</tbody></table></div>
     <p class="cr-sub">${[['diaria', 'Diária'], ['semanal', 'Semanal'], ['mensal', 'Mensal'], ['avulsa', 'Avulsa (não repete)'], ['outras', 'Trimestral, semestral, anual'], ...(est.qsApp ? [['app', 'Do app']] : [])].filter(([k]) => !ano || (k !== 'diaria' && k !== 'semanal')).map(([k, t]) => `<span class="qs-l f-${k}"></span> ${t}`).join(' ')} <span class="qs-l atr"></span> Borda vermelha: atrasada</p>
     <p class="cr-sub">${ano ? 'Diárias e semanais não aparecem no ano. ' : ''}Marque a caixinha para concluir; o 🔒 bloqueia e pergunta o motivo. Toque no post-it para abrir a tarefa; no computador, arraste para mudar a data ou a pessoa.</p>
   </div>`;
@@ -2104,6 +2119,16 @@ function ligarSemana() {
     est.qsRef = !n ? '' : m === 'semana' ? addDias(qsSeg(), 7 * n) : m === 'mes' || m === 'mesd' ? addMeses(qsRef().slice(0, 8) + '01', n) : `${Number(qsRef().slice(0, 4)) + n}-01-01`;
     desenhar();
   });
+  const bu = $('qsBusca'); let tmBu = null;
+  if (bu) {
+    const vai = () => { clearTimeout(tmBu); tmBu = setTimeout(() => {
+      if (!bu.isConnected) return;   // a tela já se redesenhou com o que foi digitado
+      const pos = bu.selectionStart, foco = document.activeElement === bu; desenhar();
+      const b = $('qsBusca'); if (b && foco) { b.focus(); try { b.setSelectionRange(pos, pos); } catch {} }
+    }, 250); };
+    bu.oninput = e => { est.qsBusca = bu.value; if (!e.isComposing) vai(); };
+    bu.addEventListener('compositionend', () => { est.qsBusca = bu.value; vai(); });   // acento no celular
+  }
   r.querySelectorAll('[data-qspes]').forEach(b => b.onclick = () => { est.qsPes = b.dataset.qspes; est.qsAtr = est.qsOk = ''; gravarLocal('gr.cronograma.qsPes', est.qsPes); desenhar(); });
   r.querySelectorAll('[data-qsanof]').forEach(b => b.onclick = () => { est.qsAnoF = b.dataset.qsanof; est.qsOk = ''; gravarLocal('gr.cronograma.qsAnoF', est.qsAnoF); desenhar(); });
   r.querySelectorAll('[data-qsmodo]').forEach(b => b.onclick = () => {
