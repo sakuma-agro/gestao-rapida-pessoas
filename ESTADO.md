@@ -47,6 +47,7 @@ Cada login vê só as áreas liberadas para ele (área **LOP - Principal → Usu
 - **Banco acordado:** o GitHub faz uma leitura no banco a cada 2 dias (`.github/workflows/manter-banco-ativo.yml`). A chave fica no secret `SUPABASE_ANON_KEY` do repositório.
 - **Backup diário no Drive:** todo dia às 3h o próprio banco dispara a função `backup-drive`. Ela salva na pasta **Backup LOP** do Drive da escritoriosakuma1@gmail.com os dados (`.json`), a estrutura (`-esquema.sql`) e as fotos e anexos novos. Guarda 30 dias. Cada execução fica registrada na tabela `backup_execucoes`.
 - **Aviso:** se o banco não responder, ou se o último backup tiver mais de 2 dias, a rotina do GitHub fica vermelha e o GitHub manda e-mail.
+- **Tarefas agendadas Claude (Rastro):** uma tarefa agendada do Claude grava de hora em hora (seg a sex, 6h às 18h) a situação das tarefas do escritório em `cron_config`, chave `claude_agendadas`. A aba só mostra (`js/claude-agendadas.js`).
 - **Atualização do app:** quando sai versão nova, aparece a faixa "Tem atualização — toque para recarregar". Nada recarrega sozinho.
 
 ## Como publicar

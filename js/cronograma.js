@@ -47,6 +47,7 @@ import { resumoSemana, marcarAtividadeSemana, salvarFraseSemana, aoMudarReuniao,
 import { abrirCompras, carregarCompras, pedidosAbertos, ehComprador, URG as URG_CMP, svgQr } from './compras.js';
 import { imprimirEtiqueta } from './pacote-etiqueta.js';
 import { imprimirAnomalias } from './etiquetas-anomalia.js';
+import { painelAgendadas } from './claude-agendadas.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s)
@@ -1819,6 +1820,7 @@ function desenhar() {
       <button type="button" role="tab" data-visao="quadroadm" aria-selected="${est.visao === 'quadroadm'}">🗂 Quadro do Administrativo</button>
       <button type="button" role="tab" data-visao="pacotes" aria-selected="${est.visao === 'pacotes'}">📦 Boletins</button>
       <button type="button" role="tab" data-visao="irrigacao" aria-selected="${est.visao === 'irrigacao'}">💧 Irrigação</button>
+      <button type="button" role="tab" data-visao="agendadas" aria-selected="${est.visao === 'agendadas'}">⏰ Tarefas agendadas Claude</button>
       <button type="button" role="tab" data-visao="agroclaude" aria-selected="${est.visao === 'agroclaude'}">🤖 Lançamentos Agro</button>
       <button type="button" role="tab" data-visao="kmclaude" aria-selected="${est.visao === 'kmclaude'}">🚗 KM veículos</button>
       <button type="button" role="tab" data-visao="nfclaude" aria-selected="${est.visao === 'nfclaude'}">🧾 NF Coopadap</button>
@@ -1833,7 +1835,7 @@ function desenhar() {
       <button type="button" class="cr-chip" data-visao="modulos" aria-pressed="${est.visao === 'modulos'}">Por módulo</button>
       <button type="button" class="cr-chip" data-visao="rotinas" aria-pressed="${est.visao === 'rotinas'}">Rotinas</button></div>` : ''}
     ${est.visao === 'compras' ? `<div class="cr-volta"><button type="button" class="btn mini" data-visao="quadrosem">‹ Voltar ao Rastro</button> <b>Compras</b></div>` : ''}
-    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadrosem' ? `<div id="crCorpo">${painelSemana()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'agroclaude' ? `<div id="crCorpo">${painelAgroClaude()}</div>` : est.visao === 'nfclaude' ? `<div id="crCorpo">${painelNfClaude()}</div>` : est.visao === 'kmclaude' ? `<div id="crCorpo">${painelKmClaude()}</div>` : est.visao === 'nffutura' ? `<div id="crCorpo">${painelNfFutura()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
+    ${est.visao === 'compras' ? '<div id="crCorpo"><div id="crCmp"></div></div>' : est.visao === 'reuniao' ? `<div id="crCorpo">${reuniao7()}</div>` : VIS_VIST[est.visao] ? `<div id="crCorpo">${chipsVist()}</div>` : est.visao === 'hoje' ? `<div id="crCorpo">${telaHoje()}</div>` : est.visao === 'pessoa' ? `<div id="crCorpo">${tarefasPessoa()}</div>` : est.visao === 'quadrosem' ? `<div id="crCorpo">${painelSemana()}</div>` : est.visao === 'quadroadm' ? `<div id="crCorpo">${painelQuadro()}</div>` : est.visao === 'semanas' ? `<div id="crCorpo">${semanasMes()}</div>` : est.visao === 'pacotes' ? `<div id="crCorpo">${painelPacotes()}</div>` : est.visao === 'irrigacao' ? `<div id="crCorpo">${painelIrrigacao()}</div>` : est.visao === 'agendadas' ? `<div id="crCorpo">${painelAgendadas(dados.config.find(c => c.chave === 'claude_agendadas')?.valor, { carregando: dados.carregando })}</div>` : est.visao === 'agroclaude' ? `<div id="crCorpo">${painelAgroClaude()}</div>` : est.visao === 'nfclaude' ? `<div id="crCorpo">${painelNfClaude()}</div>` : est.visao === 'kmclaude' ? `<div id="crCorpo">${painelKmClaude()}</div>` : est.visao === 'nffutura' ? `<div id="crCorpo">${painelNfFutura()}</div>` : est.visao === 'frase' ? `<div id="crCorpo">${painelFrase()}</div>` : `
     <div class="cr-filtros" ${est.visao === 'semana' || est.visao === 'ano' ? 'hidden' : ''}>
       <input type="search" id="crBusca" class="cr-busca" placeholder="Pesquisar nº ou nome da tarefa" value="${esc(est.busca)}" aria-label="Pesquisar tarefa" autocomplete="off">
       <button type="button" class="cr-chip" data-filtro="todos" aria-pressed="${est.filtro === 'todos'}">Todos</button>

@@ -1225,3 +1225,23 @@ td.qa-ps small.r{color:#C0392B;font-weight:bold}
 .qs-n small.qs-sup{font-weight:600}
 /* Filtro do Ano no Quadro da semana (23/12/2026) */
 .qs-anof .cr-chip b{margin-left:4px}.qs-anof .an-feitas[aria-pressed="true"]{background:#4E7B00;border-color:#4E7B00;color:#fff}.qs-anof .an-atrasadas[aria-pressed="true"]{background:#B42318;border-color:#B42318;color:#fff}
+
+/* ⏰ Tarefas agendadas Claude (28/12/2026) */
+.ca h3{margin:18px 0 8px;font-size:16px}
+.ca-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.ca-k div{border:1px solid var(--linha);border-radius:10px;padding:10px 14px;background:var(--papel);font-size:13px}
+.ca-k b{display:block;font-size:26px;line-height:1.2}.ca-k .r b{color:var(--erro)}
+.ca-p{border:1px solid var(--linha);border-left:5px solid var(--erro);background:var(--papel);border-radius:8px;padding:10px 14px;margin:8px 0;font-size:14px;line-height:1.45}
+.ca-p.l{border-left-color:var(--alerta)}.ca-p small{color:var(--suave)}
+.ca-t{width:100%;border-collapse:collapse;font-size:14px;background:var(--papel)}
+.ca-t th,.ca-t td{border:1px solid var(--linha);padding:8px 10px;text-align:left}
+.ca-t th{background:#51534A;color:#fff}.ca-t tbody tr:nth-child(even) td{background:var(--verde-fundo)}
+.ca-s{display:inline-block;border-radius:20px;padding:3px 10px;font-weight:700;font-size:12px;background:#e6e7e4;color:#51534A}
+.ca-s.g{background:#e3f1c4;color:#456200}.ca-s.r{background:#f8d9d6;color:#8c1d18}.ca-s.l{background:#fbe6c5;color:#7a4a00}
+@media (max-width:700px){
+  .ca-k{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ca-t,.ca-t tbody,.ca-t tr,.ca-t td{display:block}.ca-t thead{display:none}.ca-t{background:none}
+  .ca-t tr{border:1px solid var(--linha);border-radius:8px;margin:8px 0;padding:8px 12px;background:var(--papel)}
+  .ca-t td,.ca-t tbody tr:nth-child(even) td{border:0;padding:3px 0;background:none}
+  .ca-t td[data-r]::before{content:attr(data-r) ": ";color:var(--suave)}
+}
