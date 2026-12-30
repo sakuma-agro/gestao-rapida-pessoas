@@ -358,7 +358,7 @@ export function podeEnviar(consolidado) {
 
 const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 /** Descansos trabalhados e trocados da competência, por pessoa e dia (23/12/2026). */
-export function descansosDe({ competencia, linhas }) {
+function descansosDe({ competencia, linhas }) {
   const mapa = new Map();
   for (const l of linhas) {
     const fid = l.vinculo.funcionario_id;

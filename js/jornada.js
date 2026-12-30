@@ -2024,8 +2024,7 @@ async function desenharFechamento() {
           <button class="btn" data-vermesant="${d.id}" title="Boletins de mês anterior lançados depois do fechamento e pagos neste mês">Horas do mês anterior</button>
           <button class="btn" data-verfnd="${d.id}" title="Funcionários com falta ou falta justificada que não foi abatida das horas">Faltas não descontadas</button>
           <button class="btn" data-verate="${d.id}" title="Funcionários com atestado no mês, com o período e os dias">Atestados</button>
-          <button class="btn" data-verdesc="${d.id}" title="Descansos trabalhados a 100% e descansos trocados">Descansos</button>
-          <button class="btn" data-verponto="${d.id}" title="Ponto 1: segunda a sexta, até 30 h extras. Ponto 2: o que passou e tudo que é 100%">Ponto 1 e Ponto 2${escala.periodosDe(estadoTela.competencia) ? ' (16 a 31)' : ''}</button>
+          <button class="btn" data-verponto="${d.id}" title="Ponto 1: segunda a sexta, até 30 h extras. Ponto 2: o que passou e tudo que é 100%">Ponto 1 e Ponto 2</button>
           ${hol.ehDp2(d) && podeTela('empSalarios') ? `<button class="btn" data-verhol="${d.id}" title="Um holerite por funcionário, no formato da planilha do DP 2 — os valores puxados podem ser alterados">Holerites</button>` : ''}
         </div>
       </section>`;
@@ -2117,9 +2116,6 @@ async function desenharFechamento() {
   document.querySelectorAll('[data-verate]').forEach(b => b.addEventListener('click', () => {
     rel.mostrar(rel.relatorioAtestados(estadoTela.competencia, b.dataset.verate), { barra: true });
   }));
-  document.querySelectorAll('[data-verdesc]').forEach(b => b.addEventListener('click', () => {
-    rel.mostrar(rel.relatorioDescansos(estadoTela.competencia, b.dataset.verdesc), { barra: true });
-  }));
   document.querySelectorAll('[data-verponto]').forEach(b => b.addEventListener('click', () => {
     rel.mostrar(rel.relatorioPontos(estadoTela.competencia, b.dataset.verponto), { barra: true });
   }));
@@ -2199,7 +2195,6 @@ function desenharRelatorios() {
       { k: 'fal', nome: 'Faltas', desc: 'Só as informadas ao DP, com as datas', html: () => rel.relatorioFaltas(comp(), dest()) },
       { k: 'fnd', nome: 'Faltas não descontadas', desc: 'Funcionários com falta ou falta justificada que não foi abatida das horas', html: () => rel.relatorioFaltasNaoDescontadas(comp(), dest()) },
       { k: 'ate', nome: 'Atestados', desc: 'Períodos e dias, sem motivo', html: () => rel.relatorioAtestados(comp(), dest()) },
-      { k: 'desc', nome: 'Descansos', desc: 'Descansos trabalhados (a 100%) e descansos trocados, com as datas', html: () => rel.relatorioDescansos(comp(), dest()) },
       { k: 'csv', nome: 'Baixar dados', desc: 'Planilha do mês para o escritório', csv: () => rel.baixar(rel.planilhaDP(comp(), dest())) },
     ],
     conf: [
