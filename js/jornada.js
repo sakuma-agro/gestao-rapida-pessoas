@@ -976,7 +976,7 @@ function mostrarDiaAuto() {
       ? `<b>${esc(desc.texto)}.</b> Um abate o outro: este dia conta como dia normal.`
       : desc.marcado ? `<b>${esc(desc.texto)}.</b> Conta como dia a 100%. Se ele também trabalhar no sábado, o sábado vira dia normal.
          Se ele folgar sábado e domingo, não marque: já teve os dois descansos.`
-      : `<b>Descanso trabalhado. ${esc(desc.texto)}.</b> Conta a 100%: menos de 60% do dia paga as horas; de 60% para cima, o dia inteiro.
+      : `<b>Descanso trabalhado. ${esc(desc.texto)}.</b> Conta a 100%: menos de ${escala.CORTE * 100}% do dia paga as horas; de ${escala.CORTE * 100}% para cima, o dia inteiro.
          Se descansou em outro dia, marque <b>Descanso</b> em Boletins diários.`) + (txt ? '<br>' + txt : '');
   }
   alvo.className = 'jor-dia-auto ' + (txt ? cls : '');
@@ -2025,7 +2025,7 @@ async function desenharFechamento() {
           <button class="btn" data-verfnd="${d.id}" title="Funcionários com falta ou falta justificada que não foi abatida das horas">Faltas não descontadas</button>
           <button class="btn" data-verate="${d.id}" title="Funcionários com atestado no mês, com o período e os dias">Atestados</button>
           <button class="btn" data-verdesc="${d.id}" title="Descansos trabalhados a 100% e descansos trocados">Descansos</button>
-          <button class="btn" data-vercompl="${d.id}" title="Relatório Horas Extras com o excedente separado para a folha complementar">Folha mensal e complementar</button>
+          <button class="btn" data-vercompl="${d.id}" title="Ponto 1: segunda a sexta, até 30 h extras. Ponto 2: o que passou e o descanso trabalhado">Ponto 1 e Ponto 2${escala.periodosDe(estadoTela.competencia) ? ' (16 a 31)' : ''}</button>
           <button class="btn" data-verregra="${d.id}" title="O que está dentro da regra — uso interno">1 · Dentro da regra</button>
           <button class="btn" data-verexc="${d.id}" title="O que passou da regra e o que melhorar na escala — uso interno">2 · Excedente</button>
           ${hol.ehDp2(d) && podeTela('empSalarios') ? `<button class="btn" data-verhol="${d.id}" title="Um holerite por funcionário, no formato da planilha do DP 2 — os valores puxados podem ser alterados">Holerites</button>` : ''}
@@ -2123,7 +2123,7 @@ async function desenharFechamento() {
     rel.mostrar(rel.relatorioDescansos(estadoTela.competencia, b.dataset.verdesc), { barra: true });
   }));
   document.querySelectorAll('[data-vercompl]').forEach(b => b.addEventListener('click', () => {
-    rel.mostrar(rel.relatorioDP(estadoTela.competencia, b.dataset.vercompl, { complementar: true }), { barra: true });
+    rel.mostrar(rel.relatorioPontos(estadoTela.competencia, b.dataset.vercompl), { barra: true });
   }));
   document.querySelectorAll('[data-verregra]').forEach(b => b.addEventListener('click', () => {
     rel.mostrar(rel.relatorioDentroDaRegra(estadoTela.competencia, b.dataset.verregra), { barra: true });
@@ -2213,7 +2213,7 @@ function desenharRelatorios() {
     conf: [
       { k: 'mes', nome: 'Horas extras por mês', desc: 'Uma coluna por mês do fato — mostra o boletim atrasado no mês em que aconteceu', html: () => rel.relatorioPorMes(comp(), dest()) },
       { k: 'ftot', nome: 'Faltas totais', desc: 'Todas as faltas do mês, inclusive as compensadas por horas extras', html: () => rel.relatorioFaltas(comp(), dest(), { totais: true }) },
-      { k: 'compl', nome: 'Relatório Horas Extras — folha mensal e complementar', desc: 'O mesmo Relatório Horas Extras, com o excedente separado para a folha complementar', html: () => rel.relatorioDP(comp(), dest(), { complementar: true }) },
+      { k: 'compl', nome: 'Ponto 1 e Ponto 2', desc: 'Ponto 1: segunda a sexta, até 30 h extras. Ponto 2: o que passou de 30 h e o descanso trabalhado. Vale de 16/12/2026 em diante', html: () => rel.relatorioPontos(comp(), dest()) },
       { k: 'regra', nome: 'Relatório 1 — Horas dentro da regra', desc: 'O que está ok: até 10 h por dia e feriado — uso interno', html: () => rel.relatorioDentroDaRegra(comp(), dest()) },
       { k: 'exc', nome: 'Relatório 2 — Excedente da escala', desc: 'O que passou e o que melhorar: mais de 10 h no dia, descanso não dado, 7 dias seguidos e menos de 11 h entre jornadas — uso interno', html: () => rel.relatorioExcecoes(comp(), dest()) },
       { k: 'det', nome: 'Detalhado DP', desc: 'Abertura por percentual, intervalo e déficit', html: () => rel.relatorioDetalhado(comp(), dest()) },

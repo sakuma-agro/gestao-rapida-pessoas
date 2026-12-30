@@ -9,8 +9,9 @@
 //   • escala flexível: quem descansou num dia da semana e trabalhou no sábado
 //     (ou domingo) da MESMA semana (segunda a domingo) troca um pelo outro —
 //     o dia trabalhado vira dia normal, com a jornada do dia em que descansou;
-//   • descanso trabalhado sem troca: menos de 60% do dia (8h30) paga as horas;
-//     de 60% para cima paga o dia inteiro; o que passar do dia soma. Tudo a 100%;
+//   • descanso trabalhado sem troca: menos de 50% do dia (8h30) paga as horas;
+//     de 50% para cima paga o dia inteiro; o que passar do dia soma. Tudo a 100%
+//     (era 60% até 30/12/2026, quando ele mudou para 50%);
 //   • falta não é descanso: não abate;
 //   • feriado continua com a regra dele (só as horas trabalhadas, a 100%).
 //
@@ -18,7 +19,8 @@
 
 export const INICIO = '2026-12-16';
 export const MIN_DIA = 510;      // 8h30 — referência do dia de descanso
-export const CORTE = 0.6;        // 60% → 5h06
+export const CORTE = 0.5;        // 50% → 4h15 (Guilherme, 30/12/2026; antes 60%)
+export const TETO_PONTO1 = 1800; // Ponto 1: até 30 h extras a 50% no mês; o que passar vai ao Ponto 2
 export const EXTRA_APOS = 480;   // no descanso, o que passa de 8 h é extra além do dia (Guilherme, 23/12/2026)
 export const GRADE = {
   1: { ini: '07:00', fim: '16:30', int: 60 },

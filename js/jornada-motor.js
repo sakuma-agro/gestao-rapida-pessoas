@@ -221,8 +221,8 @@ export function apurarDia(e) {
       linhas.push(`${tipo.nome || tipo.codigo}: sem dedução, conta ${contaDias} dia`);
     }
   } else if (situacao === 'DESCANSO TRABALHADO') {
-    // Descanso trabalhado sem troca (23/12/2026): menos de 60% do dia paga as
-    // horas; de 60% para cima, o dia inteiro; o que passar de 8 h soma.
+    // Descanso trabalhado sem troca (23/12/2026): menos de 50% do dia paga as
+    // horas; de 50% para cima, o dia inteiro; o que passar de 8 h soma.
     const { minDia, corte } = e.descanso;
     const pagar = minutosDoDescanso(minTrabalhados, minDia, corte);
     minExtra100 = pagar + heEspecial;

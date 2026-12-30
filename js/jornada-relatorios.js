@@ -277,7 +277,7 @@ export function relatorioDescansos(competencia, destinoId) {
   }).join('');
   return documentoDP({
     titulo: 'RELATÓRIO DE DESCANSOS', competencia, destino: c.destino, versao: comp?.versao || 1, classe: 'rel-paisagem', assinaturas: null,
-    corpo: corpo ? corpo + '<p class="rel-nota">As horas a 100% já estão no Relatório Horas Extras. Descanso trabalhado: menos de 60% do dia, pagas as horas; de 60% para cima, o dia inteiro (8h30) dobrado, mais o que passar de 8 h trabalhadas. Feriados não entram aqui.</p>'
+    corpo: corpo ? corpo + '<p class="rel-nota">As horas a 100% já estão no Relatório Horas Extras. Descanso trabalhado: menos de 50% do dia, pagas as horas; de 50% para cima, o dia inteiro (8h30) dobrado, mais o que passar de 8 h trabalhadas. Feriados não entram aqui.</p>'
       : '<p class="rel-vazio">Nenhum descanso trabalhado ou trocado nesta competência.</p>',
   });
 }
@@ -291,7 +291,7 @@ export function relatorioDescansos(competencia, destinoId) {
    • descanso trabalhado sem troca: conta como 1 DIA (8h30 a 100%, o dia dobrado),
      não como hora extra; o que passar de 8 h trabalhadas, até 10 h, é extra 100%;
    • trabalhou sábado E domingo sem troca: o domingo (7º dia) vai inteiro ao excedente;
-   • menos de 60% do dia no descanso: só as horas, a 100%;
+   • menos de 50% do dia no descanso: só as horas, a 100%;
    • acima de 10 h no dia, qualquer dia: excedente.
    d50 + d100 + dias × 8h30 + x50 + x100 + diasX × 8h30 é sempre o total do Relatório Horas Extras. */
 function separarExcedente(l, competencia, parte = null) {
@@ -330,6 +330,100 @@ function separarExcedente(l, competencia, parte = null) {
   dias = Math.min(dias, Math.floor(resto / D));
   return { x50, x100, dias, diasX, d50: l.minPagar50 - x50, d100: resto - dias * D,
     dentro: l.minPagar50 - x50 + resto, fora: x50 + x100 + diasX * D, total: l.minExtraPagar };
+}
+/* ------------------------------------------------------------------
+   PONTO 1 e PONTO 2 (30/12/2026, regra dele) — substitui a "Folha mensal e
+   complementar" no Fechamento. Vale do dia 16/12/2026 em diante.
+   • Ponto 1: segunda a sexta. Extras a 50% até 30 h no mês, feriado de dia de
+     semana a 100%, faltas, atestado, insalubridade, periculosidade e saldo devedor.
+   • Ponto 2 (folha complementar): o que passar de 30 h a 50% e todo descanso
+     trabalhado (sábado, domingo ou o marcado) — em dias, mais o que passar de 8 h
+     a 100%. Menos de 50% do dia: só as horas, a 100%. Feriado no fim de semana também.
+   Sábado trocado com um descanso da semana é dia normal: fica no Ponto 1.
+   Os dois saem sempre no MESMO documento: o DP recebe o mês completo.
+   Ponto 1 + Ponto 2 = Relatório Horas Extras.
+   ------------------------------------------------------------------ */
+export function separarPontos(l, competencia, parte = null) {
+  const D = escala.MIN_DIA;
+  const mun = jd.fazendaDe(l.unidade)?.municipio;
+  const porDia = new Map();
+  for (const b of jd.dados.boletins) {
+    if (b.funcionario_id !== l.vinculo.funcionario_id || b.competencia !== competencia || b.situacao === 'cancelado') continue;
+    if (l.admissao && b.data_fato < l.admissao) continue;
+    if (parte && (b.data_fato < escala.INICIO ? 'a' : 'b') !== parte.k) continue;
+    const a = jd.dados.apuracoes.find(x => x.boletim_id === b.id);
+    if (!a) continue;
+    const d = porDia.get(b.data_fato) || { trab: 0, e100: 0, estado: null };
+    d.trab += a.min_trabalhados || 0; d.e100 += a.min_extra_100 || 0;
+    d.estado = a.parametros?._descanso?.estado || d.estado;
+    porDia.set(b.data_fato, d);
+  }
+  let dias = 0, h100 = 0;
+  for (const [data, d] of porDia) {
+    const feriado = !!jd.feriadoEm(data, mun, l.unidade?.destino_id);
+    if (!(d.estado === 'trabalhado' || (escala.vale(data) && escala.fimDeSemana(data)))) continue;
+    const inteiro = !feriado && d.estado === 'trabalhado' && d.trab >= D * escala.CORTE && d.e100 >= D;
+    if (inteiro) dias++;
+    h100 += d.e100 - (inteiro ? D : 0);
+  }
+  // Nunca passa do que o mês paga (déficit e horas guardadas já descontados).
+  dias = Math.min(dias, Math.floor(l.minPagar100 / D));
+  h100 = Math.min(h100, l.minPagar100 - dias * D);
+  const p1_50 = Math.min(l.minPagar50, escala.TETO_PONTO1);
+  return { p1_50, p1_100: l.minPagar100 - dias * D - h100, dias, p2_50: l.minPagar50 - p1_50, p2_100: h100 };
+}
+
+export function relatorioPontos(competencia, destinoId) {
+  const partes = escala.periodosDe(competencia);
+  const c = consolidar(competencia, destinoId, { periodo: partes ? 'b' : null });
+  const comp = jd.competenciaDoDestino(competencia, destinoId);
+  const h = m => m ? formatarHoras(m, c.destino?.formato_horas || 'decimal') : '';
+  const base = { competencia, destino: c.destino, versao: comp?.versao || 1, classe: 'rel-paisagem' };
+  if (!partes && !escala.vale(competencia)) return documentoDP({ ...base, titulo: 'PONTO 1 E PONTO 2', assinaturas: null,
+    corpo: '<p class="rel-vazio">O Ponto 1 e o Ponto 2 valem a partir de 16/12/2026. Para este mês, use o Relatório Horas Extras.</p>' });
+
+  const parte = nota => ({ rotulo: c.parte?.rotulo || compCurta(competencia), nota });
+  const caixa = sim => `<span class="rel-caixa">${sim ? '✓' : ''}</span>`;
+  const sub = (t, s) => `${t}<br><span style="font-weight:400">${s}</span>`;
+  const cab = (cols, larg) => `<colgroup>${larg.map(w => `<col style="width:${w}%">`).join('')}</colgroup><thead><tr><th>Funcionário</th>${cols.map(t => `<th class="rel-c">${t}</th>`).join('')}</tr></thead>`;
+  const cel = v => `<td class="rel-c">${v}</td>`;
+  const raiz = u => String(u?.caepf || '').replace(/\D/g, '').slice(0, 9) || 'sem';
+  // Uma folha por CAEPF, como no Relatório Horas Extras.
+  const folhas = grupos => {
+    const m = new Map();
+    for (const g of grupos) m.set(raiz(g.u), [...(m.get(raiz(g.u)) || []), g]);
+    return [...m].sort((a, b) => (a[0] === 'sem') - (b[0] === 'sem') || a[0].localeCompare(b[0]));
+  };
+  const sep = new Map(c.linhas.map(l => [l, separarPontos(l, competencia, c.parte)]));
+
+  const t1 = g => `${blocoEmp(g.rotulo)}<table class="rel-tabela rel-tabela-dp rel-he rel-compl">${cab([
+    sub('Horas extras 50%', 'até 30 h no mês'), sub('Horas extras 100%', 'feriado'), 'Insalubridade', 'Periculosidade 30%', 'Faltas justif.', 'Faltas não justif.', 'Atestado (dias)', 'Saldo devedor',
+  ], [27, 10, 10, 10, 10, 8, 8, 8, 9])}<tbody>${g.linhas.map(l => {
+    const s = sep.get(l), parcela = valorParaFolha(l.vinculo.funcionario_id, competencia);
+    return `<tr><td>${esc(l.nome)}${l.registroNoMes && (!c.parte || l.admissao > c.parte.ini) ? `<br><span class="rel-mini rel-obs">registro em ${dataBR(l.admissao)} — lançamentos a partir dessa data</span>` : ''}</td>
+      ${cel(h(s.p1_50))}${cel(h(s.p1_100))}${cel(caixa(l.insalubridadePagar))}${cel(caixa(l.periculosidade))}
+      ${cel((Math.max(0, l.faltasJ.length - l.faltasJComp.length) || '') + (l.faltasJDesc.length ? `<br><span class="rel-mini">${l.faltasJDesc.length} a descontar</span>` : ''))}
+      ${cel(l.faltasInformadas || '')}${cel(l.diasAtestado || '')}${cel(parcela > 0.004 ? brl(parcela) : '')}</tr>`;
+  }).join('')}</tbody></table>`;
+
+  const t2 = g => `${blocoEmp(g.rotulo)}<table class="rel-tabela rel-tabela-dp rel-he rel-compl">${cab([
+    sub('Descanso trabalhado', 'dias'), sub('Horas extras 50%', 'acima de 30 h no mês'), sub('Horas extras 100%', 'no dia de descanso'),
+  ], [40, 20, 20, 20])}<tbody>${g.linhas.map(l => {
+    const s = sep.get(l);
+    return `<tr><td>${esc(l.nome)}</td>${cel(s.dias || '')}${cel(h(s.p2_50))}${cel(h(s.p2_100))}</tr>`;
+  }).join('')}</tbody></table>`;
+
+  const f1 = folhas(porEmpregador(c));
+  const f2 = folhas(porEmpregador(c, l => { const s = sep.get(l); return s.dias || s.p2_50 || s.p2_100; }));
+  const total = f1.length + Math.max(1, f2.length);
+  let n = 0;
+  const pagina = k => `${k ? (k === 'sem' ? 'sem CAEPF' : `CAEPF ${k.slice(0, 3)}.${k.slice(3)}`) + ' · ' : ''}folha ${++n} de ${total}`;
+  const doc = (x, k, corpo) => { const p = pagina(k); return documentoDP({ ...base, ...x, pagina: p, corpo, assinaturas: assinaturasDP, classe: base.classe + (n > 1 ? ' folha2' : '') + (x.cinza ? ' rel-cinza' : '') }); };
+  const P1 = { titulo: 'PONTO 1 — SEGUNDA A SEXTA', parte: parte('folha mensal · continua no Ponto 2') };
+  const P2 = { titulo: 'PONTO 2 — EXCEDENTE E DESCANSO TRABALHADO', parte: parte('folha complementar · 1 dia de descanso = 8h30 a 100%'), cinza: true };
+  return f1.map(([k, gs]) => doc(P1, k, gs.map(t1).join(''))).join('')
+    + (f2.length ? f2.map(([k, gs]) => doc(P2, k, gs.map(t2).join(''))).join('')
+      : doc(P2, '', '<p class="rel-vazio">Nada no Ponto 2 neste período.</p>'));
 }
 const NOTA_TOTAL = 'Relatório 1 + Relatório 2 = total de horas extras do mês, igual ao Relatório Horas Extras.';
 
