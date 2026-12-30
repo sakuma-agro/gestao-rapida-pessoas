@@ -285,7 +285,7 @@ export function relatorioPontos(competencia, destinoId) {
   const c = consolidar(competencia, destinoId, { periodo: partes ? 'b' : null });
   const comp = jd.competenciaDoDestino(competencia, destinoId);
   const h = m => m ? formatarHoras(m, c.destino?.formato_horas || 'decimal') : '';
-  const base = { competencia, destino: c.destino, versao: comp?.versao || 1, classe: 'rel-paisagem' };
+  const base = { competencia, destino: c.destino, versao: comp?.versao || 1, classe: 'rel-paisagem rel-ponto' };
   if (!partes && !escala.vale(competencia)) return documentoDP({ ...base, titulo: 'PONTO 1 E PONTO 2', assinaturas: null,
     corpo: '<p class="rel-vazio">O Ponto 1 e o Ponto 2 valem a partir de 16/12/2026. Para este mês, use o Relatório Horas Extras.</p>' });
 
@@ -305,7 +305,7 @@ export function relatorioPontos(competencia, destinoId) {
 
   const a = partes ? consolidar(competencia, destinoId, { periodo: 'a' }) : null;
   const t1 = (g, quinzena = false) => `${blocoEmp(g.rotulo)}<table class="rel-tabela rel-tabela-dp rel-he rel-compl">${cab([
-    sub('Horas extras 50%', quinzena ? 'com sábado, domingo e feriado' : 'até 30 h no mês'), 'Insalubridade', 'Periculosidade 30%', 'Faltas justif.', 'Faltas não justif.', 'Atestado (dias)', 'Saldo devedor',
+    sub('Horas extras 50%', quinzena ? 'inclui domingo e feriado' : 'até 30 h no mês'), 'Insalubridade', 'Periculosidade 30%', 'Faltas justif.', 'Faltas não justif.', 'Atestado (dias)', 'Saldo devedor',
   ], [29, 14, 11, 11, 8, 9, 9, 9])}<tbody>${g.linhas.map(l => {
     const parcela = quinzena ? 0 : valorParaFolha(l.vinculo.funcionario_id, competencia);
     const ini = (quinzena ? a : c).parte?.ini;
