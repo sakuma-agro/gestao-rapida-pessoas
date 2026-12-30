@@ -822,3 +822,20 @@
 .es-papel .nome { width: 150px; text-align: left; padding-left: 8px; font-weight: 700; }
 .es-papel td.desc { background: #84BD00; color: #33352E; font-weight: 700; }
 .es-papel .es-ini { border-left: 2.5px solid #744F28; }
+
+/* Ponto 1 e Ponto 2 nas telas (30/12/2026) */
+.jor-pontos { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid #DCE3CF; }
+.jor-pontos table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.jor-pontos th { text-align: left; color: #fff; background: #5F8A00; padding: 2px 7px; font-size: 11.5px; }
+.jor-pontos .p2 th { background: #51534A; }
+.jor-pontos td { padding: 3px 7px; color: #51534A; border-bottom: 1px solid #E6E9DF; }
+.jor-pontos td:last-child { text-align: right; font-weight: 700; white-space: nowrap; }
+.jor-pontos small, .jor-pt-tab small { color: inherit; opacity: .8; font-weight: 400; }
+.jor-pontos p { margin: 5px 0 0; font-size: 11.5px; }
+.jor-pt-faixa { display: grid; grid-template-columns: 1fr 3fr; gap: 10px; margin: 0 0 14px; }
+.jor-pt > b { display: block; color: #fff; background: #5F8A00; padding: 3px 10px; font-size: 13px; }
+.jor-pt.p2 > b { background: #51534A; }
+.jor-pt > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 6px; }
+.jor-pt-tab th.p2 { background: #51534A !important; color: #fff !important; }
+.jor-pt-nome { font: inherit; color: #3F6300; background: none; border: 0; padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
+@media (max-width: 760px) { .jor-pt-faixa { grid-template-columns: 1fr; } .jor-pt > div { grid-auto-flow: row; } }

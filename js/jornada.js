@@ -408,9 +408,10 @@ const cartao = (valor, rotulo, tom = '') =>
 
 function tabelaDestinos() {
   if (!jd.dados.destinos.length) return '<div class="vazio">Nenhum destino de DP cadastrado.</div>';
+  const novo = rel.temPontos(estadoTela.competencia);
   return `<table class="dc-planilha"><thead><tr>
     <th>Destino</th><th>Unidades</th><th class="ce">Boletins</th>
-    <th class="ce">Extras</th><th class="ce">Situação</th></tr></thead><tbody>
+    ${novo ? '<th class="ce">Ponto 1<br><small>horas 50%</small></th><th class="ce">Ponto 2<br><small>descanso</small></th><th class="ce">Ponto 2<br><small>horas 50%</small></th><th class="ce">Ponto 2<br><small>horas 100%</small></th>' : '<th class="ce">Extras</th>'}<th class="ce">Situação</th></tr></thead><tbody>
     ${jd.destinosDp().map(d => {
       const unids = jd.dados.unidades.filter(u => u.destino_id === d.id);
       const ids = new Set(unids.map(u => u.id));
@@ -425,7 +426,8 @@ function tabelaDestinos() {
         <td><b>${esc(d.nome)}</b><br><span class="dc-sem">horas em ${d.formato_horas === 'hm' ? 'h:mm' : 'decimal'}</span></td>
         <td>${unids.length}</td>
         <td class="ce">${bs.length}</td>
-        <td class="ce">${horas(min, d.formato_horas)}</td>
+        ${novo ? (t => `<td class="ce">${horas(t('p1_50'), d.formato_horas)}</td><td class="ce">${diasTx(t('dias'))}</td><td class="ce">${horas(t('p2_50'), d.formato_horas)}</td><td class="ce">${horas(t('p2_100'), d.formato_horas)}</td>`)(
+          (v => k => v.reduce((n, x) => n + x[k], 0))([...rel.pontosDoMes(estadoTela.competencia, d.id).sep.values()])) : `<td class="ce">${horas(min, d.formato_horas)}</td>`}
         <td class="ce"><span class="tag ${sit === 'aberta' ? 'ativo' : ''}">${esc(sit)}</span></td>
       </tr>`;
     }).join('')}</tbody></table>`;
@@ -1142,10 +1144,13 @@ function mostrarApurado() {
   marcarNivelObrigatorio();
   const entrada = entradaDoFormulario();
   const alvo = $('jorApurado');
-  if (!entrada) { alvo.innerHTML = '<div class="vazio">Escolha o funcionário e a data.</div>'; return; }
+  const total = blocoPontos($('bFunc')?.value, $('bData')?.value);
+  if (!entrada) { alvo.innerHTML = total || '<div class="vazio">Escolha o funcionário e a data.</div>'; return; }
 
   const r = apurarComplemento(entrada);
-  alvo.innerHTML = `
+  // O dia de descanso aparece em dias, não somado nas extras (30/12/2026).
+  const diaD = r.situacao === 'DESCANSO TRABALHADO' && r.minExtra100 >= escala.MIN_DIA ? escala.MIN_DIA : 0;
+  alvo.innerHTML = `${total}
     <h4>Apurado${r.complemento ? ' <span class="dc-sem">— só a diferença</span>' : ''}</h4>
     ${r.complemento ? `<p class="dc-sem" style="margin:0 0 6px">Dia inteiro com os lançamentos anteriores: ${minParaHHMM(r.complemento.trabalhadoDia)} trabalhadas,
       extras ${horas(r.complemento.extraDia)}. Já lançado antes: extras ${horas(r.complemento.extraJa)}.</p>` : ''}
@@ -1153,9 +1158,10 @@ function mostrarApurado() {
       <dt>Situação</dt><dd>${esc(r.situacao)}</dd>
       <dt>Previsto</dt><dd>${minParaHHMM(r.minPrevistos)}</dd>
       <dt>Trabalhado</dt><dd>${minParaHHMM(r.minTrabalhados)}</dd>
+      ${diaD ? '<dt>Descanso trabalhado</dt><dd>1 dia</dd>' : ''}
       <dt>Extra 50%</dt><dd>${horas(r.minExtra50)}</dd>
-      <dt>Extra 100%</dt><dd>${horas(r.minExtra100)}</dd>
-      <dt class="jor-apurado__tot">Total de extras</dt><dd class="jor-apurado__tot">${horas(r.minExtra50 + r.minExtra100)}</dd>
+      <dt>Extra 100%</dt><dd>${horas(r.minExtra100 - diaD)}</dd>
+      <dt class="jor-apurado__tot">Total de extras</dt><dd class="jor-apurado__tot">${horas(r.minExtra50 + r.minExtra100 - diaD)}</dd>
       <dt>Déficit</dt><dd>${horas(r.minDeficit)}</dd>
       <dt>Interv. não feito</dt><dd>${r.minIntervaloSuprimido} min${r.minIntervaloSuprimido ? ' <span class="dc-sem">(nas extras)</span>' : ''}</dd>
       <dt>Noturnas</dt><dd>${minParaHHMM(r.minNoturnos)}</dd>
@@ -1359,6 +1365,61 @@ function situacaoBoletim(b) {
   return { fechado, pagoEm: b.competencia, fechadoEm: fechado ? (comp.enviada_em || comp.aprovada_em || '').slice(0, 10) : null };
 }
 
+/* ---------- Ponto 1 e Ponto 2 nas telas (30/12/2026, pedido dele) ----------
+   Mesma conta do relatório (rel.pontosDoMes). Só da competência aberta. */
+function pontosDe(fid) {
+  const u = jd.unidadeDe(jd.vinculoDe(fid));
+  if (!u?.destino_id || !rel.temPontos(estadoTela.competencia)) return null;
+  const { sep } = rel.pontosDoMes(estadoTela.competencia, u.destino_id);
+  const par = [...sep].find(([l]) => l.vinculo.funcionario_id === fid);
+  return par ? { l: par[0], ...par[1] } : null;
+}
+const diasTx = n => n ? `${n} dia${n > 1 ? 's' : ''}` : '—';
+const horasOu = m => m ? horas(m) : '—';
+
+/* Total do mês do funcionário no Lançar jornada, ao lado do Apurado. */
+function blocoPontos(fid, data) {
+  const p = fid && pontosDe(fid);
+  if (!p) return '';
+  const outra = data && jd.competenciaDe(data) !== estadoTela.competencia;
+  return `<section class="jor-pontos"><h4>Total do mês <span class="dc-sem">${esc(rotuloCompetencia(estadoTela.competencia))}</span></h4>
+    <table><tbody>
+      <tr class="p1"><th colspan="2">Ponto 1</th></tr>
+      <tr><td>Horas 50% <small>até 30 h</small></td><td>${horasOu(p.p1_50)}</td></tr>
+      <tr class="p2"><th colspan="2">Ponto 2</th></tr>
+      <tr><td>Descanso trabalhado</td><td>${diasTx(p.dias)}</td></tr>
+      <tr><td>Horas 50% <small>acima de 30 h</small></td><td>${horasOu(p.p2_50)}</td></tr>
+      <tr><td>Horas 100%</td><td>${horasOu(p.p2_100)}</td></tr>
+    </tbody></table>
+    <p class="dc-sem">${p.l.boletins} lançamento(s) no mês, sem contar este.${outra ? ` <b>A data é de outro mês</b>: para ver o total dele, troque a competência em Lançados.` : ''}</p></section>`;
+}
+
+/* Cartões no alto de Lançados quando há um funcionário escolhido. */
+function cartoesPontos(fid) {
+  const p = fid && pontosDe(fid);
+  return !p ? '' : `<div class="jor-pt-faixa">
+    <div class="jor-pt p1"><b>Ponto 1</b><div>${cartao(horasOu(p.p1_50), 'HORAS 50% (ATÉ 30 H)')}</div></div>
+    <div class="jor-pt p2"><b>Ponto 2</b><div>${cartao(diasTx(p.dias), 'DESCANSO TRABALHADO')}${cartao(horasOu(p.p2_50), 'HORAS 50% (ACIMA DE 30 H)')}${cartao(horasOu(p.p2_100), 'HORAS 100%')}</div></div></div>`;
+}
+
+/* Resumo de todos: uma linha por pessoa, Ponto 1 e Ponto 2. */
+function tabelaPontos(filtro = '') {
+  const linhas = jd.destinosDp().flatMap(d => [...rel.pontosDoMes(estadoTela.competencia, d.id).sep].map(([l, s]) => ({ l, s, d })))
+    .filter(x => x.l.boletins && (!filtro || x.l.vinculo.funcionario_id === filtro))
+    .sort((a, b) => a.l.nome.localeCompare(b.l.nome, 'pt-BR'));
+  const t = k => linhas.reduce((n, x) => n + x.s[k], 0);
+  return !linhas.length ? '<div class="vazio">Nenhum lançamento nesta competência.</div>' : `<div class="ds-rola"><table class="dc-planilha jor-pt-tab"><thead>
+      <tr><th rowspan="2">Funcionário</th><th rowspan="2" class="ce">DP</th><th rowspan="2" class="ce">Lanç.</th><th class="ce">Ponto 1</th><th class="ce p2" colspan="3">Ponto 2</th>
+        <th rowspan="2" class="ce">Faltas</th><th rowspan="2" class="ce">Atestado</th></tr>
+      <tr><th class="ce">Horas 50%<br><small>até 30 h</small></th><th class="ce p2">Descanso<br><small>dias</small></th><th class="ce p2">Horas 50%<br><small>acima de 30 h</small></th><th class="ce p2">Horas 100%</th></tr></thead><tbody>
+      ${linhas.map(({ l, s, d }) => `<tr><td><button type="button" class="jor-pt-nome" data-pt-func="${l.vinculo.funcionario_id}" title="Ver os lançamentos">${esc(l.nome)}</button></td>
+        <td class="ce">${esc(d.nome)}</td><td class="ce">${l.boletins}</td><td class="ce"><b>${horasOu(s.p1_50)}</b></td>
+        <td class="ce p2">${s.dias || '—'}</td><td class="ce p2">${horasOu(s.p2_50)}</td><td class="ce p2">${horasOu(s.p2_100)}</td>
+        <td class="ce">${(l.faltasTodas || []).length || '—'}</td><td class="ce">${l.diasAtestado || '—'}</td></tr>`).join('')}
+    </tbody><tfoot><tr class="jor-total"><td colspan="3">Total · ${linhas.length} pessoa(s)</td><td class="ce">${horas(t('p1_50'))}</td>
+      <td class="ce">${t('dias') || '—'}</td><td class="ce">${horasOu(t('p2_50'))}</td><td class="ce">${horasOu(t('p2_100'))}</td><td></td><td></td></tr></tfoot></table></div>`;
+}
+
 /* ===================================================================
    HORAS 50% E 100% (14/10/2026, pedido dele)
    Lançados mostra só o total de extras; aqui fica a separação em 50% e 100%
@@ -1366,6 +1427,7 @@ function situacaoBoletim(b) {
    =================================================================== */
 
 function desenharExtras() {
+  const novo = rel.temPontos(estadoTela.competencia);
   const vis = estadoTela.extrasVisao || 'func';
   const todas = jd.dados.boletins
     .filter(b => b.competencia === estadoTela.competencia && b.situacao !== 'cancelado')
@@ -1381,7 +1443,8 @@ function desenharExtras() {
   const tNot = linhas.reduce((s, l) => s + eNot(l), 0);   // adicional noturno (14/10/2026)
 
   let tabela;
-  if (vis === 'func') {
+  if (vis === 'func' && novo) tabela = tabelaPontos(estadoTela.extrasFunc);
+  else if (vis === 'func') {
     const grupos = new Map();
     linhas.forEach(l => {
       const g = grupos.get(l.f.id) || { f: l.f, n: 0, m50: 0, m100: 0, mNot: 0, insal: 0 };
@@ -1420,7 +1483,7 @@ function desenharExtras() {
       </tr></tfoot></table>`;
   }
 
-  $('telaJorExtras').innerHTML = cabecalho('Horas 50% e 100%', 'Horas extras da competência separadas por percentual') + `
+  $('telaJorExtras').innerHTML = cabecalho('Resumo do mês: Ponto 1 e Ponto 2', 'Total de cada funcionário na competência') + `
     <div class="jor-corpo">
       <div class="jor-barra">
         <select id="jorExtrasVisao" aria-label="Visão">
@@ -1431,14 +1494,17 @@ function desenharExtras() {
           <option value="">Todos os funcionários · ${funcs.length}</option>
           ${funcs.map(f => `<option value="${f.id}" ${estadoTela.extrasFunc === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}
         </select>
-        <span class="dc-sem">50%: <b>${horas(t50)}</b> · 100%: <b>${horas(t100)}</b> · total: <b>${horas(t50 + t100)}</b> · noturno: <b>${horas(tNot)}</b></span>
+        <span class="dc-sem" ${novo && vis === 'func' ? 'hidden' : ''}>50%: <b>${horas(t50)}</b> · 100%: <b>${horas(t100)}</b> · total: <b>${horas(t50 + t100)}</b> · noturno: <b>${horas(tNot)}</b></span>
       </div>
       ${linhas.length ? tabela : '<div class="vazio">Nenhum boletim nesta competência.</div>'}
-      <p class="dc-sem jor-nota">Os percentuais vêm da apuração de cada boletim. Inclui boletins em aberto e fechados da competência.</p>
+      <p class="dc-sem jor-nota">${novo && vis === 'func' ? `Mesma conta do relatório Ponto 1 e Ponto 2. Cada dia de descanso vale 8h30 a 100%.${escala.periodosDe(estadoTela.competencia) ? ' De 1 a 15/12, domingo e feriado contam como 50%.' : ''} Toque no nome para ver os lançamentos.`
+        : 'Os percentuais vêm da apuração de cada boletim. Inclui boletins em aberto e fechados da competência.'}</p>
     </div>` + assinatura();
 
   $('jorExtrasVisao').addEventListener('change', ev => { estadoTela.extrasVisao = ev.target.value; desenharExtras(); });
   $('jorExtrasFunc').addEventListener('change', ev => { estadoTela.extrasFunc = ev.target.value; desenharExtras(); });
+  document.querySelectorAll('#telaJorExtras [data-pt-func]').forEach(b => b.addEventListener('click', () => {
+    estadoTela.filtroFunc = b.dataset.ptFunc; estadoTela.busca = ''; estadoTela.filtroSit = ''; estadoTela.filtroConf = ''; irPara('jorBoletins'); }));
 }
 
 /** O boletim é de alguém do DP 2 (Quebra Cocão)? (caixa Conferido) */
@@ -1483,6 +1549,11 @@ function desenharBoletins() {
   if (estadoTela.filtroFunc && !porFunc.has(estadoTela.filtroFunc)) estadoTela.filtroFunc = '';
 
   const soma = c => linhas.reduce((s, l) => s + (l.a?.[c] || 0), 0);
+  // Descanso trabalhado (30/12/2026): o dia sai na coluna dele, não nas horas extras.
+  const ehDia = a => a?.parametros?._descanso?.estado === 'trabalhado' && (a.min_extra_100 || 0) >= escala.MIN_DIA;
+  const extrasSemDia = a => (a?.min_extra_50 || 0) + (a?.min_extra_100 || 0) - (ehDia(a) ? escala.MIN_DIA : 0);
+  const nDesc = linhas.filter(l => ehDia(l.a)).length;
+  const somaExtras = linhas.reduce((s, l) => s + extrasSemDia(l.a), 0);
   // Déficit que não é falta (dia com entrada) — o que desconta das extras (30/10/2026).
   const somaDefAvulso = () => linhas.filter(l => l.b.hora_ini).reduce((s, l) => s + (l.a?.min_deficit || 0), 0);
   // Lançados (14/10/2026, pedido dele): uma coluna com o total de extras
@@ -1510,9 +1581,10 @@ function desenharBoletins() {
         <span class="dc-sem">${linhas.length} boletim(ns)</span>
       </div>
       ${comDp2.length ? `<div class="jor-conf-conta"><b>${nConf}</b> de ${comDp2.length} conferido${comDp2.length === 1 ? '' : 's'} (DP 2 · Quebra Cocão)</div>` : ''}
+      ${cartoesPontos(estadoTela.filtroFunc)}
       ${linhas.length ? `<table class="dc-planilha"><thead><tr>
         ${comDp2.length ? '<th class="ce" title="Conferido pelo responsável (DP 2)">Conf.</th>' : ''}<th>Data</th><th>Nº</th><th>Funcionário</th><th>Horário</th>
-        <th class="ce">Total horas extras</th><th class="ce">Insalubridade</th>
+        <th class="ce">Descanso trabalhado</th><th class="ce">Total horas extras</th><th class="ce">Insalubridade</th>
         <th class="ce">Déficit</th><th class="ce">Interv.</th><th>Situação</th><th class="ce"></th>
       </tr></thead><tbody>
         ${linhas.map(({ b, f, a, s, dp2 }) => `<tr${dp2 && b.conferido_em ? ' class="jor-conferido"' : ''}>
@@ -1522,7 +1594,8 @@ function desenharBoletins() {
           <td>${esc(f?.nome || '—')}${dp2 && b.conferido_em ? `<br><span class="jor-conf-quem">conferido${b.conferido_por ? ' · ' + esc(b.conferido_por) : ''} · ${new Date(b.conferido_em).toLocaleDateString('pt-BR')}</span>` : ''}</td>
           <td>${horarioTxt(b)}${b.motivo_tipo || b.motivo ? `<br><span class="dc-sem">${esc([rotMotivo(b.motivo_tipo), b.motivo].filter(Boolean).join(' · '))}</span>` : ''}${b.marcado?.hora_ini
               ? `<br><span class="dc-sem">marcado ${b.marcado.hora_ini.slice(0,5)}–${(b.marcado.hora_fim||'').slice(0,5)} · marcou diferente</span>` : ''}</td>
-          <td class="ce">${horas((a?.min_extra_50 || 0) + (a?.min_extra_100 || 0))}</td>
+          <td class="ce">${ehDia(a) ? '<b>1 dia</b>' : '—'}</td>
+          <td class="ce">${horas(extrasSemDia(a))}</td>
           <td class="ce">${b.insalubridade_dia ? 'Sim' : '—'}</td>
           <td class="ce">${horas(a?.min_deficit)}</td>
           <td class="ce">${a?.min_intervalo_suprimido || 0}</td>
@@ -1534,8 +1607,9 @@ function desenharBoletins() {
         </tr>`).join('')}
       </tbody><tfoot><tr class="jor-total">
         <td colspan="${comDp2.length ? 5 : 4}">${estadoTela.filtroFunc ? `Total de ${esc(porFunc.get(estadoTela.filtroFunc)?.nome || '—')}` : 'Total da competência'}</td>
-        <td class="ce">${horas(soma('min_extra_50') + soma('min_extra_100'))}${somaDefAvulso()
-          ? `<br><span class="dc-sem" title="Horas extras menos o déficit de horas (atraso/saída antes). Faltas são decididas no Abatimento de horas.">líquido ${horas(Math.max(0, soma('min_extra_50') + soma('min_extra_100') - somaDefAvulso()))}</span>` : ''}</td>
+        <td class="ce">${diasTx(nDesc)}</td>
+        <td class="ce">${horas(somaExtras)}${somaDefAvulso()
+          ? `<br><span class="dc-sem" title="Horas extras menos o déficit de horas (atraso/saída antes). Faltas são decididas no Abatimento de horas.">líquido ${horas(Math.max(0, somaExtras - somaDefAvulso()))}</span>` : ''}</td>
         <td class="ce">${nInsal ? `${nInsal} dia(s)` : '—'}</td>
         <td class="ce">${horas(soma('min_deficit'))}</td>
         <td class="ce">${soma('min_intervalo_suprimido')}</td><td></td><td></td>

@@ -47,7 +47,7 @@ const PROPRIOS = {
   jorPainel:     ['painel', 'Painel DP'],
   jorLancar:     ['relogio', 'Lançar jornada'],
   jorBoletins:   ['relogio', 'Jornadas lançadas'],
-  jorExtras:     ['relogio', 'Horas 50% e 100%'],
+  jorExtras:     ['relogio', 'Resumo Ponto 1 e 2'],
   jorDescansos:  ['relogio', 'Descansos da semana'],
   jorEscala:     ['calendario', 'Escala de descansos'],
   jorFechamento: ['calendario', 'Fechamento DP'],

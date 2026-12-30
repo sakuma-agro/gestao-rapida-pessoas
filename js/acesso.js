@@ -218,7 +218,7 @@ export const MODULOS = [
     { id: 'gestaoJornada', nome: 'Gestão de jornada', telas: [
       ['jorLancar',       'Lançar jornada'],
       ['jorBoletins',     'Lançados'],
-      ['jorExtras',       'Horas 50% e 100%'],
+      ['jorExtras',       'Resumo Ponto 1 e 2'],
       ['jorDescansos',    'Descansos da semana'],
       ['jorEscala',       'Escala de descansos'],
       ['jorAbatimento',   'Abatimento de horas'],

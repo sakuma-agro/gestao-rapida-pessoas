@@ -247,21 +247,21 @@ export function relatorioDP(competencia, destinoId, { antes = false, periodo = n
      sábado, domingo e feriado. Descanso trabalhado sai em dias, mais o que passar
      de 8 h; menos de 60% do dia, só as horas. Feriado: as horas trabalhadas.
    Sábado trocado com um descanso da semana é dia normal: fica no Ponto 1.
-   Dezembro/2026: do dia 1 ao 15 sai antes uma folha do Ponto 1 com TODAS as horas
-     na coluna de 50%, inclusive domingo e feriado, sem teto de 30 h e sem Ponto 2
-     (Guilherme, 30/12/2026: só neste relatório, ele explica à contabilidade). A
-     apuração e o Relatório Horas Extras continuam com o domingo a 100%.
+   Dezembro/2026 (Guilherme, 30/12/2026): um Ponto 1 só, do dia 1 ao 31. As horas de
+     domingo e feriado do dia 1 ao 15 entram como 50%; o teto de 30 h é do mês inteiro
+     e o que passar vai ao Ponto 2. Vale só para o Ponto 1 e 2: a apuração e o
+     Relatório Horas Extras continuam com esses domingos a 100%.
    Os dois saem sempre no MESMO documento: o DP recebe o mês completo.
    Ponto 1 + Ponto 2 = Relatório Horas Extras.
    ------------------------------------------------------------------ */
-export function separarPontos(l, competencia, parte = null) {
+/* `antes100`: minutos a 100% de 1 a 15/12/2026, que aqui contam como 50%. */
+export function separarPontos(l, competencia, antes100 = 0) {
   const D = escala.MIN_DIA;
   const mun = jd.fazendaDe(l.unidade)?.municipio;
   const porDia = new Map();
   for (const b of jd.dados.boletins) {
     if (b.funcionario_id !== l.vinculo.funcionario_id || b.competencia !== competencia || b.situacao === 'cancelado') continue;
     if (l.admissao && b.data_fato < l.admissao) continue;
-    if (parte && (b.data_fato < escala.INICIO ? 'a' : 'b') !== parte.k) continue;
     const a = jd.dados.apuracoes.find(x => x.boletim_id === b.id);
     if (!a) continue;
     const d = porDia.get(b.data_fato) || { trab: 0, e100: 0, estado: null };
@@ -275,21 +275,34 @@ export function separarPontos(l, competencia, parte = null) {
     if (!feriado && d.estado === 'trabalhado' && d.trab >= D * escala.CORTE && d.e100 >= D) dias++;
   }
   // Nunca passa do que o mês paga (déficit e horas guardadas já descontados).
-  dias = Math.min(dias, Math.floor(l.minPagar100 / D));
-  const p1_50 = Math.min(l.minPagar50, escala.TETO_PONTO1);
-  return { p1_50, dias, p2_50: l.minPagar50 - p1_50, p2_100: l.minPagar100 - dias * D };
+  const t50 = l.minPagar50 + antes100, t100 = Math.max(0, l.minPagar100 - antes100);
+  dias = Math.min(dias, Math.floor(t100 / D));
+  const p1_50 = Math.min(t50, escala.TETO_PONTO1);
+  return { p1_50, dias, p2_50: t50 - p1_50, p2_100: t100 - dias * D };
+}
+
+/** O mês pela regra do Ponto 1 e 2 vale para esta competência? (dezembro/2026 em diante) */
+export const temPontos = competencia => !!escala.periodosDe(competencia) || escala.vale(competencia);
+
+/** Ponto 1 e Ponto 2 de todos de um destino: { c, sep: Map(linha → horas) }.
+    Uma conta só para o relatório, o Lançar, os Lançados e o resumo do mês. */
+export function pontosDoMes(competencia, destinoId) {
+  const c = consolidar(competencia, destinoId);
+  const antes = new Map(escala.periodosDe(competencia)
+    ? consolidar(competencia, destinoId, { periodo: 'a' }).linhas.map(l => [l.vinculo.funcionario_id, l.minPagar100]) : []);
+  return { c, sep: new Map(c.linhas.map(l => [l, separarPontos(l, competencia, antes.get(l.vinculo.funcionario_id) || 0)])) };
 }
 
 export function relatorioPontos(competencia, destinoId) {
-  const partes = escala.periodosDe(competencia);
-  const c = consolidar(competencia, destinoId, { periodo: partes ? 'b' : null });
+  const dez = !!escala.periodosDe(competencia);
+  const { c, sep } = pontosDoMes(competencia, destinoId);
   const comp = jd.competenciaDoDestino(competencia, destinoId);
   const h = m => m ? formatarHoras(m, c.destino?.formato_horas || 'decimal') : '';
   const base = { competencia, destino: c.destino, versao: comp?.versao || 1, classe: 'rel-paisagem rel-ponto' };
-  if (!partes && !escala.vale(competencia)) return documentoDP({ ...base, titulo: 'PONTO 1 E PONTO 2', assinaturas: null,
+  if (!temPontos(competencia)) return documentoDP({ ...base, titulo: 'PONTO 1 E PONTO 2', assinaturas: null,
     corpo: '<p class="rel-vazio">O Ponto 1 e o Ponto 2 valem a partir de 16/12/2026. Para este mês, use o Relatório Horas Extras.</p>' });
 
-  const parte = nota => ({ rotulo: c.parte?.rotulo || compCurta(competencia), nota });
+  const parte = nota => ({ rotulo: compCurta(competencia), nota });
   const caixa = sim => `<span class="rel-caixa">${sim ? '✓' : ''}</span>`;
   const sub = (t, s) => `${t}<br><span style="font-weight:400">${s}</span>`;
   const cab = (cols, larg) => `<colgroup>${larg.map(w => `<col style="width:${w}%">`).join('')}</colgroup><thead><tr><th>Funcionário</th>${cols.map(t => `<th class="rel-c">${t}</th>`).join('')}</tr></thead>`;
@@ -301,16 +314,13 @@ export function relatorioPontos(competencia, destinoId) {
     for (const g of grupos) m.set(raiz(g.u), [...(m.get(raiz(g.u)) || []), g]);
     return [...m].sort((a, b) => (a[0] === 'sem') - (b[0] === 'sem') || a[0].localeCompare(b[0]));
   };
-  const sep = new Map(c.linhas.map(l => [l, separarPontos(l, competencia, c.parte)]));
 
-  const a = partes ? consolidar(competencia, destinoId, { periodo: 'a' }) : null;
-  const t1 = (g, quinzena = false) => `${blocoEmp(g.rotulo)}<table class="rel-tabela rel-tabela-dp rel-he rel-compl">${cab([
-    sub('Horas extras 50%', quinzena ? 'inclui domingo e feriado' : 'até 30 h no mês'), 'Insalubridade', 'Periculosidade 30%', 'Faltas justif.', 'Faltas não justif.', 'Atestado (dias)', 'Saldo devedor',
+  const t1 = g => `${blocoEmp(g.rotulo)}<table class="rel-tabela rel-tabela-dp rel-he rel-compl">${cab([
+    sub('Horas extras 50%', 'até 30 h no mês'), 'Insalubridade', 'Periculosidade 30%', 'Faltas justif.', 'Faltas não justif.', 'Atestado (dias)', 'Saldo devedor',
   ], [29, 14, 11, 11, 8, 9, 9, 9])}<tbody>${g.linhas.map(l => {
-    const parcela = quinzena ? 0 : valorParaFolha(l.vinculo.funcionario_id, competencia);
-    const ini = (quinzena ? a : c).parte?.ini;
-    return `<tr><td>${esc(l.nome)}${l.registroNoMes && (!ini || l.admissao > ini) ? `<br><span class="rel-mini rel-obs">registro em ${dataBR(l.admissao)} — lançamentos a partir dessa data</span>` : ''}</td>
-      ${cel(h(quinzena ? l.minExtraPagar : sep.get(l).p1_50))}${cel(quinzena ? '—' : caixa(l.insalubridadePagar))}${cel(quinzena ? '—' : caixa(l.periculosidade))}
+    const parcela = valorParaFolha(l.vinculo.funcionario_id, competencia);
+    return `<tr><td>${esc(l.nome)}${l.registroNoMes ? `<br><span class="rel-mini rel-obs">registro em ${dataBR(l.admissao)} — lançamentos a partir dessa data</span>` : ''}</td>
+      ${cel(h(sep.get(l).p1_50))}${cel(caixa(l.insalubridadePagar))}${cel(caixa(l.periculosidade))}
       ${cel((Math.max(0, l.faltasJ.length - l.faltasJComp.length) || '') + (l.faltasJDesc.length ? `<br><span class="rel-mini">${l.faltasJDesc.length} a descontar</span>` : ''))}
       ${cel(l.faltasInformadas || '')}${cel(l.diasAtestado || '')}${cel(parcela > 0.004 ? brl(parcela) : '')}</tr>`;
   }).join('')}</tbody></table>`;
@@ -322,18 +332,15 @@ export function relatorioPontos(competencia, destinoId) {
     return `<tr><td>${esc(l.nome)}</td>${cel(s.dias || '')}${cel(h(s.p2_50))}${cel(h(s.p2_100))}</tr>`;
   }).join('')}</tbody></table>`;
 
-  const f0 = a ? folhas(porEmpregador(a)) : [];
   const f1 = folhas(porEmpregador(c));
   const f2 = folhas(porEmpregador(c, l => { const s = sep.get(l); return s.dias || s.p2_50 || s.p2_100; }));
-  const total = f0.length + f1.length + Math.max(1, f2.length);
+  const total = f1.length + Math.max(1, f2.length);
   let n = 0;
   const pagina = k => `${k ? (k === 'sem' ? 'sem CAEPF' : `CAEPF ${k.slice(0, 3)}.${k.slice(3)}`) + ' · ' : ''}folha ${++n} de ${total}`;
   const doc = (x, k, corpo) => { const p = pagina(k); return documentoDP({ ...base, ...x, pagina: p, corpo, assinaturas: assinaturasDP, classe: base.classe + (n > 1 ? ' folha2' : '') + (x.cinza ? ' rel-cinza' : '') }); };
-  const P0 = { titulo: 'PONTO 1 — 1ª QUINZENA', parte: { rotulo: a?.parte?.rotulo || '', nota: 'domingo e feriado lançados a 50% · adicionais e saldo devedor na folha de 16 a 31' } };
-  const P1 = { titulo: 'PONTO 1 — SEGUNDA A SEXTA', parte: parte('folha mensal · continua no Ponto 2') };
+  const P1 = { titulo: 'PONTO 1', parte: parte(`folha mensal${dez ? ' · de 01 a 15, domingo e feriado a 50%' : ''} · continua no Ponto 2`) };
   const P2 = { titulo: 'PONTO 2 — EXCEDENTE E DESCANSO TRABALHADO', parte: parte('folha complementar · 1 dia de descanso = 8h30 a 100%'), cinza: true };
-  return f0.map(([k, gs]) => doc(P0, k, gs.map(g => t1(g, true)).join(''))).join('')
-    + f1.map(([k, gs]) => doc(P1, k, gs.map(g => t1(g)).join(''))).join('')
+  return f1.map(([k, gs]) => doc(P1, k, gs.map(t1).join(''))).join('')
     + (f2.length ? f2.map(([k, gs]) => doc(P2, k, gs.map(t2).join(''))).join('')
       : doc(P2, '', '<p class="rel-vazio">Nada no Ponto 2 neste período.</p>'));
 }
