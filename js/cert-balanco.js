@@ -135,8 +135,10 @@ const fazendas = safraId => [...new Set(B.plantios.filter(p => !safraId || p.saf
 function fazPadrao(safraId) { const com = [...new Set(B.cargas.filter(c => c.safra_id === safraId).map(fazDe))]; return com.find(f => /^Faz(\.|enda) Faca$/i.test(f)) || ''; }
 const variDe = c => plantio(c.plantio_id)?.variedade || '';
 const variedades = safraId => [...new Set(B.plantios.filter(p => !safraId || p.safra_id === safraId).map(p => p.variedade).filter(Boolean))].sort();
-/** O certificado é do Hass: a tela abre nele quando a safra tem carga de Hass. */
-const variPadrao = safraId => B.cargas.some(c => c.safra_id === safraId && variDe(c) === 'Hass') ? 'Hass' : '';
+/** Hass nunca soma com Margarida: há sempre uma variedade escolhida. O certificado é do Hass, então a tela abre nele quando a safra tem carga de Hass. */
+const variPadrao = safraId => { const V = [...new Set(B.cargas.filter(c => c.safra_id === safraId).map(variDe).filter(Boolean))].sort(); return V.includes('Hass') ? 'Hass' : V[0] || variedades(safraId)[0] || ''; };
+/** Ao trocar a variedade: se a propriedade escolhida não tem carga dela, mostra todas as propriedades. */
+function trocarVari(v, safraId) { B.f.vari = v; if (B.f.faz && !B.cargas.some(c => (!safraId || c.safra_id === safraId) && variDe(c) === v && fazDe(c) === B.f.faz)) B.f.faz = ''; }
 const cultNome = v => 'Abacate' + (v ? ' ' + v : '');
 const cargasDoLote = id => B.cargas.filter(c => c.lote_venda_id === id);
 const itensDoLote = id => B.itens.filter(i => i.lote_venda_id === id);
@@ -244,11 +246,11 @@ function filtros(comFaz = true) {
   if (B.f.vari === null) B.f.vari = variPadrao(B.f.safra);
   return `<label class="campo">Safra <select id="bmSafra">${opcoes(safrasOrd().map(s => [s.id, s.nome]), B.f.safra)}</select></label>
     ${comFaz ? `<label class="campo">Propriedade <select id="bmFaz">${opcoes(fazendas(B.f.safra), B.f.faz, 'Todas')}</select></label>
-    <label class="campo">Variedade <select id="bmVari">${opcoes(variedades(B.f.safra), B.f.vari, 'Todas')}</select></label>` : ''}`;
+    <label class="campo">Variedade <select id="bmVari">${opcoes(variedades(B.f.safra), B.f.vari)}</select></label>` : ''}`;
 }
 function ligarFiltros(redes) {
   $('bmSafra')?.addEventListener('change', e => { B.f.safra = e.target.value; B.f.faz = null; B.f.vari = null; redes(); });
-  $('bmVari')?.addEventListener('change', e => { B.f.vari = e.target.value; redes(); });
+  $('bmVari')?.addEventListener('change', e => { trocarVari(e.target.value, B.f.safra); redes(); });
   $('bmFaz')?.addEventListener('change', e => { B.f.faz = e.target.value; redes(); });
 }
 function dialogo(html, ligar) {
@@ -599,13 +601,13 @@ function desenharFechamento() {
   const L = comparativo(B.f.faz);
   tela.innerHTML = `<div class="cartao naoimprimir">
     <div class="grade larga"><label class="campo">Propriedade <select id="bmFaz">${opcoes(fazendas(''), B.f.faz, 'Todas')}</select></label>
-      <label class="campo">Variedade <select id="bmVari">${opcoes(variedades(''), B.f.vari, 'Todas')}</select></label></div>
+      <label class="campo">Variedade <select id="bmVari">${opcoes(variedades(''), B.f.vari)}</select></label></div>
     <h3 class="bm-h3">Comparativo entre safras — ${esc(cultNome(B.f.vari))} · ${esc(B.f.faz || 'todas as propriedades')}</h3>
     ${L.length ? grafSafras(L) + tabFechamento(L) + `<h3 class="bm-h3">Por talhão</h3>${tabFechTalhao(L)}<p class="dica" style="margin-top:6px">Safra = ano da colheita (na planilha: 2024 = “2022/2023”, 2025 = “2023/2024”, 2026 = “2024/2025”).</p>` : '<div class="vazio">Nenhuma carga.</div>'}
   </div>
   <div class="rodape-fixo naoimprimir"><button class="btn principal" type="button" id="bfImp">Imprimir</button><button class="btn" type="button" id="bfXlsx">Excel</button></div>`;
   $('bmFaz').addEventListener('change', e => { B.f.faz = e.target.value; desenharFechamento(); });
-  $('bmVari').addEventListener('change', e => { B.f.vari = e.target.value; desenharFechamento(); });
+  $('bmVari').addEventListener('change', e => { trocarVari(e.target.value); desenharFechamento(); });
   $('bfImp').addEventListener('click', () => mostrar(docFechamento(L), { barra: true }));
   $('bfXlsx').addEventListener('click', () => baixarXlsx(`comparativo-safras-${hoje()}`, [{ nome: 'Comparativo', titulo: `Comparativo entre safras · ${cultNome(B.f.vari)}`, subtitulo: `SAKUMA Agronegócios · emitido em ${br(hoje())}`,
     colunas: [{ rot: 'Safra', larg: 10 }, ...['Área (ha)', 'Cargas', 'Caixas', 'Previsto (kg)', 'Colhido (kg)', 'Colhido (kg/ha)', 'Sujo (kg)', 'Beneficiado (kg)', 'Cat 1 (kg)', 'Cat 2 (kg)', 'Cat 3 (kg)', 'Refugo (kg)', 'Notas', 'Vendido (kg)', 'Descartado (kg)'].map(rot => ({ rot, larg: 13, tipo: 'num', casas: rot === 'Área (ha)' ? 2 : 0 })), { rot: '% perda', larg: 9, tipo: 'pct' }],
