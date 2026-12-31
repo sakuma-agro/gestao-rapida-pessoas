@@ -35,7 +35,7 @@ export function pacotesDoDia(tarefas, t) {
 }
 
 /* Jornada e Agro separados (30/12/2026, pedido dele): num dia ele marca os boletins e já
-   lança no Gestão de jornada; no dia seguinte lança o pacote no Agro. Cada pacote tem os
+   lança no Gestão de jornada; o pacote vai para o Agro na terça, na quinta e na sexta à tarde. Cada pacote tem os
    dois quadradinhos, e cada sistema tem data, horário e rubrica. Na Quebra Cocão quem
    lança a jornada é a Laís. */
 /* Anomalias na folha da Matriz (23/12/2026, pedido dele): só a quantidade, com insumos e
@@ -94,7 +94,7 @@ footer{text-align:center;margin-top:auto}footer img{height:9mm}
   ? ['Boletins salvos na pasta do OneDrive', 'Anomalias registradas dentro do pacote, no Rastro', 'Toquei em "Conferido → Lincoln lançar"']
   : ['Ver painel no Gestão de jornada', 'Todos os pacotes acima estão lançados no Agro e concluídos no Rastro']).map(x => `<div class="p"><span class="q"></span>${x}</div>`).join('')}</section>
 ${qc ? `<div class="h">${quando('CONFERIDO EM') + quando('PASSADO PARA O LINCOLN EM')}</div>`
-  : `<section><h2>Lançamento em cada sistema</h2><div class="h sis">${sistema('1º GESTÃO DE JORNADA', 'No dia em que marcou os boletins') + sistema('2º AGRO', 'No dia seguinte')}</div></section>`}
+  : `<section><h2>Lançamento em cada sistema</h2><div class="h sis">${sistema('1º GESTÃO DE JORNADA', 'No dia em que marcou os boletins') + sistema('2º AGRO', 'Terça, quinta ou sexta à tarde')}</div></section>`}
 ${qc ? `<section class="an"><h2>Anomalias encontradas ao conferir</h2><table><tr><th style="width:32mm">Data</th><th style="width:48mm">Operador</th><th>O que foi</th><th style="width:23mm">Resolvido</th></tr>${LINHA_VAZIA.repeat(6)}</table></section>` : `<section class="an res"><h2>Anomalias encontradas ao lançar (só a quantidade)</h2><table><tr><th>Com insumos</th><th>Normais</th><th>Total</th></tr><tr><td></td><td></td><td class="tt"></td></tr></table>
 <div class="p"><span class="q"></span>Separei em outro pacote, para resolver no dia seguinte de manhã</div></section>`}
 <footer><img src="${base}img/lop-marca.png" alt="LOP"></footer></div></body></html>`;

@@ -1173,7 +1173,12 @@ function diaMensal(t, d) {
   return d;
 }
 const ordMensal = t => t?.recorrencia === 'mensal' && diasDe(t).length ? `${Math.ceil(Number(String(t.data).slice(8, 10)) / 7)}ª ${DIAS_SEM[diasDe(t)[0]]} do mês` : '';
+/* Só no mapa (30/12/2026, pedido dele: "uma modalidade de mapeamento mesmo, só serve
+   para o mapa"): cron_tarefas.so_mapa. Aparece só no Mapa por setor do Quadro do
+   Administrativo, com frequência, código e POP. Não tem vez: não entra em Hoje,
+   calendário, atrasadas, carga nem lembrete, e ninguém conclui. */
 function ocorrencias(t, ini = addDias(hoje(), -JANELA_ATRAS), fim = null) {
+  if (t.so_mapa) return [];
   if (t.recorrencia === 'nenhuma' || !t.recorrencia) return [t.data];
   // trimestral, semestral e anual: olha 1 ano à frente (faixa "No ano" do Hoje)
   if (!fim) fim = addDias(hoje(), (MESES_REC[t.recorrencia] || 0) >= 3 ? 370 : JANELA_FRENTE);
@@ -1686,7 +1691,7 @@ function dataRotina(it) {
 }
 function rotinas() {
   const meu = eu();
-  const lista = dados.tarefas.filter(t => t.ativo !== false && freqDaTarefa(t) && !(t.ate && t.ate < hoje())
+  const lista = dados.tarefas.filter(t => t.ativo !== false && !t.so_mapa && freqDaTarefa(t) && !(t.ate && t.ate < hoje())
     && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail()))
     .map(t => { const resps = respsT(t); return { t, f: freqDaTarefa(t), resps }; })
     .filter(({ t, resps }) => {
@@ -3193,7 +3198,7 @@ function linhaHoje(it, { lista = false, n = null } = {}) {
    esses são os horários"). Rotinas diárias e semanais da pessoa, por dia,
    com o horário; as mensais vêm embaixo com o período. */
 function rotinaSemana(pid) {
-  const minhas = dados.tarefas.filter(t => t.ativo !== false && t.recorrencia && t.recorrencia !== 'nenhuma' && (!t.ate || t.ate >= hoje())
+  const minhas = dados.tarefas.filter(t => t.ativo !== false && !t.so_mapa && t.recorrencia && t.recorrencia !== 'nenhuma' && (!t.ate || t.ate >= hoje())
     && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail())
     && respsT(t).includes(pid));
   if (!minhas.length) return '';
@@ -3335,7 +3340,7 @@ function tarefasPessoa() {
   const meu = eu(), mostra = est.tpMostra || 'ativas';
   const porT = new Map();
   for (const it of todosItens()) if (it.tarefa) { if (!porT.has(it.tarefa.id)) porT.set(it.tarefa.id, []); porT.get(it.tarefa.id).push(paraPessoa(it, est.pessoa)); }
-  const lista = dados.tarefas.filter(t => !t.privada || String(t.dono_email || '').toLowerCase() === meuEmail())
+  const lista = dados.tarefas.filter(t => !t.so_mapa && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail()))
     .map(t => {
       const resps = respsT(t);
       const f = freqDaTarefa(t), its = porT.get(t.id) || [], vez = vezDe(its);
@@ -3417,7 +3422,7 @@ function semanasMes() {
   const meu = eu();
   const porT = new Map();
   for (const it of todosItens()) if (it.tarefa) { if (!porT.has(it.tarefa.id)) porT.set(it.tarefa.id, []); porT.get(it.tarefa.id).push(paraPessoa(it, est.pessoa)); }
-  const ok = t => t.ativo !== false && !(t.ate && t.ate < hoje()) && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail());
+  const ok = t => t.ativo !== false && !t.so_mapa && !(t.ate && t.ate < hoje()) && (!t.privada || String(t.dono_email || '').toLowerCase() === meuEmail());
   const lista = dados.tarefas.filter(ok).map(t => ({ t, f: freqDaTarefa(t), resps: respsT(t), vez: vezDe(porT.get(t.id) || []) }))
     .filter(x => x.f && (est.smDia || x.f !== 'diaria') && (est.smSem || x.f !== 'semanal'))
     .filter(x => !est.busca || norm([x.t.titulo, x.t.descricao].join(' ')).includes(norm(est.busca)));
@@ -3534,7 +3539,7 @@ function painelQuadro() {
   const noMapa = tarefas.filter(t => colMapa(t) && passaS(t) && passaP(respsT(t)));
   const cartao = t => {
     const rs = respsT(t), s = setorDe(t.setor);
-    return `<div class="qa-pi" role="button" tabindex="0" data-rot="${esc(t.id)}" title="${esc(t.titulo)}">
+    return `<div class="qa-pi${t.so_mapa ? ' so-mapa' : ''}" role="button" tabindex="0" data-rot="${esc(t.id)}" title="${esc(t.titulo)}${t.so_mapa ? ' · só no mapa, ninguém conclui' : ''}">
       <b>${esc(t.codigo || '—')}</b> ${esc(nomeCurto(t.titulo))}
       <span class="qa-who">${rs.length ? rs.map(id => esc(ini2(pessoa(id)))).join(' ') : '—'}</span>${temPop(t) ? '<i class="qa-popi" title="Tem POP">📘</i>' : ''}</div>`;
   };
@@ -3569,7 +3574,7 @@ function painelQuadro() {
   const naEquipe = pid => pes.some(p => p.id === pid);
   let nAv = 0, nAvSem = 0, nAtrQ = 0, nOkQ = 0;
   for (const t of tarefas) {
-    if (!passaS(t)) continue;
+    if (t.so_mapa || !passaS(t)) continue;
     const rs = respsT(t), f = freqDaTarefa(t);
     if (!rs.length) continue;
     if (f === 'diaria' || f === 'semanal') {
@@ -3632,7 +3637,7 @@ function painelQuadro() {
       <span class="qa-fs">${[['', 'Todas'], ['atr', 'Atrasadas'], ['ok', 'Concluídas'], ['av', 'Avulsas']].map(([k, n]) => `<button type="button" class="cr-chip${k === 'atr' ? ' r' : ''}" data-qfil="${k}" aria-pressed="${fil === k}">${n}</button>`).join('')}</span>
       <span class="qa-dias"><button type="button" class="btn mini" data-qsem="-7" aria-label="Semana anterior">‹</button>${botoesDia}<button type="button" class="btn mini" data-qsem="7" aria-label="Próxima semana">›</button>${est.qDia ? '<button type="button" class="btn mini" data-qdia="">Mês ›</button>' : ''}</span>
       <button type="button" class="btn mini" id="qaImprimir">🖨 Imprimir</button>
-      <span class="qa-leg"><span>📘 tem POP</span><span><span class="qa-mi ok" style="background:#C5D82E">GC ✓</span> feita</span><span><span class="qa-mi av">avulsa</span> uma vez só</span><span class="r">⚠ 6+ = semana pesada</span></span>
+      <span class="qa-leg"><span>📘 tem POP</span><span><span class="qa-mi ok" style="background:#C5D82E">GC ✓</span> feita</span><span><span class="qa-mi av">avulsa</span> uma vez só</span><span><span class="qa-pi so-mapa leg">mapa</span> só no mapa</span><span class="r">⚠ 6+ = semana pesada</span></span>
     </div>
     <div class="qa-res">
       <div class="qa-rb${nAtrQ ? ' r' : ''}${fil === 'atr' ? ' on' : ''}" role="button" tabindex="0" data-qfil="atr"><b>${nAtrQ}</b>atrasadas no mês</div>
@@ -3643,7 +3648,7 @@ function painelQuadro() {
       <div><b>${noMapa.length ? Math.round(nPop * 100 / noMapa.length) : 0}%</b>do mapa com POP</div>
     </div>
     <div class="qa-grid">
-      <section class="qa-pn"><header style="background:#84BD00">Mapa por setor <small>só o que repete · toque no cartão para abrir a tarefa e o POP</small></header><div class="qa-rol">${mapa}</div></section>
+      <section class="qa-pn"><header style="background:#84BD00">Mapa por setor <small>o que repete e os cartões só do mapa · toque no cartão para abrir a tarefa e o POP</small></header><div class="qa-rol">${mapa}</div></section>
       <section class="qa-pn"><header class="qa-hd2"><span style="background:#744F28">${est.qDia ? `Tarefas do dia · ${SEMANA[dataDe(est.qDia).getDay()]} ${brCurto(est.qDia)}` : 'Carga do mês por pessoa'} <small>${fil === 'atr' ? 'mostrando só as atrasadas' : fil === 'ok' ? 'mostrando só as concluídas' : fil === 'av' ? 'mostrando só as avulsas' : est.qDia ? 'diárias, semanais e o que tinha data neste dia' : 'monta sozinha pela data de cada tarefa'}</small></span>${vAn ? `<span class="an" style="background:#C0392B">Anomalias <small>${nAn} em aberto</small></span>` : ''}</header>
         <div class="qa-rol">${carga}</div>
         ${vAn ? `<div class="qa-novas"><b>NOVAS — ainda sem dono (${novasAn.length})</b><div class="qa-nv-l">${novasAn.slice(0, 12).map(a => cardAn(a, ' · ' + esc(a.quem || 'sem responsável'))).join('')}</div>${novasAn.length > 12 ? `<small>+ ${novasAn.length - 12} na aba Anomalias</small>` : ''}
@@ -3722,6 +3727,21 @@ function reduzirImg(arq) {
     fr.readAsDataURL(arq);
   });
 }
+/* Cartão "só no mapa": informação e POP, sem concluir. Os campos se mudam voltando para tarefa normal. */
+function abrirSoMapa(t) {
+  const d = dialogo(), s = setorDe(t.setor), ds = textoDias(t);
+  d.innerHTML = `<form method="dialog" class="cr-sm-dlg"><div class="qa-pop-cab">
+      <div class="qa-pop-cod" style="${s ? `background:${s.cor};color:${s.tx}` : ''}"><b>${esc(t.codigo || (s ? s.id : '—'))}</b><small>${esc(s ? s.nome : 'sem setor')}</small></div>
+      <div><h3>${esc(t.titulo)}</h3><div class="qa-pop-tags"><span class="mapa">🗂 Só no mapa</span><span>${esc(repTexto(t))}${ds && !repTexto(t).includes(ds) ? ' · ' + esc(ds) : ''}</span><span>${esc(nomesDe(respsT(t)) || 'sem responsável')}</span>${suporteDe(t) ? `<span>🤝 Suporte: ${esc(suporteDe(t).nome)}</span>` : ''}</div></div>
+      <button class="cr-tk-x" value="fechar" aria-label="Fechar">×</button></div>
+    ${t.descricao ? `<p class="cr-sm-desc">${esc(t.descricao)}</p>` : ''}
+    <p class="dica">Este cartão só mostra que a tarefa existe. Não entra no Quadro da semana, não atrasa e ninguém precisa concluir.</p>
+    <div class="cr-tk-pe"><button type="button" class="btn" id="smPop">📘 ${temPop(t) ? 'Ver o POP' : 'Sem POP ainda'}</button><span class="barra">
+      ${acesso.admin ? '<button type="button" class="btn" id="smNormal">Voltar a ser tarefa normal</button>' : ''}<button class="btn principal" value="fechar">Fechar</button></span></div></form>`;
+  if (!d.open) d.showModal();
+  $('smPop').onclick = () => abrirPop(t, null);
+  if ($('smNormal')) $('smNormal').onclick = async () => { $('smNormal').disabled = true; recado(await gravar('cron_tarefas', 'id', { ...t, so_mapa: false })); d.close(); };
+}
 function abrirPop(t, chave, editar = false) {
   const d = dialogo();
   const pode = !!t && (acesso.admin || respsT(t).includes(eu()?.id) || String(t.dono_email || '').toLowerCase() === meuEmail());
@@ -3729,7 +3749,7 @@ function abrirPop(t, chave, editar = false) {
   pop.passos = Array.isArray(pop.passos) ? pop.passos : [];
   pop.links = Array.isArray(pop.links) ? pop.links : [];
   const s = setorDe(t.setor);
-  const voltar = () => { if (chave) abrirTarefa(chave); else d.close(); };
+  const voltar = () => { if (t.so_mapa) abrirSoMapa(t); else if (chave) abrirTarefa(chave); else d.close(); };
   const cab = `<div class="qa-pop-cab">
       <div class="qa-pop-cod" style="${s ? `background:${s.cor};color:${s.tx}` : ''}"><b>${esc(t.codigo || (s ? s.id : 'POP'))}</b><small>${esc(s ? s.nome : 'sem setor')}</small></div>
       <div><h3>${esc(t.titulo)}</h3><div class="qa-pop-tags"><span>${esc(repTexto(t))}</span><span>${esc(nomesDe(respsT(t)) || 'sem responsável')}</span>${suporteDe(t) ? `<span>🤝 Suporte: ${esc(suporteDe(t).nome)}</span>` : ''}${pop.aprovado_em ? `<span class="ok">POP aprovado ✓ ${esc(brCurto(pop.aprovado_em))}</span>` : temPop(t) ? '<span class="pend">aguardando aprovação</span>' : ''}</div></div>
@@ -3898,7 +3918,7 @@ function ano() {
   const marcas = new Map();
   const marca = (d, c) => { if (!d || d < ini || d > fim) return; if (!marcas.has(d)) marcas.set(d, new Set()); marcas.get(d).add(c); };
   for (const t of dados.tarefas) {
-    if (t.ativo === false || !t.data) continue;
+    if (t.ativo === false || t.so_mapa || !t.data) continue;
     if (t.privada && String(t.dono_email || '').toLowerCase() !== meuEmail()) continue;
     const resps = respsT(t);
     if (!passaTarefa(t, resps)) continue;
@@ -4783,7 +4803,7 @@ function ligarTela() {
     if (matchMedia('(max-width: 899px)').matches) r.querySelector('.cr-lista')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   r.querySelectorAll('[data-rot]').forEach(b => {
-    const abre = () => { const t = dados.tarefas.find(x => String(x.id) === b.dataset.rot); const k = t && vezAtual(t); if (k) abrirTarefa(k); };
+    const abre = () => { const t = dados.tarefas.find(x => String(x.id) === b.dataset.rot); if (t?.so_mapa) { abrirSoMapa(t); return; } const k = t && vezAtual(t); if (k) abrirTarefa(k); };
     b.onclick = ev => {
       const f = ev.target.closest('[data-rotfoco]');
       if (f) { ev.preventDefault(); ev.stopPropagation(); f.disabled = true; f.textContent = 'Enviando…'; acaoRapida(f.dataset.rotfoco, 'foco'); return; }
@@ -5980,6 +6000,7 @@ function abrirTarefa(chave) {
           ${!rep ? '<button type="button" class="cr-tk-ab" id="tkAddData">📅 Data</button>' : ''}
           <button type="button" class="cr-tk-ab${t.lembrete_hora ? ' on' : ''}" id="tkAddLemb">⏰ Lembrete${t.lembrete_hora ? ' ' + esc(horaCurta(t.lembrete_hora)) : ''}</button>
           <button type="button" class="cr-tk-ab" id="tkAddRep">🔁 Repetir</button>
+          ${acesso.admin && !t.pacote && (rep || t.codigo) ? '<button type="button" class="cr-tk-ab" id="tkSoMapa" title="Fica só no Mapa por setor, para mostrar que existe: ninguém conclui">🗂 Deixar só no mapa</button>' : ''}
           ${podePriv ? `<button type="button" class="cr-tk-ab priv${t.privada ? ' on' : ''}" id="tkPriv" aria-pressed="${!!t.privada}">👁 Só eu vejo${t.privada ? ' ✓' : ''}</button>` : ''}` : ''}
         ${t ? `<div class="cr-tk-rot">POP — como fazer</div><button type="button" class="cr-tk-ab pop${temPop(t) ? ' on' : ''}" id="tkPop">📘 ${temPop(t) ? 'Ver o POP' + (t.pop?.aprovado_em ? ' ✓' : '') : edita ? 'Escrever o POP' : 'Sem POP ainda'}</button>` : ''}
         <div class="cr-tk-rot">Ações</div>
@@ -6014,6 +6035,7 @@ function abrirTarefa(chave) {
   if ($('tkSetor')) $('tkSetor').onchange = async e => { await salvarT({ setor: e.target.value || null }); reabrir(); };
   if ($('tkCod')) { $('tkCod').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } };
     $('tkCod').onblur = async e => { const v = limpo(e.target.value).toUpperCase() || null; e.target.value = v || ''; if (v !== (t.codigo || null)) await salvarT({ codigo: v }); }; }
+  if ($('tkSoMapa')) $('tkSoMapa').onclick = async () => { await salvarT({ so_mapa: true }); agendarSincLembretes(200); abrirSoMapa(t); };
   if ($('tkPop')) $('tkPop').onclick = () => abrirPop(t, it.chave, edita && !temPop(t));
 
   // nome
