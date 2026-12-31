@@ -31,6 +31,7 @@ import { montarMulti } from './multisel.js';
 import { estado } from './store.js';
 import * as jd from './jornada-dados.js';
 import * as escala from './jornada-escala.js';
+import * as conf from './conferencia-faltas.js';
 import { acertarSemana, fraseDoAcerto } from './jornada-descanso.js';
 
 const $ = id => document.getElementById(id);
@@ -743,6 +744,7 @@ function desenharDia() {
       <div class="jor-acoes">
         <button class="btn principal" type="button" id="bdTodos" ${vazios.length ? '' : 'disabled'}>Marcar ${vazios.length} sem marcação como Entregou</button>
         <span class="dc-sem bd-dica">Depois, troque só as exceções.</span>
+        <button class="btn" type="button" id="bdConf" title="Folha da semana com quem ficou sem boletim, para o gerente de campo marcar e assinar">Conferência de faltas (semana)</button>
       </div>
       <div class="bd-lista">
         ${lista.map(f => {
@@ -771,6 +773,7 @@ function desenharDia() {
   $('bdHoje')?.addEventListener('click', () => irDia(hoje()));
   $('bdData').addEventListener('change', ev => { const v = ev.target.value; if (v && v <= hoje()) irDia(v); });
   ligarFiltros('bdBusca', 'bdFaz', desenharDia);
+  $('bdConf').addEventListener('click', () => abrirConferencia(conf.semanaSugerida(d, hoje())));
   $('bdTodos').addEventListener('click', async () => {
     const alvo = filtrada().filter(f => (!admissao(f) || admissao(f) <= d) && !situacaoDia(f.id, d).sit);
     for (const f of alvo) await marcar(f.id, d, 'entregou');
@@ -784,6 +787,52 @@ function desenharDia() {
     await marcar(fid, d, nova);
     desenharDia();
   }));
+}
+
+/* Conferência de faltas (30/12/2026): folha semanal para o gerente de campo.
+   A janela abre no toque, antes de buscar os dados, senão o navegador bloqueia.
+   Segue o filtro de fazenda da tela. */
+/** Horas extras do mês por pessoa: { min, ate }. Mesma conta do Ponto 1 e 2, sem os
+    dias de descanso trabalhados (são dias, não horas). Se a tela do DP estava em
+    outro mês, volta para ele no fim. */
+async function extrasDoMes(mes) {
+  const r = new Map(), aberta = jd.competenciaCarregada();
+  try {
+    if (navigator.onLine && estado.cliente && estado.sessao) await jd.carregar(mes);
+    if (!jd.dados.boletins.some(b => b.competencia === mes)) return r;
+    const rel = await import('./jornada-relatorios.js');
+    const ate = new Map();
+    for (const b of jd.dados.boletins) if (b.competencia === mes && b.situacao !== 'cancelado' && b.data_fato >= mes &&
+      b.data_fato > (ate.get(b.funcionario_id) || '')) ate.set(b.funcionario_id, b.data_fato);
+    for (const d of jd.destinosDp()) for (const [l, p] of rel.pontosDoMes(mes, d.id).sep) {
+      const id = l.vinculo.funcionario_id;
+      if (ate.has(id)) r.set(id, { min: Math.max(0, p.p1_50 + p.p2_50 + p.p2_100), ate: ate.get(id) });
+    }
+  } catch (e) { avisar('A folha saiu sem as horas extras: ' + (e.message || e)); }
+  finally { if (aberta && jd.competenciaCarregada() !== aberta) await jd.carregar(aberta).catch(() => {}); }
+  return r;
+}
+async function abrirConferencia(ini, w = window.open('', '_blank')) {
+  if (!w) { avisar('O navegador bloqueou a janela da folha. Libere os pop-ups deste site e toque de novo.'); return; }
+  const dias = conf.diasDaSemana(ini);
+  const extras = await extrasDoMes(ini.slice(0, 8) + '01');
+  await garantir(dias[0], dias[6], true);
+  if (w.closed) return;
+  const pessoas = equipe().filter(f => casaFazenda(f, est.fazenda)).map(f => ({ id: f.id, nome: f.nome, fazenda: f.fazenda, admissao: admissao(f), extra: extras.get(f.id) || null,
+    destino: jd.destinoDe(jd.unidadeDe(jd.vinculoDe(f.id)))?.nome || 'Sem destino' }));
+  const grupos = conf.montar(pessoas, ini, hoje(), {
+    sit: (id, d) => situacaoDia(id, d).sit,
+    lancado: (id, d) => (jd.dados.bolJornada || []).some(b => b.funcionario_id === id && b.data_fato === d),
+    cobra: (id, d) => d >= inicioControle() && !naoCobra(d, id),
+  });
+  w.document.open();
+  w.document.write(conf.htmlConferencia(grupos, ini, { base: new URL('./', location.href.split(/[?#]/)[0]).href, filtro: rotFazendas(est.fazenda) }));
+  w.document.close();
+  const b = id => w.document.getElementById(id);
+  b('cfAnt').onclick = () => abrirConferencia(addDias(ini, -7), w);
+  b('cfProx').disabled = addDias(ini, 7) >= hoje();
+  b('cfProx').onclick = () => abrirConferencia(addDias(ini, 7), w);
+  b('cfImp').onclick = () => w.print();
 }
 
 /* Descanso em dia de semana (23/12/2026): lembra o que ele abate. */
