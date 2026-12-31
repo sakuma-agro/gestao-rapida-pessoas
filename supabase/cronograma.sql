@@ -159,3 +159,6 @@ alter table public.cron_tarefas add column if not exists suporte_id text referen
 --                        aberta até o Guilherme ou o Lincoln concluírem)
 -- Migração cron_tarefas_claude.
 alter table public.cron_tarefas add column if not exists claude jsonb;
+
+-- 30/12/2026: cartão só no mapa (não gera vez para concluir)
+alter table public.cron_tarefas add column if not exists so_mapa boolean not null default false;
