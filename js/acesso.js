@@ -388,7 +388,7 @@ export const MODULOS = [
     { id: 'ceBalancoSub', grupo: 'Registros', secao: 'FORMS Digital', codigo: 'FORM 013', nome: 'Balanço de massa', telas: [
       ['bmPainel',     'Registros'],
       ['bmRastreio',   'Rastreabilidade'],
-      ['bmFechamento', 'Fechamento'],
+      ['bmFechamento', 'Comparativo de safras'],
     ] },
     /* Banho e higiene pessoal (FORM 054) saiu do FORMS Digital em 30/10/2026, pedido dele: "esse form,
        somente no papel, coloque nos form, não será digital". O FORM 054 é documento em papel na Lista

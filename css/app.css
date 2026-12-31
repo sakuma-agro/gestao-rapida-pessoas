@@ -2087,6 +2087,28 @@ body.ce-apr-aberto{overflow:hidden}
 .bm-impresso .bm-rast td.bm-nf{min-width:0;max-width:150px;font-size:6.5px}
 .bm-impresso .ac-rola{overflow:visible}
 
+/* Balanço de massa: resumo, pontos do auditor e notas (30/12/2026) */
+.bm-rks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0 0}
+.bm-rk{border:1px solid var(--linha);border-top:4px solid var(--verde);border-radius:8px;padding:10px 12px;background:var(--papel);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bm-rk span,.bm-rk small{display:block;font-size:12px;color:var(--suave)}.bm-rk b{display:block;font-size:24px;line-height:1.25;color:var(--marrom)}
+.bm-rk-m{border-top-color:#744F28}.bm-rk-e{border-top-color:#3F5A00}.bm-rk-r{border-top-color:#b5352a}
+.bm-frase{margin:10px 0 0;font-weight:700;color:var(--tagA-tx)}.bm-frase:not(.ok){color:#8a5f00}:root[data-theme="dark"] .bm-frase:not(.ok){color:var(--alerta)}
+.bm-pts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.bm-pt{border:1px solid var(--linha);border-radius:8px;padding:10px 12px}.bm-pt p{margin:2px 0 6px;font-size:13px}
+.bm-pt-r>b{color:var(--erro)}.bm-pt-a>b{color:#8a5f00}:root[data-theme="dark"] .bm-pt-a>b{color:var(--alerta)}
+.bm-pt textarea{width:100%;background:rgba(132,189,0,.14)}.bm-resp span{font-weight:700}
+.bm-busca{max-width:260px;margin:0 0 8px;padding:7px 10px}
+.bm-cmp td:first-child{white-space:nowrap}.bm-pl .bm-cmp-g td{background:var(--marrom)!important;color:#fff;font-weight:700;text-align:left}:root[data-theme="dark"] .bm-pl .bm-cmp-g td{color:#1c2118}
+.bm-pl .bm-cmp-f td{font-weight:700;background:var(--verde-fundo)}
+.bm-sf-leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;margin:4px 0 8px}.bm-sf-leg i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.bm-sf{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;align-items:center;margin:0 0 16px}.bm-sf-b{display:flex;gap:2px;height:28px}
+.bm-sf-b i{display:flex;align-items:center;justify-content:center;min-width:2px;font-style:normal;font-size:12px;font-weight:700;color:#fff;overflow:hidden}.bm-sf-b i:last-child{border-radius:0 4px 4px 0}
+.bm-sf i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.bm-sf-leg i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bm-sf-c1{background:#3F5A00}.bm-sf-b .bm-sf-c2{color:#1c2118}.bm-sf-c2{background:#84BD00}.bm-sf-su{background:#744F28}.bm-sf-b .bm-sf-c3{color:#1c2118}.bm-sf-c3{background:#E39B00}.bm-sf-b .bm-sf-rf{color:#1c2118}.bm-sf-rf{background:#A9ADA0}
+@media (max-width:760px){.bm-rks{grid-template-columns:1fr 1fr}.bm-rk b{font-size:20px}}
+.bm-impresso .bm-rks{gap:6px;margin:0 0 6px}.bm-impresso .bm-rk{padding:5px 8px}.bm-impresso .bm-rk b{font-size:14px}.bm-impresso .bm-rk span,.bm-impresso .bm-rk small{font-size:7.5px}
+.bm-impresso .bm-frase{font-size:9px;margin:4px 0 8px}.bm-impresso .bm-pt{padding:5px 8px;font-size:8.5px;break-inside:avoid}.bm-impresso .bm-pt p{font-size:8px}
+
 /* Certificação › Fornecedores — FORM 023 (26/10/2026) */
 .cfo-sim{color:#4E7D00;font-weight:700}
 .cfo-nao{color:#B42318;font-weight:700}

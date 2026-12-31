@@ -53,6 +53,8 @@ const ton = kg => fmt(kg / 1000, 1) + ' t';
 const FORM = { codigo: 'FORM 013', alt: 'FMAGR-013', titulo: 'Balanço de massa', nrev: '01',
   elaborador: 'Guilherme Ribeiro Lopes', aprovador: 'Produtor – Fabio Massao Sakuma' };
 const COLHEITA_URL = 'colheita/';
+/* GGN do certificado GLOBALG.A.P. (abacate Hass). */
+const GGN = '4063651911206';
 /* Calibre do Hass = nº de frutos numa caixa de 4 kg. Faixas de peso do código de
    tamanho do Codex/UNECE para abacate (o 32 não consta da tabela). */
 const REF_CAL = { 10: '364–462 g', 12: '300–371 g', 14: '258–313 g', 16: '227–274 g', 18: '203–243 g', 20: '184–217 g',
@@ -64,7 +66,7 @@ const CATS = [['cat1_kg', 'Cat 1'], ['cat2_kg', 'Cat 2'], ['cat3_kg', 'Cat 3'], 
 /* ---------------- estado ---------------- */
 const B = {
   carregado: false, cult: null, safras: [], plantios: [], cargas: [], lotes: [], itens: [], balanca: [], notas: [], pdf: new Map(),
-  f: { safra: '', faz: null }, fr: { q: '', ver: 'cadeia' }, fv: { q: '', lote: '' },
+  f: { safra: '', faz: null, vari: null }, resp: [], temResp: false, fr: { q: '', ver: 'cadeia' }, fv: { q: '', lote: '' },
 };
 const CAIXA = 'balanco.cache';
 const salvarCaixa = () => nucleo.gravarCaixa(CAIXA, { cult: B.cult, safras: B.safras, plantios: B.plantios, cargas: B.cargas, lotes: B.lotes, itens: B.itens, balanca: B.balanca, notas: B.notas });
@@ -93,6 +95,9 @@ async function carregar() {
   const erro = s.error || p.error || g.error || l.error || it.error;
   if (erro) { if (B.carregado) return; throw erro; }
   Object.assign(B, { cult: cu.data, safras: s.data || [], plantios: p.data || [], cargas: g.data || [], lotes: l.data || [], itens: it.data || [], balanca: ba.error ? [] : ba.data || [], notas: nf.error ? B.notas : nf.data || [], carregado: true });
+  // Respostas para o auditor (supabase/cert-balanco-respostas.sql); sem a tabela, a tela só não mostra o campo.
+  const rp = await c.from('cert_balanco_respostas').select('*').eq('cultura_id', id);
+  B.temResp = !rp.error; if (!rp.error) B.resp = rp.data || [];
   salvarCaixa();
   atualizarPdfs();
 }
@@ -127,7 +132,12 @@ const safrasOrd = () => B.safras.slice().sort((a, b) => String(b.nome).localeCom
 const safraPadrao = () => (safrasOrd().find(s => B.cargas.some(c => c.safra_id === s.id)) || safrasOrd()[0])?.id || '';
 const safraNome = id => B.safras.find(s => s.id === id)?.nome || '';
 const fazendas = safraId => [...new Set(B.plantios.filter(p => !safraId || p.safra_id === safraId).map(p => p.fazenda).filter(Boolean))].sort();
-function fazPadrao(safraId) { const com = [...new Set(B.cargas.filter(c => c.safra_id === safraId).map(fazDe))]; return com.includes('Faz. Faca') ? 'Faz. Faca' : ''; }
+function fazPadrao(safraId) { const com = [...new Set(B.cargas.filter(c => c.safra_id === safraId).map(fazDe))]; return com.find(f => /^Faz(\.|enda) Faca$/i.test(f)) || ''; }
+const variDe = c => plantio(c.plantio_id)?.variedade || '';
+const variedades = safraId => [...new Set(B.plantios.filter(p => !safraId || p.safra_id === safraId).map(p => p.variedade).filter(Boolean))].sort();
+/** O certificado é do Hass: a tela abre nele quando a safra tem carga de Hass. */
+const variPadrao = safraId => B.cargas.some(c => c.safra_id === safraId && variDe(c) === 'Hass') ? 'Hass' : '';
+const cultNome = v => 'Abacate' + (v ? ' ' + v : '');
 const cargasDoLote = id => B.cargas.filter(c => c.lote_venda_id === id);
 const itensDoLote = id => B.itens.filter(i => i.lote_venda_id === id);
 const notasDoLote = id => B.notas.filter(n => n.lote_venda_id === id).sort((a, b) => String(a.data_emissao || '').localeCompare(String(b.data_emissao || '')) || String(a.numero).localeCompare(String(b.numero), 'pt-BR', { numeric: true }));
@@ -183,24 +193,24 @@ function classif(cargas) {
   return { cat, somaCat, calibres, totCal, faixas, top, catNotas };
 }
 /** Tudo o que o painel, o FORM, a apresentação e o Excel usam para uma safra (e uma propriedade). */
-function resumo(safraId, faz) {
+function resumo(safraId, faz, vari = B.f.vari || '') {
   const vend = rateio();
-  const cargas = B.cargas.filter(c => c.safra_id === safraId && (!faz || fazDe(c) === faz));
-  const pls = B.plantios.filter(p => p.safra_id === safraId && (!faz || p.fazenda === faz))
+  const cargas = B.cargas.filter(c => c.safra_id === safraId && (!faz || fazDe(c) === faz) && (!vari || variDe(c) === vari));
+  const pls = B.plantios.filter(p => p.safra_id === safraId && (!faz || p.fazenda === faz) && (!vari || p.variedade === vari))
     .sort((a, b) => String(a.fazenda).localeCompare(String(b.fazenda)) || String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
   const talhoes = pls.map(p => {
     const cs = cargas.filter(c => c.plantio_id === p.id);
     const s = somar(cs, vend);
     const area = Number(p.area || 0), exp = p.expectativa_kg != null ? Number(p.expectativa_kg) : null;
     return { p, ...s, cs, area, exp, kgHa: area && s.kg ? s.kg / area : null, vendHa: area && s.vend ? s.vend / area : null, aprov: exp ? s.kg / exp : null, cl: classif(cs) };
-  });
+  }).filter((t, i, L) => t.n || t.exp != null || !L.some(x => x.n && x.p.nome === t.p.nome && x.p.fazenda === t.p.fazenda && x.p.variedade === t.p.variedade)); // cadastro repetido sem carga não aparece
   const tot = somar(cargas, vend);
   const area = talhoes.filter(t => t.n).reduce((s, t) => s + t.area, 0) || talhoes.reduce((s, t) => s + t.area, 0);
   const expTot = talhoes.some(t => t.exp != null) ? talhoes.reduce((s, t) => s + (t.exp || 0), 0) : null;
   const ids = new Set(cargas.map(c => c.lote_venda_id).filter(Boolean));
-  const lotes = B.lotes.filter(l => ids.has(l.id) || (l.safra_id === safraId && !faz && !cargasDoLote(l.id).length))
+  const lotes = B.lotes.filter(l => ids.has(l.id) || (l.safra_id === safraId && !faz && !vari && !cargasDoLote(l.id).length))
     .sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) || a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true }));
-  return { safraId, faz, cargas, talhoes, tot, area, expTot, vend, lotes, cl: classif(cargas),
+  return { safraId, faz, vari, cargas, talhoes, tot, area, expTot, vend, lotes, cl: classif(cargas),
     kgHa: area ? tot.kg / area : null, vendHa: area ? tot.vend / area : null, kgCx: tot.cx ? tot.kg / tot.cx : null,
     lotesVazios: lotes.filter(l => !cargasDoLote(l.id).length),
     itensSemLote: B.itens.filter(i => i.safra_id === safraId && !i.lote_venda_id) };
@@ -229,13 +239,16 @@ const cabecalho = (titulo, dica, botao) => `<div class="barra entre" style="marg
 const cartao = (cor, rot, val, dica, alvo) => `<button type="button" class="pv-card pv-${cor}" ${alvo ? `data-ir="${alvo}"` : ''}><span>${esc(rot)}</span><strong>${val}</strong><small>${esc(dica)}</small></button>`;
 const evid = (url, rot = '↗') => url ? `<a class="ce-link" href="${esc(url)}" target="_blank" rel="noopener" title="Abrir evidência">${rot}</a>` : '';
 function filtros(comFaz = true) {
-  if (!B.f.safra || !B.safras.some(s => s.id === B.f.safra)) { B.f.safra = safraPadrao(); B.f.faz = null; }
+  if (!B.f.safra || !B.safras.some(s => s.id === B.f.safra)) { B.f.safra = safraPadrao(); B.f.faz = null; B.f.vari = null; }
   if (B.f.faz === null) B.f.faz = fazPadrao(B.f.safra);
+  if (B.f.vari === null) B.f.vari = variPadrao(B.f.safra);
   return `<label class="campo">Safra <select id="bmSafra">${opcoes(safrasOrd().map(s => [s.id, s.nome]), B.f.safra)}</select></label>
-    ${comFaz ? `<label class="campo">Propriedade <select id="bmFaz">${opcoes(fazendas(B.f.safra), B.f.faz, 'Todas')}</select></label>` : ''}`;
+    ${comFaz ? `<label class="campo">Propriedade <select id="bmFaz">${opcoes(fazendas(B.f.safra), B.f.faz, 'Todas')}</select></label>
+    <label class="campo">Variedade <select id="bmVari">${opcoes(variedades(B.f.safra), B.f.vari, 'Todas')}</select></label>` : ''}`;
 }
 function ligarFiltros(redes) {
-  $('bmSafra')?.addEventListener('change', e => { B.f.safra = e.target.value; B.f.faz = null; redes(); });
+  $('bmSafra')?.addEventListener('change', e => { B.f.safra = e.target.value; B.f.faz = null; B.f.vari = null; redes(); });
+  $('bmVari')?.addEventListener('change', e => { B.f.vari = e.target.value; redes(); });
   $('bmFaz')?.addEventListener('change', e => { B.f.faz = e.target.value; redes(); });
 }
 function dialogo(html, ligar) {
@@ -260,7 +273,7 @@ const cabForm = k => `<div class="bm-form">
   <div class="bm-form-logo"><img src="img/sakuma-logo.png" alt="SAKUMA Agronegócios"></div>
   <div class="bm-form-tit">BALANÇO DE MASSA</div>
   <table class="bm-form-cod"><tr><td>Código:</td><td>${FORM.alt}-00</td></tr><tr><td>Revisão:</td><td>${FORM.nrev}</td></tr></table>
-  <div class="bm-form-faixa"><span>PROPRIEDADE: ${esc(k.faz || 'Todas')}</span><span>CULTURA: Abacate</span></div>
+  <div class="bm-form-faixa"><span>PROPRIEDADE: ${esc(k.faz || 'Todas')}</span><span>CULTURA: ${esc(cultNome(k.vari))}</span>${k.vari === 'Hass' ? `<span>GGN: ${GGN}</span>` : ''}</div>
   <div class="bm-form-ano">${esc(safraNome(k.safraId))}</div></div>`;
 
 /** 2 - Balanço de Massa: uma linha por talhão. edita = a produção prevista vira campo. */
@@ -292,9 +305,11 @@ function grupos(k, q) {
   const ord = l => (l && /suj/i.test(l.tipo || '')) ? 0 : l ? 1 : 2;
   return [...porLote.entries()].map(([id, cs]) => ({ l: lote(id), cs })).sort((a, b) => ord(a.l) - ord(b.l) || String(a.cs[0].data).localeCompare(String(b.cs[0].data)));
 }
-const nfsDe = l => { if (!l) return ''; const n = [...new Set([...notasDoLote(l.id).map(x => so(x.numero)), ...itensDoLote(l.id).map(i => so(i.nf))])].filter(Boolean); return n.length ? n.join(', ') : so(l.nfs); };
+const nfsDe = l => { if (!l) return ''; const m = new Map(); for (const v of [...itensDoLote(l.id).map(i => so(i.nf)), ...notasDoLote(l.id).map(x => so(x.numero))]) { const ch = v.replace(/-\d+$/, '').replace(/^0+/, ''); if (ch && !m.has(ch)) m.set(ch, v); } const n = [...m.values()]; return n.length ? n.join(', ') : so(l.nfs); };
 /** Botões 📄 das NF-e do lote que têm PDF anexado. */
-const pdfsDe = l => l ? notasDoLote(l.id).filter(n => B.pdf.has(n.id)).map(n => `<button type="button" class="ce-link bm-pdf" data-nfpdf="${esc(n.id)}" title="Abrir o PDF da NF-e ${esc(n.numero)}">📄 ${esc(n.numero)}</button>`).join(' ') : '';
+const abrirNf = (n, rot) => n.evid_url ? `<a class="ce-link" href="${esc(n.evid_url)}" target="_blank" rel="noopener" title="Abrir o PDF da NF-e ${esc(n.numero)}">${rot}</a>`
+  : B.pdf.has(n.id) ? `<button type="button" class="ce-link bm-pdf" data-nfpdf="${esc(n.id)}" title="Abrir o PDF da NF-e ${esc(n.numero)}">${rot}</button>` : '';
+const pdfsDe = l => l ? notasDoLote(l.id).filter(n => !n.evid_url && B.pdf.has(n.id)).map(n => `<button type="button" class="ce-link bm-pdf" data-nfpdf="${esc(n.id)}" title="Abrir o PDF da NF-e ${esc(n.numero)}">📄 ${esc(n.numero)}</button>`).join(' ') : '';
 const qtdNfs = l => { const n = nfsDe(l); return n ? n.split(/[,/]/).filter(x => so(x)).length : 0; };
 function tabRastreio(k, q, edita) {
   const G = grupos(k, q);
@@ -325,6 +340,80 @@ function tabRastreio(k, q, edita) {
       <td class="n">${fmt(s.vend, 2)}</td><td class="n">${fmt(s.desc, 2)}</td><td class="n">${pct(s.desc, s.kg)}</td></tr></tfoot></table></div>`;
 }
 
+/* ===================================================================
+   RESUMO, PONTOS DO AUDITOR E NOTAS (30/12/2026)
+   =================================================================== */
+const semDestino = k => k.cargas.filter(c => k.vend.get(c.id) == null && kgC(c));
+/** Cat 3 + refugo dos boletins, menos a Cat 3 que saiu em nota. */
+function descarteBoletins(k) {
+  const c = k.cl.cat; if (!c.lotes) return null;
+  return c.refugo_kg + (cat3Vendida(k) ? 0 : c.cat3_kg);
+}
+/** Cat 3 que saiu em nota: pelas linhas do relatório de vendas ou, sem elas, pelas notas marcadas "Cat 3". */
+function cat3Vendida(k) {
+  return k.cl.catNotas['CAT 3'] || notasDe(k).filter(n => /^Cat 3/i.test(n.obs || '') && !itensDoLote(n.lote_venda_id).length).reduce((s, n) => s + Number(n.peso_kg || 0), 0);
+}
+function resumoTopo(k) {
+  const t = k.tot, sem = semDestino(k).reduce((s, c) => s + kgC(c), 0), desc = t.desc - sem, bol = descarteBoletins(k), c3 = cat3Vendida(k);
+  const fecha = bol != null && Math.abs(desc - bol) <= t.kg * 0.005;
+  const it = (cor, rot, v, d) => `<div class="bm-rk bm-rk-${cor}"><span>${rot}</span><b>${v}</b><small>${d}</small></div>`;
+  const frase = !t.kg ? '' : bol == null ? 'Lance Cat 1, Cat 2, Cat 3 e refugo dos boletins para conferir o descarte.'
+    : fecha ? `Fechou: vendido mais ${c3 ? 'refugo' : 'Cat 3 e refugo'} é igual ao colhido.${c3 ? ` A Cat 3 foi vendida: ${fmt(c3)} kg em nota.` : ''}`
+    : `O descarte calculado é ${fmt(desc)} kg e os boletins mostram ${fmt(bol)} kg${c3 ? ` de refugo. A Cat 3 foi vendida: ${fmt(c3)} kg em nota` : ' de Cat 3 e refugo'}.`;
+  return `<div class="bm-rks">
+      ${it('m', '1. Previsto', k.expTot != null ? fmt(k.expTot) : '—', k.expTot != null ? 'kg, previsão do agrônomo' : 'digite a produção prevista')}
+      ${it('v', '2. Colhido', fmt(t.kg), `kg em ${t.n} carga(s)${k.expTot ? `, ${pct(t.kg, k.expTot)} do previsto` : ''}`)}
+      ${it('e', '3. Vendido', fmt(t.vend), `kg, ${pct(t.vend, t.kg)} do colhido`)}
+      ${it('r', '4. Descartado', fmt(desc), `kg, ${pct(desc, t.kg)} do colhido`)}</div>
+    ${frase ? `<p class="bm-frase ${fecha ? 'ok' : ''}">${frase}${sem ? ` Falta dar destino a ${fmt(sem)} kg.` : ''}</p>` : ''}`;
+}
+/** O que o auditor vai perguntar: sai dos próprios lançamentos. [chave, cor, título, explicação] */
+function pontos(k) {
+  const o = [], t = k.tot, lista = (cs, f) => cs.slice(0, 6).map(f).join(', ') + (cs.length > 6 ? ` e mais ${cs.length - 6}` : '');
+  const carga = c => `${c.ticket_faz || 's/ ticket'} (${ddmm(c.data)}, ${fmt(kgC(c))} kg)`;
+  if (!t.n) return o;
+  if (k.expTot == null) o.push(['previsao', 'a', 'Sem produção prevista', 'O auditor compara o previsto com o colhido. Digite a previsão do agrônomo na coluna verde.']);
+  else if (Math.abs(t.kg / k.expTot - 1) > 0.1) o.push(['previsao', 'r', `Colheu ${fmt(Math.abs(t.kg / k.expTot - 1) * 100)}% ${t.kg > k.expTot ? 'acima' : 'abaixo'} do previsto`, `Previsto ${fmt(k.expTot)} kg, colhido ${fmt(t.kg)} kg. Precisa da justificativa do agrônomo.`]);
+  const sem = semDestino(k); if (sem.length) o.push(['destino', 'a', `${sem.length} carga(s) sem boletim nem nota`, `Carga ${lista(sem, carga)}.`]);
+  const insp = k.cargas.filter(c => kgC(c) && !c.conferido); if (insp.length) o.push(['inspecao', 'r', `${insp.length} carga(s) sem inspeção de colheita`, `Carga ${lista(insp, carga)}.`]);
+  const folha = k.cargas.filter(c => kgC(c) && c.conferido && !c.evid_url); if (folha.length) o.push(['folha', 'a', `${folha.length} carga(s) sem a folha anexada`, `Carga ${lista(folha, carga)}.`]);
+  const peso = k.cargas.filter(c => { const b = balancaDe(c); return b && b.peso_liquido != null && Math.abs(Number(b.peso_liquido) - Number(c.peso_liquido || 0)) > 1; });
+  if (peso.length) o.push(['balanca', 'a', `${peso.length} carga(s) com peso diferente da balança`, lista(peso, c => `carga ${c.ticket_faz}: ${fmt(c.peso_liquido, 2)} kg lançados, ${fmt(balancaDe(c).peso_liquido, 2)} kg na balança`) + '.']);
+  for (const l of k.lotes.filter(x => !/suj/i.test(x.tipo || '') && cargasDoLote(x.id).length)) {
+    const ent = entradaLote(l), soma = CATS.reduce((s, [c]) => s + Number(l[c] || 0), 0);
+    if (!soma) o.push(['cat-' + l.id, 'a', `${l.codigo}: sem Cat 1, 2 e 3`, 'Lance as quantidades do boletim do lavador.']);
+    else if (Math.abs(soma - ent) > 50) o.push(['ent-' + l.id, 'a', `${l.codigo}: a entrada não bate`, `O boletim soma ${fmt(soma)} kg e as cargas somam ${fmt(ent)} kg.`]);
+  }
+  const N = notasDe(k), g = N.filter(n => /GGN não impresso/i.test(n.obs || ''));
+  if (k.vari === 'Hass' && g.length) o.push(['ggn', 'a', `${g.length} nota(s) sem o GGN impresso`, g.length > 8 ? 'O GGN aparece no certificado e nas folhas do lavador.' : `NF ${g.map(n => String(n.numero).replace(/^0+/, '')).join(', ')}.`]);
+  if (!N.length) o.push(['notas', 'r', 'Nenhuma nota de venda cadastrada', 'Cadastre as notas em Boletins e vendas.']);
+  return o;
+}
+const respDe = (k, ch) => B.resp.find(r => r.safra_id === k.safraId && (r.variedade || '') === (k.vari || '') && r.ponto === ch) || null;
+function blocoPontos(k, edita) {
+  const L = pontos(k); if (!L.length) return '<p class="dica">Nenhum ponto em aberto.</p>';
+  return `<div class="bm-pts">${L.map(([ch, cor, tit, exp]) => { const r = respDe(k, ch);
+    return `<div class="bm-pt bm-pt-${cor}"><b>${esc(tit)}</b><p>${esc(exp)}</p>${edita && B.temResp ? `<label class="campo">Resposta para o auditor <textarea rows="2" data-resp="${esc(ch)}">${esc(r?.resposta || '')}</textarea></label>` : r?.resposta ? `<p class="bm-resp"><span>Resposta:</span> ${esc(r.resposta)}</p>` : ''}</div>`; }).join('')}</div>`;
+}
+async function salvarResp(inp, k) {
+  if (precisaRede()) return;
+  inp.disabled = true;
+  const linha = { cultura_id: B.cult.id, safra_id: k.safraId, variedade: k.vari || '', ponto: inp.dataset.resp, resposta: so(inp.value) || null, criado_por: quem(), atualizado_em: new Date().toISOString() };
+  const { data, error } = await estado.cliente.from('cert_balanco_respostas').upsert(linha, { onConflict: 'safra_id,variedade,ponto' }).select().single();
+  inp.disabled = false;
+  if (error) { inp.classList.add('bm-erro'); alert('Não consegui gravar: ' + error.message); return; }
+  inp.classList.remove('bm-erro'); trocar(B.resp, data);
+}
+const notasDe = k => { const ids = new Set(k.cargas.map(c => c.lote_venda_id).filter(Boolean)); return B.notas.filter(n => ids.has(n.lote_venda_id)).sort((a, b) => String(a.data_emissao || '').localeCompare(String(b.data_emissao || '')) || String(a.numero).localeCompare(String(b.numero))); };
+/** Notas de venda da safra: o número abre o PDF (a carta de correção vem no mesmo arquivo). */
+function tabNotas(k, q = '', links = true) {
+  const s = semAc(q).replace(/^0+/, ''), T = notasDe(k), N = T.filter(n => !s || semAc(n.numero).includes(s));
+  if (!N.length) return `<p class="dica">${T.length ? 'Nenhuma nota com esse número.' : 'Nenhuma nota cadastrada nesta safra.'}</p>`;
+  return `<div class="ac-rola"><table class="bm-pl"><thead><tr><th>NF-e</th><th>Emissão</th><th>Boletim / lote</th><th>Peso (kg)</th><th>Carta de correção</th></tr></thead><tbody>
+    ${N.map(n => { const num = String(n.numero).replace(/^0+/, ''); return `<tr><td class="ce"><b>${links && abrirNf(n, num) || esc(num)}</b></td><td class="ce">${br(n.data_emissao)}</td><td>${esc(lote(n.lote_venda_id)?.codigo || '')}</td><td class="n">${n.peso_kg != null ? fmt(n.peso_kg, 2) : ''}</td><td class="ce">${/carta de corre/i.test(n.obs || '') ? 'Sim, no mesmo arquivo' : ''}</td></tr>`; }).join('')}
+    <tr class="bm-tot"><td colspan="3">${N.length} nota(s)</td><td class="n">${fmt(N.reduce((a, n) => a + Number(n.peso_kg || 0), 0), 2)}</td><td></td></tr></tbody></table></div>`;
+}
+
 /** Classificação do boletim do lavador: Cat 1, Cat 2, Cat 3 (campos) e o % de cada. */
 function tabClassif(k, edita) {
   const L = k.lotes.filter(l => !/suj/i.test(l.tipo || '') && cargasDoLote(l.id).length);
@@ -352,13 +441,6 @@ function tabCalibres(k) {
     <p class="dica" style="margin-top:4px">Calibre = quantos frutos cabem numa caixa de 4 kg (quanto menor o número, maior o fruto).</p>`;
 }
 
-function avisoCurto(k) {
-  const a = [];
-  if (k.tot.semVenda) a.push(`${k.tot.semVenda} carga(s) sem boletim/NF`);
-  const semCat = k.lotes.filter(l => !/suj/i.test(l.tipo || '') && cargasDoLote(l.id).length && !CATS.some(([c]) => l[c] != null)).length;
-  if (semCat) a.push(`${semCat} boletim(ns) sem Cat 1/2/3`);
-  return a.length ? `<p class="dica" style="margin:8px 0 0">⚠ ${a.join(' · ')}.</p>` : '';
-}
 function ligarCampos(el) {
   el.querySelectorAll('[data-exp]').forEach(inp => inp.addEventListener('change', () => salvarCampo(inp, 'cp_plantios', inp.dataset.exp, 'expectativa_kg', B.plantios)));
   el.querySelectorAll('[data-cat]').forEach(inp => inp.addEventListener('change', () => salvarCampo(inp, 'cp_lotes_venda', inp.dataset.cat, inp.dataset.campo, B.lotes)));
@@ -382,12 +464,15 @@ function desenharPainel() {
   const k = resumo(B.f.safra, B.f.faz);
   tela.innerHTML = `<div class="cartao naoimprimir">
     <div class="grade larga">${fil}</div>
+    ${resumoTopo(k)}
     ${cabForm(k)}
     ${tabBalanco(k, true)}
-    <p class="dica" style="margin:4px 0 0">Você digita só a coluna verde (produção prevista). O resto vem das cargas e das notas.</p>
-    ${avisoCurto(k)}
+    <p class="dica" style="margin:4px 0 0">Você digita só os campos verdes. O resto vem das cargas e das notas.</p>
+    <h3 class="bm-h3">O que o auditor vai perguntar</h3>${blocoPontos(k, true)}
     <h3 class="bm-h3">Classificação do lavador (por boletim)</h3>${tabClassif(k, true)}
     <h3 class="bm-h3">Calibres vendidos</h3>${tabCalibres(k)}
+    <h3 class="bm-h3">Notas de venda</h3>
+    <input type="search" id="bmNfQ" class="bm-busca" placeholder="Número da nota" aria-label="Número da nota"><div id="bmNfs">${tabNotas(k)}</div>
   </div>
   <div class="rodape-fixo naoimprimir">
     <button class="btn principal" type="button" id="bmTela">Tela cheia (auditor)</button>
@@ -395,6 +480,8 @@ function desenharPainel() {
     <button class="btn" type="button" id="bmXlsx">Excel</button>
   </div>`;
   ligarFiltros(desenharPainel); ligarCampos(tela);
+  tela.querySelectorAll('[data-resp]').forEach(i => i.addEventListener('change', () => salvarResp(i, k)));
+  $('bmNfQ').addEventListener('input', e => { $('bmNfs').innerHTML = tabNotas(k, e.target.value); });
   $('bmTela').addEventListener('click', () => telaCheia());
   $('bmImp').addEventListener('click', () => mostrar(docForm(k), { barra: true }));
   $('bmXlsx').addEventListener('click', () => exportar(k));
@@ -445,14 +532,15 @@ function telaCheia() {
 }
 function desenharTelaCheia() {
   const k = resumo(B.f.safra, B.f.faz);
-  apr.el.innerHTML = `<header class="bm-ap-topo"><div><h2>Balanço de massa e rastreabilidade</h2><small>${FORM.codigo} · Abacate · safra ${esc(safraNome(B.f.safra))} · ${esc(B.f.faz || 'todas as propriedades')}</small></div>
+  apr.el.innerHTML = `<header class="bm-ap-topo"><div><h2>Balanço de massa e rastreabilidade</h2><small>${FORM.codigo} · ${esc(subt(k))}</small></div>
       <input type="search" id="apQ" placeholder="Procurar NF, boletim, placa ou ticket" value="${esc(apr.q)}">
       <button class="btn" type="button" id="apSair">Fechar (Esc)</button></header>
     <main class="bm-ap-corpo">
-      ${cabForm(k)}${tabBalanco(k, false)}
+      ${resumoTopo(k)}${cabForm(k)}${tabBalanco(k, false)}
       <h3 class="bm-h3">Rastreabilidade das cargas</h3><div id="apRast">${tabRastreio(k, apr.q, false)}</div>
       <h3 class="bm-h3">Classificação do lavador (por boletim)</h3>${tabClassif(k, false)}
       <h3 class="bm-h3">Calibres vendidos</h3>${tabCalibres(k)}
+      <h3 class="bm-h3">Notas de venda</h3><div id="apNfs">${tabNotas(k, '')}</div>
     </main>`;
   $('apSair').onclick = fecharApr;
   $('apQ').addEventListener('input', e => { apr.q = e.target.value; $('apRast').innerHTML = tabRastreio(k, apr.q, false); });
@@ -463,15 +551,39 @@ function fecharApr() { if (!apr) return; document.removeEventListener('keydown',
    TELA · FECHAMENTO (comparativo entre safras, como a aba Fechamento)
    =================================================================== */
 function comparativo(faz) { return safrasOrd().slice().reverse().map(s => ({ s, k: resumo(s.id, faz) })).filter(x => x.k.cargas.length); }
+/* Cada linha: [rótulo, valor, % do colhido (opcional)]; uma linha só com rótulo abre um grupo. */
+const semKg = k => semDestino(k).reduce((s, c) => s + kgC(c), 0);
+const descKg = k => k.tot.desc - semKg(k);
 const INDIC = [
-  ['Área (ha)', k => fmt(k.area, 2)], ['Início Colheita', k => br(k.tot.ini)], ['Fim Colheita', k => br(k.tot.fim)],
-  ['Peso Colhido (kg)', k => fmt(k.tot.kg, 2)], ['Colhido (kg/ha)', k => fmt(k.kgHa, 2)],
-  ['Peso Vendido (kg)', k => fmt(k.tot.vend, 2)], ['Vendido (kg/ha)', k => fmt(k.vendHa, 2)],
-  ['Peso Descarte (kg)', k => fmt(k.tot.desc, 2)], ['% Perda', k => pct(k.tot.desc, k.tot.kg, 2)],
+  ['Colheita'],
+  ['Período', k => `${br(k.tot.ini)} a ${br(k.tot.fim)}`], ['Área (ha)', k => fmt(k.area, 2)], ['Cargas', k => fmt(k.tot.n)], ['Caixas', k => fmt(k.tot.cx)],
+  ['Produção prevista (kg)', k => k.expTot != null ? fmt(k.expTot) : '—'], ['Peso colhido (kg)', k => fmt(k.tot.kg), null, 'forte'],
+  ['Colhido sobre o previsto', k => k.expTot ? pct(k.tot.kg, k.expTot) : '—'],
+  ['Colhido sobre a safra anterior', (k, a) => a?.tot.kg ? (k.tot.kg / a.tot.kg >= 2 ? `${fmt(k.tot.kg / a.tot.kg, 1)} vezes` : `${k.tot.kg >= a.tot.kg ? '+' : '−'}${fmt(Math.abs(k.tot.kg / a.tot.kg - 1) * 100, 1)}%`) : '—'],
+  ['Colhido por hectare (kg/ha)', k => fmt(k.kgHa)],
+  ['Para onde foi'],
+  ['Vendido sujo', k => fmt(k.tot.sujo), k => k.tot.sujo], ['Beneficiado no lavador', k => fmt(k.tot.benef - semKg(k)), k => k.tot.benef - semKg(k)],
+  ['Classificação do lavador'],
+  ...CATS.map(([c, r]) => [r, k => k.cl.cat.lotes ? fmt(k.cl.cat[c]) : '—', k => k.cl.cat.lotes ? k.cl.cat[c] : null]),
+  ['Venda e descarte'],
+  ['Notas de venda', k => fmt(notasDe(k).length)], ['Peso vendido (kg)', k => fmt(k.tot.vend), k => k.tot.vend, 'forte'],
+  ['Vendido por hectare (kg/ha)', k => fmt(k.vendHa)],
+  ['Cat 3', k => cat3Vendida(k) ? `vendida, ${fmt(cat3Vendida(k))} kg` : k.cl.cat.cat3_kg ? 'descartada' : '—'],
+  ['Peso descartado (kg)', k => fmt(descKg(k)), k => descKg(k), 'forte'],
 ];
 function tabFechamento(L) {
-  return `<div class="ac-rola"><table class="bm-pl"><thead><tr><th>Indicador</th>${L.map(x => `<th>${esc(x.s.nome)}</th>`).join('')}</tr></thead><tbody>
-    ${INDIC.map(([r, f]) => `<tr><td>${r}</td>${L.map(x => `<td class="n">${f(x.k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="ac-rola"><table class="bm-pl bm-cmp"><thead><tr><th>Indicador</th>${L.map(x => `<th>${esc(x.s.nome)}</th><th>%</th>`).join('')}</tr></thead><tbody>
+    ${INDIC.map(([r, f, p, cl]) => !f ? `<tr class="bm-cmp-g"><td colspan="${1 + L.length * 2}">${r}</td></tr>`
+    : `<tr${cl ? ` class="bm-cmp-f"` : ''}><td>${r}</td>${L.map((x, i) => { const q = p?.(x.k); return p ? `<td class="n">${f(x.k, L[i - 1]?.k)}</td><td class="n">${q != null ? pct(q, x.k.tot.kg) : ''}</td>` : `<td class="n" colspan="2">${f(x.k, L[i - 1]?.k)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="dica" style="margin-top:4px">% sobre o peso colhido da safra.</p>`;
+}
+/** Uma barra por safra, no mesmo tamanho de escala: o que virou cada quilo colhido. */
+const PARTES = [['Cat 1', 'c1', k => k.cl.cat.cat1_kg], ['Cat 2', 'c2', k => k.cl.cat.cat2_kg], ['Vendido sujo', 'su', k => k.tot.sujo], ['Cat 3', 'c3', k => k.cl.cat.cat3_kg], ['Refugo', 'rf', k => k.cl.cat.refugo_kg]];
+function grafSafras(L) {
+  const max = Math.max(...L.map(x => x.k.tot.kg), 1);
+  return `<div class="bm-sf-leg">${PARTES.map(([r, c]) => `<span><i class="bm-sf-${c}"></i>${r}</span>`).join('')}</div>
+    <div class="bm-sf">${L.map(({ s, k }) => { const tot = PARTES.reduce((a, [, , f]) => a + f(k), 0) || 1;
+    return `<b>${esc(s.nome)}</b><div class="bm-sf-tr"><div class="bm-sf-b" style="width:${(k.tot.kg / max * 100).toFixed(2)}%">${PARTES.map(([r, c, f]) => f(k) ? `<i class="bm-sf-${c}" style="width:${(f(k) / tot * 100).toFixed(2)}%" title="${r}: ${fmt(f(k))} kg (${pct(f(k), k.tot.kg)})">${f(k) / max > 0.07 ? pct(f(k), k.tot.kg, 0) : ''}</i>` : '').join('')}</div></div><span>${ton(k.tot.kg)}</span>`; }).join('')}</div>`;
 }
 function tabFechTalhao(L) {
   const nomes = [...new Set(L.flatMap(x => x.k.talhoes.filter(t => t.n).map(t => t.p.nome)))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
@@ -483,15 +595,21 @@ function tabFechTalhao(L) {
 function desenharFechamento() {
   const tela = $('telaBmFechamento');
   if (B.f.faz === null) B.f.faz = fazPadrao(B.f.safra || safraPadrao());
+  if (B.f.vari === null) B.f.vari = variPadrao(B.f.safra || safraPadrao());
   const L = comparativo(B.f.faz);
   tela.innerHTML = `<div class="cartao naoimprimir">
-    <div class="grade larga"><label class="campo">Propriedade <select id="bmFaz">${opcoes(fazendas(''), B.f.faz, 'Todas')}</select></label></div>
-    <h3 class="bm-h3">Comparativo entre safras — Abacate · ${esc(B.f.faz || 'todas as propriedades')}</h3>
-    ${L.length ? tabFechamento(L) + `<h3 class="bm-h3">Por talhão</h3>${tabFechTalhao(L)}<p class="dica" style="margin-top:6px">Safra = ano da colheita (na planilha: 2024 = “2022/2023”, 2025 = “2023/2024”, 2026 = “2024/2025”).</p>` : '<div class="vazio">Nenhuma carga.</div>'}
+    <div class="grade larga"><label class="campo">Propriedade <select id="bmFaz">${opcoes(fazendas(''), B.f.faz, 'Todas')}</select></label>
+      <label class="campo">Variedade <select id="bmVari">${opcoes(variedades(''), B.f.vari, 'Todas')}</select></label></div>
+    <h3 class="bm-h3">Comparativo entre safras — ${esc(cultNome(B.f.vari))} · ${esc(B.f.faz || 'todas as propriedades')}</h3>
+    ${L.length ? grafSafras(L) + tabFechamento(L) + `<h3 class="bm-h3">Por talhão</h3>${tabFechTalhao(L)}<p class="dica" style="margin-top:6px">Safra = ano da colheita (na planilha: 2024 = “2022/2023”, 2025 = “2023/2024”, 2026 = “2024/2025”).</p>` : '<div class="vazio">Nenhuma carga.</div>'}
   </div>
-  <div class="rodape-fixo naoimprimir"><button class="btn principal" type="button" id="bfImp">Imprimir</button></div>`;
+  <div class="rodape-fixo naoimprimir"><button class="btn principal" type="button" id="bfImp">Imprimir</button><button class="btn" type="button" id="bfXlsx">Excel</button></div>`;
   $('bmFaz').addEventListener('change', e => { B.f.faz = e.target.value; desenharFechamento(); });
+  $('bmVari').addEventListener('change', e => { B.f.vari = e.target.value; desenharFechamento(); });
   $('bfImp').addEventListener('click', () => mostrar(docFechamento(L), { barra: true }));
+  $('bfXlsx').addEventListener('click', () => baixarXlsx(`comparativo-safras-${hoje()}`, [{ nome: 'Comparativo', titulo: `Comparativo entre safras · ${cultNome(B.f.vari)}`, subtitulo: `SAKUMA Agronegócios · emitido em ${br(hoje())}`,
+    colunas: [{ rot: 'Safra', larg: 10 }, ...['Área (ha)', 'Cargas', 'Caixas', 'Previsto (kg)', 'Colhido (kg)', 'Colhido (kg/ha)', 'Sujo (kg)', 'Beneficiado (kg)', 'Cat 1 (kg)', 'Cat 2 (kg)', 'Cat 3 (kg)', 'Refugo (kg)', 'Notas', 'Vendido (kg)', 'Descartado (kg)'].map(rot => ({ rot, larg: 13, tipo: 'num', casas: rot === 'Área (ha)' ? 2 : 0 })), { rot: '% perda', larg: 9, tipo: 'pct' }],
+    linhas: L.map(({ s, k }) => [s.nome, k.area, k.tot.n, k.tot.cx, k.expTot, k.tot.kg, k.kgHa, k.tot.sujo, k.tot.benef - semKg(k), ...CATS.map(([c]) => k.cl.cat[c]), notasDe(k).length, k.tot.vend, descKg(k), k.tot.kg ? descKg(k) / k.tot.kg : null]) }]));
 }
 
 /* ===================================================================
@@ -505,18 +623,21 @@ function documento({ titulo, subtitulo, canto, corpo }) {
     <div class="bm-impresso">${corpo}</div>
     <footer class="rel-rodape"><img src="img/lop-marca.png" alt="LOP"><span class="rel-lop">Inteligência para o agronegócio</span></footer></article>`;
 }
-const subt = k => `Abacate · safra ${safraNome(k.safraId)} · ${k.faz || 'todas as propriedades'}`;
+const subt = k => `${cultNome(k.vari)}${k.vari === 'Hass' ? ` · GGN ${GGN}` : ''} · safra ${safraNome(k.safraId)} · ${k.faz || 'todas as propriedades'}`;
 function docForm(k) {
   return documento({ titulo: 'Balanço de massa', subtitulo: subt(k), canto: `${FORM.codigo} (${FORM.alt}) · rev. ${FORM.nrev}`, corpo: `
+    ${resumoTopo(k)}
     ${tabBalanco(k, false)}
     <p class="rel-secao">Classificação do lavador (por boletim)</p>${tabClassif(k, false)}
-    <p class="rel-secao">Calibres vendidos</p>${tabCalibres(k)}` });
+    <p class="rel-secao">Calibres vendidos</p>${tabCalibres(k)}
+    ${pontos(k).some(p => respDe(k, p[0])?.resposta) ? `<p class="rel-secao">Pontos e respostas</p>${blocoPontos({ ...k }, false)}` : ''}
+    <p class="rel-secao">Notas de venda</p>${tabNotas(k, '', false)}` });
 }
 function docRastreio(k) {
   return documento({ titulo: 'Rastreabilidade', subtitulo: subt(k), canto: FORM.codigo, corpo: tabRastreio(k, B.fr.q, false) });
 }
 function docFechamento(L) {
-  return documento({ titulo: 'Fechamento — comparativo entre safras', subtitulo: `Abacate · ${B.f.faz || 'todas as propriedades'}`, canto: FORM.codigo, corpo: `${tabFechamento(L)}<p class="rel-secao">Por talhão</p>${tabFechTalhao(L)}` });
+  return documento({ titulo: 'Comparativo entre safras', subtitulo: `${cultNome(B.f.vari)} · ${B.f.faz || 'todas as propriedades'}`, canto: FORM.codigo, corpo: `${grafSafras(L)}${tabFechamento(L)}<p class="rel-secao">Por talhão</p>${tabFechTalhao(L)}` });
 }
 
 /* ===================================================================
@@ -840,8 +961,8 @@ async function importarItens(linhas) {
 }
 
 /* ===================================================================
-   TELA · FECHAMENTO (comparativo entre safras)
-
+   EXCEL
+   =================================================================== */
 async function exportar(k) {
   const l = k.cargas.slice().sort((a, b) => String(a.data).localeCompare(String(b.data)));
   const tit = `${FORM.codigo} — ${FORM.titulo} · ${subt(k)}`, sub = `SAKUMA Agronegócios · emitido em ${br(hoje())}`;
@@ -855,6 +976,9 @@ async function exportar(k) {
       linhas: l.map(c => { const p = plantio(c.plantio_id), lv = lote(c.lote_venda_id), v = k.vend.get(c.id), kg = kgC(c), cx = cxC(c);
         return [c.data, c.placa || '', c.ticket_faz || '', p?.fazenda || '', p?.nome || '', p?.variedade || '', cx, ef(c) * 100, c.ticket_balanca || '', kg, cx ? kg / cx : null,
           lv?.destino || '', c.tipo || '', lv?.codigo || '', v, v != null ? kg - v : null, c.conferido ? 'SIM' : '', c.rastreio || lv?.rastreio || '', c.evid_url || '', lv?.evid_url || '']; }) },
+    { nome: 'Notas de venda', titulo: tit, subtitulo: sub,
+      colunas: [{ rot: 'NF-e', larg: 12 }, { rot: 'Emissão', larg: 11, tipo: 'data' }, { rot: 'Boletim / lote', larg: 22 }, { rot: 'Peso (kg)', larg: 12, tipo: 'num', casas: 2 }, { rot: 'Chave de acesso', larg: 48 }, { rot: 'Observação', larg: 60 }],
+      linhas: notasDe(k).map(n => [n.numero, n.data_emissao, lote(n.lote_venda_id)?.codigo || '', n.peso_kg != null ? Number(n.peso_kg) : null, n.chave_acesso || '', n.obs || '']) },
     { nome: 'Balanço de massa', titulo: tit, subtitulo: sub,
       colunas: [{ rot: 'Talhão', larg: 14 }, { rot: 'Propriedade', larg: 14 }, { rot: 'Variedade', larg: 10 }, { rot: 'Área (ha)', larg: 9, tipo: 'num', casas: 2 }, { rot: 'Início', larg: 11, tipo: 'data' }, { rot: 'Fim', larg: 11, tipo: 'data' },
         { rot: 'Produção prevista (kg)', larg: 12, tipo: 'num', casas: 0 }, { rot: 'Caixas', larg: 8, tipo: 'num', casas: 0 }, { rot: 'Peso líq. colhido (kg)', larg: 14, tipo: 'num', casas: 2 }, { rot: 'Produção (t/ha)', larg: 10, tipo: 'num', casas: 2 },
@@ -894,7 +1018,7 @@ export async function abrirBalanco(tela) {
 }
 export function limparBalanco() {
   Object.assign(B, { carregado: false, cult: null, safras: [], plantios: [], cargas: [], lotes: [], itens: [], balanca: [], notas: [], pdf: new Map() });
-  Object.assign(B.f, { safra: '', faz: null }); Object.assign(B.fr, { q: '', ver: 'cadeia' });
+  Object.assign(B, { resp: [], temResp: false }); Object.assign(B.f, { safra: '', faz: null, vari: null }); Object.assign(B.fr, { q: '', ver: 'cadeia' });
   nucleo.apagarCaixa(CAIXA); telaAtual = ''; fechar(); fecharApr();
 }
 export const _bm = { B, resumo, rateio, classif, rastrear };
