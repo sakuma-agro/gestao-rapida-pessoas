@@ -76,7 +76,7 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado', per
           : Number(jd.parametrosEm(b.data_fato).falta_campo_min ?? 480);
         return { data: b.data_fato, minExtra50: 0, minExtra100: 0, minDeficit: ded,
           minIntervaloSuprimido: 0, minNoturnos: 0, contaDias: ded > 0 ? 1 : 0,
-          boletimId: b.id, decisao: decisaoDe(b), justificada: true,
+          boletimId: b.id, decisao: decisaoDe(b), tira100: tira100De(b.id), justificada: true,
           bancoOk: !!usoDe(b.id), avisos: a.avisos || [] };
       }
       return {
@@ -89,6 +89,7 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado', per
         contaDias: (a.min_deficit || 0) > 0 && !b.hora_ini ? 1 : 0,
         boletimId: b.id,
         decisao: decisaoDe(b),
+        tira100: tira100De(b.id),
         bancoOk: !!usoDe(b.id),
         avisos: a.avisos || [],
       };
@@ -108,7 +109,7 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado', per
     const minExtraAnterior = atrasados.reduce((s, x) => s + x.extra, 0);
 
     const opc = { parametros: jd.parametrosEm(competencia), faltaAbate: escala.faltaAbate(competencia) };
-    const partes = !periodos ? null : cobrirEntrePartes(Object.fromEntries(periodos.map(p => [p.k, apurarCompetencia({ ...opc,
+    const partes = !periodos ? null : cobrirEntrePartes(Object.fromEntries(periodos.map(p => [p.k, apurarCompetencia({ ...opc, adiar: true,
       dias: dias.filter(d => (d.data < escala.INICIO ? 'a' : 'b') === p.k) })])));
     const r = parte ? { ...partes[parte.k], minExtraAnterior }
       : partes ? { ...somarApuracoes(Object.values(partes)), minExtraAnterior }
@@ -603,6 +604,11 @@ const mov = chave => (jd.dados.banco || []).find(m => m.chave === chave) || null
 export const guardadoEm = (fid, comp) => mov(chaveGuardar(fid, comp)) || ZERO;
 export const pagoEm     = (fid, comp) => mov(chavePagar(fid, comp)) || ZERO;
 export const usoDe      = boletimId => mov(chaveUsar(boletimId));
+
+/* Falta descontada em horas, primeiro das de 100% (02/01/2027). É só uma marca
+   ao lado dos movimentos, com zero minuto: não mexe no saldo guardado. */
+export const chaveTira100 = boletimId => `bh|t|${boletimId}`;
+export const tira100De    = boletimId => !!mov(chaveTira100(boletimId));
 
 function somar(lista) {
   return lista.reduce((s, m) => ({ min_50: s.min_50 + (m.min_50 || 0), min_100: s.min_100 + (m.min_100 || 0) }), { min_50: 0, min_100: 0 });

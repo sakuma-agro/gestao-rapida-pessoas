@@ -324,9 +324,10 @@ export function apurarDia(e) {
 // entram em coluna própria e não absorvem falta do mês corrente.
 // ------------------------------------------------------------------
 
-export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0, faltaAbate = true }) {
+export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0, faltaAbate = true, adiar = false }) {
   // Dez/2026 em diante (faltaAbate = false) a falta não abate SOZINHA: só quando o
   // analista escolhe descontar em horas (opcional de volta em 02/01/2027).
+  // `adiar`: dezembro/2026 em partes — quem tira as horas é cobrirEntrePartes().
   const soma = (f) => dias.reduce((s, d) => s + (f(d) || 0), 0);
 
   let extra50  = soma(d => d.minExtra50);
@@ -354,9 +355,18 @@ export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0,
      'descontar'   → vai ao DP e NÃO consome horas extras.
      'compensar'   → abate das extras, se elas cobrirem a falta inteira;
                      se não cobrirem, vai ao DP e fica marcada como impossível. */
+  /* Tira a falta das extras: primeiro das de 50% (padrão) ou, se o analista
+     escolheu (tira100, 02/01/2027), primeiro das de 100%. O que não couber no
+     percentual escolhido sai do outro. */
+  const tirar = f => {
+    const de50 = f.tira100 ? f.minDeficit - Math.min(extra100, f.minDeficit) : Math.min(extra50, f.minDeficit);
+    const de100 = f.minDeficit - de50;
+    extra50 -= de50; extra100 -= de100;
+    return { de50, de100 };
+  };
   for (const f of faltas) {
     const disponivel = extra50 + extra100;
-    const base = { data: f.data, boletimId: f.boletimId || null, decisao: f.decisao || null, minDeficit: f.minDeficit };
+    const base = { data: f.data, boletimId: f.boletimId || null, decisao: f.decisao || null, tira100: !!f.tira100, minDeficit: f.minDeficit };
     /* Falta justificada (28/09/2026): por padrão não desconta. O analista pode
        mandar compensar com horas extras (se cobrirem a falta inteira) ou
        descontar no salário. Sem saldo para compensar, fica sem desconto. */
@@ -379,12 +389,10 @@ export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0,
         faltasJDescontar += 1;
         faltasDatas.push({ ...j, absorvida: false, desconta: true });
         passos.push(`Falta justificada de ${f.data}: descontar no salário por decisão do analista.`);
-      } else if (f.decisao === 'compensar' && disponivel >= f.minDeficit) {
-        let resto = f.minDeficit;
-        const tira50 = Math.min(extra50, resto); extra50 -= tira50; resto -= tira50;
-        extra100 -= resto;
+      } else if (f.decisao === 'compensar' && !adiar && disponivel >= f.minDeficit) {
+        const saiu = tirar(f);
         faltasJCompensadas += 1;
-        faltasDatas.push({ ...j, absorvida: true });
+        faltasDatas.push({ ...j, ...saiu, absorvida: true });
         passos.push(`Falta justificada de ${f.data}: compensada com ${minParaHHMM(f.minDeficit)} de extras por decisão do analista.`);
       } else {
         faltasDatas.push({ ...j, absorvida: false, semSaldo: f.decisao === 'compensar' });
@@ -409,13 +417,10 @@ export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0,
       passos.push(`Falta de ${f.data}: vai ao DP — sem decisão de descontar em horas.`);
       continue;
     }
-    if (disponivel >= f.minDeficit) {
-      // abate primeiro das de 50%, que é o que o DP recebe como base
-      let resto = f.minDeficit;
-      const tira50 = Math.min(extra50, resto); extra50 -= tira50; resto -= tira50;
-      extra100 -= resto;
+    if (!adiar && disponivel >= f.minDeficit) {
+      const saiu = tirar(f);
       faltasAbsorvidas += 1;
-      faltasDatas.push({ ...base, absorvida: true, sugerida: 'compensar' });
+      faltasDatas.push({ ...base, ...saiu, absorvida: true, sugerida: 'compensar' });
       passos.push(`Falta de ${f.data}: absorvida por ${minParaHHMM(f.minDeficit)} de extras (Leitura A).`);
     } else {
       faltasInformadas += 1;
@@ -462,18 +467,22 @@ export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0,
 
 /* Dezembro/2026 é apurado em duas partes (1–15 e 16–31), cada uma com as próprias
    extras. Quando o analista manda descontar a falta em horas, vale o MÊS inteiro
-   (02/01/2027): o que faltar na parte da falta sai da outra. Primeiro as de 50%
-   (da própria parte, depois da outra), depois as de 100%. Altera `partes`. */
-export function cobrirEntrePartes(partes) {
+   (02/01/2027), com a parte da falta na frente. Padrão: primeiro as de 50%; com
+   tira100, primeiro as de 100%. `como50`: parte em que o domingo e o feriado são
+   pagos a 50% no Ponto 1 (1 a 15/12) — contam como 50%. Altera `partes`. */
+export function cobrirEntrePartes(partes, como50 = ['a']) {
   const ks = Object.keys(partes);
   for (const k of ks) for (const f of partes[k].faltasDatas) {
     if (f.decisao !== 'compensar' || !f.semSaldo || f.semBanco) continue;
     const ordem = [partes[k], ...ks.filter(x => x !== k).map(x => partes[x])];
     if (ordem.reduce((s, p) => s + p.minExtra50 + p.minExtra100, 0) < f.minDeficit) continue;
     let resto = f.minDeficit;
-    for (const campo of ['minExtra50', 'minExtra100']) for (const p of ordem) {
+    const cinq = [...ordem.map(p => [p, 'minExtra50', 'de50']), ...como50.filter(x => partes[x]).map(x => [partes[x], 'minExtra100', 'de50'])];
+    const cem = ordem.filter(p => !como50.some(x => partes[x] === p)).map(p => [p, 'minExtra100', 'de100']);
+    f.de50 = 0; f.de100 = 0;
+    for (const [p, campo, qual] of f.tira100 ? [...cem, ...cinq] : [...cinq, ...cem]) {
       const tira = Math.min(p[campo], resto);
-      p[campo] -= tira; p.minExtraTotal -= tira; resto -= tira;
+      p[campo] -= tira; p.minExtraTotal -= tira; resto -= tira; f[qual] += tira;
     }
     f.absorvida = true; f.semSaldo = false;
     const p = partes[k];

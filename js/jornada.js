@@ -1815,7 +1815,7 @@ function desenharAbatimento() {
           const b = jd.dados.boletins.find(x => x.id === f.boletimId);
           const res = f.atrasada ? '<span class="jor-pend">mês anterior — vai ao DP</span>'
             : f.banco ? `descontada em horas — sai ${h(f.minDeficit)} das horas guardadas`
-            : f.absorvida ? `descontada em horas — sai ${h(f.minDeficit)} das extras`
+            : f.absorvida ? `descontada em horas — sai ${[f.de50 ? `${h(f.de50)} das de 50%` : '', f.de100 ? `${h(f.de100)} das de 100%` : ''].filter(Boolean).join(' e ')}`
             : f.semBanco ? `<span class="jor-pend">horas guardadas insuficientes — ${f.justificada ? 'fica sem desconto' : 'vai ao DP'}</span>`
             : f.justificada ? (f.desconta ? '<span class="jor-pend">vai ao DP — desconto em folha</span>'
               : f.semSaldo ? `<span class="jor-pend">extras insuficientes — fica sem desconto</span>`
@@ -1830,8 +1830,9 @@ function desenharAbatimento() {
                 <option value="" ${!f.decisao || (jaDesconta && f.decisao === 'descontar') ? 'selected' : ''}>${f.justificada ? 'Não descontar'
                   : jaDesconta ? 'Descontar no salário'
                   : `Automático${!f.decisao ? ` (${f.sugerida === 'compensar' ? 'descontar em horas' : 'descontar no salário'})` : ''}`}</option>
-                <option value="compensar" ${f.decisao === 'compensar' ? 'selected' : ''}>Descontar em horas (das extras do mês)</option>
-                <option value="banco" ${f.decisao === 'banco' ? 'selected' : ''}>Descontar em horas guardadas (saldo ${h(disp)})</option>
+                <option value="compensar" ${f.decisao === 'compensar' && !f.tira100 ? 'selected' : ''}>Descontar das horas 50%</option>
+                <option value="compensar100" ${f.decisao === 'compensar' && f.tira100 ? 'selected' : ''}>Descontar das horas 100%</option>
+                <option value="banco" ${f.decisao === 'banco' ? 'selected' : ''}>Descontar das horas guardadas (saldo ${h(disp)})</option>
                 ${jaDesconta ? '' : `<option value="descontar" ${f.decisao === 'descontar' ? 'selected' : ''}>Descontar no salário</option>`}
               </select>`;
           return `<tr><td>${dataBR(f.data)}</td><td>${f.justificada ? 'Justificada' : '<b>Não justificada</b>'}</td><td>${esc(b?.motivo || '—')}</td>
@@ -1887,20 +1888,21 @@ function desenharAbatimento() {
         ${cartao(horas(minSaldo), 'SALDO GUARDADO')}
       </div>
       ${abate ? '' : `<p class="dc-sem jor-nota" style="margin:0 0 12px"><b>Nenhuma falta abate das horas sozinha.</b> <b>Justificada:</b> não desconta. <b>Não justificada:</b> vai ao DP
-      para desconto no salário. Se quiser, mude na coluna Decisão: <b>Descontar em horas</b> tira a falta das extras do mês (primeiro das de 50%), se elas
-      cobrirem a falta inteira. Atestado nunca desconta e não aparece aqui.</p>`}
+      para desconto no salário. Se quiser, mude na coluna Decisão: <b>Descontar das horas 50%</b> ou <b>100%</b> tira a falta das extras do mês; se o
+      percentual escolhido não bastar, o resto sai do outro. Só vale se as extras cobrirem a falta inteira. Atestado nunca desconta e não aparece aqui.</p>`}
       <p class="dc-sem jor-nota" style="margin:0 0 12px" ${abate ? '' : 'hidden'}><b>Não justificada:</b> a sugestão automática compensa quando as horas extras do mês
       cobrem a falta inteira, da mais antiga para a mais recente. <b>Justificada:</b> por padrão não desconta; escolha descontar em horas ou no salário
       só quando quiser. A falta vale 8h no Campo e a jornada do dia no Administrativo. <b>Descontar no salário</b> preserva as horas extras
-      para a folha. <b>Descontar em horas guardadas</b> usa o saldo de meses anteriores e não mexe nas extras deste mês. Atestado nunca desconta e não aparece aqui.</p>
+      para a folha. <b>Descontar das horas guardadas</b> usa o saldo de meses anteriores e não mexe nas extras deste mês. Atestado nunca desconta e não aparece aqui.</p>
       ${blocos || '<div class="vazio">Nenhuma falta, hora extra ou saldo guardado nesta competência.</div>'}
     </div>` + assinatura();
 
   document.querySelectorAll('#telaJorAbatimento [data-abat]').forEach(s => s.addEventListener('change', async () => {
     const b = jd.dados.boletins.find(x => x.id === s.dataset.abat);
     if (!b) return;
-    const antes = fech.decisaoDe(b);
+    const antes = fech.decisaoDe(b) === 'compensar' && fech.tira100De(b.id) ? 'compensar100' : fech.decisaoDe(b);
     const depois = s.value || null;
+    const chaveT = fech.chaveTira100(b.id);
     const chaveU = fech.chaveUsar(b.id);
     try {
       if (depois === 'banco') {
@@ -1924,7 +1926,12 @@ function desenharAbatimento() {
       } else if (fech.usoDe(b.id)) {
         await jd.apagar('banco', chaveU);
       }
-      await jd.salvar('boletins', { ...b, compensacao: depois === 'banco' ? 'compensar' : depois, atualizado_em: new Date().toISOString() });
+      if (depois === 'compensar100') {
+        await jd.salvar('banco', { chave: chaveT, funcionario_id: b.funcionario_id, competencia: comp, tipo: 'tira100',
+          boletim_id: b.id, data_falta: b.data_fato, min_50: 0, min_100: 0,
+          usuario: estado.sessao?.user?.email || null, atualizado_em: new Date().toISOString() });
+      } else if (fech.tira100De(b.id)) await jd.apagar('banco', chaveT);
+      await jd.salvar('boletins', { ...b, compensacao: ['banco', 'compensar100'].includes(depois) ? 'compensar' : depois, atualizado_em: new Date().toISOString() });
       await jd.registrar({ tabela: 'jor_boletins', registro_id: b.id, acao: 'update',
         antes: { compensacao: antes }, depois: { compensacao: depois },
         justificativa: 'Abatimento de horas: ' + (depois || 'automático') });
