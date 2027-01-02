@@ -1814,8 +1814,8 @@ function desenharAbatimento() {
         ${fs.slice().sort((x, y) => x.data.localeCompare(y.data)).map(f => {
           const b = jd.dados.boletins.find(x => x.id === f.boletimId);
           const res = f.atrasada ? '<span class="jor-pend">mês anterior — vai ao DP</span>'
-            : f.banco ? `compensada — sai ${h(f.minDeficit)} das horas guardadas`
-            : f.absorvida ? `compensada — sai ${h(f.minDeficit)} das extras`
+            : f.banco ? `descontada em horas — sai ${h(f.minDeficit)} das horas guardadas`
+            : f.absorvida ? `descontada em horas — sai ${h(f.minDeficit)} das extras`
             : f.semBanco ? `<span class="jor-pend">horas guardadas insuficientes — ${f.justificada ? 'fica sem desconto' : 'vai ao DP'}</span>`
             : f.justificada ? (f.desconta ? '<span class="jor-pend">vai ao DP — desconto em folha</span>'
               : f.semSaldo ? `<span class="jor-pend">extras insuficientes — fica sem desconto</span>`
@@ -1823,13 +1823,16 @@ function desenharAbatimento() {
             : f.semSaldo ? `<span class="jor-pend">extras insuficientes (${h(antes - abatido)}) — vai ao DP</span>`
             : '<span class="jor-pend">vai ao DP — desconto em folha</span>';
           const disp = b ? fech.disponivel(fid, comp, fech.chaveUsar(b.id)).total : 0;
-          const sel = !abate && !f.justificada && !f.atrasada ? '<span class="dc-sem">Falta não abate das horas</span>' : f.atrasada || !b ? '<span class="dc-sem">—</span>'
+          // Dez/2026 em diante, não justificada sem escolha já vai ao DP: "descontar" e vazio são a mesma coisa.
+          const jaDesconta = !abate && !f.justificada;
+          const sel = f.atrasada || !b ? '<span class="dc-sem">—</span>'
             : `<select data-abat="${b.id}" data-min="${f.minDeficit || 0}" ${pode ? '' : 'disabled'}>
-                <option value="" ${!f.decisao ? 'selected' : ''}>${f.justificada ? 'Não descontar'
-                  : `Automático${!f.decisao ? ` (${f.sugerida === 'compensar' ? 'compensar' : 'descontar'})` : ''}`}</option>
-                ${abate ? `<option value="compensar" ${f.decisao === 'compensar' ? 'selected' : ''}>Compensar com horas extras</option>
-                <option value="banco" ${f.decisao === 'banco' ? 'selected' : ''}>Compensar com horas guardadas (saldo ${h(disp)})</option>` : ''}
-                <option value="descontar" ${f.decisao === 'descontar' ? 'selected' : ''}>Descontar no salário</option>
+                <option value="" ${!f.decisao || (jaDesconta && f.decisao === 'descontar') ? 'selected' : ''}>${f.justificada ? 'Não descontar'
+                  : jaDesconta ? 'Descontar no salário'
+                  : `Automático${!f.decisao ? ` (${f.sugerida === 'compensar' ? 'descontar em horas' : 'descontar no salário'})` : ''}`}</option>
+                <option value="compensar" ${f.decisao === 'compensar' ? 'selected' : ''}>Descontar em horas (das extras do mês)</option>
+                <option value="banco" ${f.decisao === 'banco' ? 'selected' : ''}>Descontar em horas guardadas (saldo ${h(disp)})</option>
+                ${jaDesconta ? '' : `<option value="descontar" ${f.decisao === 'descontar' ? 'selected' : ''}>Descontar no salário</option>`}
               </select>`;
           return `<tr><td>${dataBR(f.data)}</td><td>${f.justificada ? 'Justificada' : '<b>Não justificada</b>'}</td><td>${esc(b?.motivo || '—')}</td>
             <td class="ce">${f.minDeficit ? h(f.minDeficit) : '—'}</td><td>${sel}</td><td>${res}</td></tr>`;
@@ -1873,23 +1876,23 @@ function desenharAbatimento() {
     </section>`;
   }).join('');
 
-  $('telaJorAbatimento').innerHTML = cabecalho('Abatimento de horas', abate ? 'Faltas e horas guardadas: compensar com horas extras, com horas guardadas ou descontar no salário'
-    : 'Faltas do mês e horas guardadas — falta não abate mais das horas') + `
+  $('telaJorAbatimento').innerHTML = cabecalho('Abatimento de horas', 'Faltas e horas guardadas: descontar em horas, descontar no salário ou não descontar') + `
     <div class="jor-corpo">
       <div class="jor-cartoes seis">
         ${cartao(nFaltas, 'FALTAS NO MÊS')}
-        ${cartao(nComp, 'COMPENSADAS')}
+        ${cartao(nComp, 'DESCONTADAS EM HORAS')}
         ${cartao(nDP, 'VÃO AO DP', nDP ? 'alerta' : '')}
         ${cartao(horas(minAbatido), 'HORAS ABATIDAS')}
         ${cartao(horas(minGuardadoMes), 'GUARDADAS NO MÊS')}
         ${cartao(horas(minSaldo), 'SALDO GUARDADO')}
       </div>
-      ${abate ? '' : `<p class="dc-sem jor-nota" style="margin:0 0 12px"><b>Falta não abate mais das horas</b> (desde dezembro/2026). <b>Não justificada:</b> vai ao DP
-      para desconto. <b>Justificada:</b> por padrão não desconta; escolha descontar só quando quiser. Atestado nunca desconta e não aparece aqui.</p>`}
+      ${abate ? '' : `<p class="dc-sem jor-nota" style="margin:0 0 12px"><b>Nenhuma falta abate das horas sozinha.</b> <b>Justificada:</b> não desconta. <b>Não justificada:</b> vai ao DP
+      para desconto no salário. Se quiser, mude na coluna Decisão: <b>Descontar em horas</b> tira a falta das extras do mês (primeiro das de 50%), se elas
+      cobrirem a falta inteira. Atestado nunca desconta e não aparece aqui.</p>`}
       <p class="dc-sem jor-nota" style="margin:0 0 12px" ${abate ? '' : 'hidden'}><b>Não justificada:</b> a sugestão automática compensa quando as horas extras do mês
-      cobrem a falta inteira, da mais antiga para a mais recente. <b>Justificada:</b> por padrão não desconta; escolha compensar ou descontar
+      cobrem a falta inteira, da mais antiga para a mais recente. <b>Justificada:</b> por padrão não desconta; escolha descontar em horas ou no salário
       só quando quiser. A falta vale 8h no Campo e a jornada do dia no Administrativo. <b>Descontar no salário</b> preserva as horas extras
-      para a folha. <b>Compensar com horas guardadas</b> usa o saldo de meses anteriores e não mexe nas extras deste mês. Atestado nunca desconta e não aparece aqui.</p>
+      para a folha. <b>Descontar em horas guardadas</b> usa o saldo de meses anteriores e não mexe nas extras deste mês. Atestado nunca desconta e não aparece aqui.</p>
       ${blocos || '<div class="vazio">Nenhuma falta, hora extra ou saldo guardado nesta competência.</div>'}
     </div>` + assinatura();
 

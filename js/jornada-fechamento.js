@@ -10,7 +10,7 @@ import { estado } from './store.js';
 import * as jd from './jornada-dados.js';
 import * as escala from './jornada-escala.js';
 import { situacaoDia } from './jornada-boletins.js';
-import { apurarCompetencia, minParaHHMM, minParaDecimal } from './jornada-motor.js';
+import { apurarCompetencia, cobrirEntrePartes, minParaHHMM, minParaDecimal } from './jornada-motor.js';
 
 /**
  * Consolida a competência de um destino: uma linha por funcionário,
@@ -68,7 +68,8 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado', per
     const regime = jd.setorDe(v)?.regime || 'boletim';
 
     // Um "dia" por boletim apurado, do jeito que o motor da competência espera.
-    const dias = boletins.filter(b => !jd.deCompetenciaAnterior(b)).map(b => {
+    // `doMes`: com dezembro em partes, uma parte pode cobrir a falta da outra.
+    const dias = doMes.filter(b => !jd.deCompetenciaAnterior(b)).map(b => {
       const a = jd.dados.apuracoes.find(x => x.boletim_id === b.id) || {};
       if (codigoDe(b) === 'FALTAJ') {
         const ded = regime === 'excecao' || escala.vale(b.data_fato) ? (a.min_previstos || 0)
@@ -107,9 +108,10 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado', per
     const minExtraAnterior = atrasados.reduce((s, x) => s + x.extra, 0);
 
     const opc = { parametros: jd.parametrosEm(competencia), faltaAbate: escala.faltaAbate(competencia) };
-    const partes = !periodos ? null : Object.fromEntries(periodos.map(p => [p.k, apurarCompetencia({ ...opc,
-      dias: dias.filter(d => (d.data < escala.INICIO ? 'a' : 'b') === p.k) })]));
-    const r = partes ? { ...somarApuracoes(Object.values(partes)), minExtraAnterior }
+    const partes = !periodos ? null : cobrirEntrePartes(Object.fromEntries(periodos.map(p => [p.k, apurarCompetencia({ ...opc,
+      dias: dias.filter(d => (d.data < escala.INICIO ? 'a' : 'b') === p.k) })])));
+    const r = parte ? { ...partes[parte.k], minExtraAnterior }
+      : partes ? { ...somarApuracoes(Object.values(partes)), minExtraAnterior }
       : apurarCompetencia({ ...opc, dias, minExtraAnterior });
 
     /* Horas guardadas (01/10/2026). Depois das faltas: o que o analista
@@ -142,7 +144,7 @@ export function consolidar(competencia, destinoId, { recorte = 'registrado', per
     /* Horas a pagar pelo divisor do salário-hora (holerite do DP 2): até 15/12/2026
        ÷ 220, depois ÷ 210. Guardadas e pagas do saldo contam na escala nova. */
     const novaNoMes = periodos ? null : escala.vale(competencia);
-    const velha = periodos ? partes.a : novaNoMes ? { minExtra50: 0, minExtra100: 0 } : { minExtra50: r.minExtra50, minExtra100: r.minExtra100 };
+    const velha = parte?.k === 'b' ? { minExtra50: 0, minExtra100: 0 } : periodos ? partes.a : novaNoMes ? { minExtra50: 0, minExtra100: 0 } : { minExtra50: r.minExtra50, minExtra100: r.minExtra100 };
     const antigo = q => (velha[q] || 0) + atrasados.filter(x => !escala.vale(x.data)).reduce((s, x) => s + (q === 'minExtra50' ? x.extra50 : x.extra100), 0);
     const tot = (q, k) => r[q] + atrasados.reduce((s, x) => s + x[k], 0);
     r.div220 = { min50: antigo('minExtra50'), min100: antigo('minExtra100') };
@@ -308,7 +310,7 @@ export function podeEnviar(consolidado) {
     const doBanco = faltas.filter(f => f.banco).length;
     informativos.push(`${faltas.length} falta(s) não justificada(s): ${comp} compensada(s) com horas extras, `
       + `${doBanco ? `${doBanco} com horas guardadas, ` : ''}${faltas.length - comp - doBanco} vão ao DP para desconto. `
-      + (escala.faltaAbate(competencia) ? `Para mudar, use Gestão de jornada › Abatimento de horas.` : 'Falta não abate mais das horas.'));
+      + 'Para mudar, use Gestão de jornada › Abatimento de horas.');
   }
 
   const comBanco = linhas.filter(l => l.minGuardado || l.minBancoPago);

@@ -216,14 +216,15 @@ export const MODULOS = [
       ['jorPainel',       'Painel'],
     ] },
     { id: 'gestaoJornada', nome: 'Gestão de jornada', telas: [
+      // Na ordem do processo (02/01/2027, pedido dele); depois, as telas de consulta.
       ['jorLancar',       'Lançar jornada'],
       ['jorBoletins',     'Lançados'],
-      ['jorExtras',       'Resumo Ponto 1 e 2'],
-      ['jorDescansos',    'Descansos da semana'],
-      ['jorEscala',       'Escala de descansos'],
       ['jorAbatimento',   'Abatimento de horas'],
       ['jorFechamento',   'Fechamento'],
       ['jorHistorico',    'Histórico de fechamentos'],
+      ['jorExtras',       'Resumo Ponto 1 e 2'],
+      ['jorDescansos',    'Descansos da semana'],
+      ['jorEscala',       'Escala de descansos'],
     ] },
     /* Boletins diários (24/09/2026): quem entregou o boletim de serviço do dia
        e o relatório individual do que falta. Substitui a planilha

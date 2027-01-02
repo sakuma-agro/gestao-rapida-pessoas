@@ -484,8 +484,8 @@ export function relatorioFaltas(competencia, destinoId, { totais = false } = {})
 
   const resumo = totais
     ? `<div class="rel-resumo"><b>Resumo:</b> ${qJ + qNJ} falta(s) no mês — ${qJ} justificada(s) e ${qNJ} não justificada(s).
-       ${escala.faltaAbate(competencia) ? `Das não justificadas, ${qComp} foram compensadas por horas extras e ${qNJ - qComp} foram informadas ao DP.` : 'As não justificadas vão ao DP: falta não abate das horas.'}${qAt ? ` Atestado: ${qAt} dia(s).` : ''}</div>`
-    : `<p class="rel-nota">Constam só as faltas informadas ao DP. ${escala.faltaAbate(competencia) ? 'A falta abatida das horas extras ou das horas guardadas não aparece aqui. ' : ''}Atestado não desconta: só informa os dias.</p>`;
+       Das não justificadas, ${qComp} foram compensadas por horas extras e ${qNJ - qComp} foram informadas ao DP.${qAt ? ` Atestado: ${qAt} dia(s).` : ''}</div>`
+    : `<p class="rel-nota">Constam só as faltas informadas ao DP. A falta abatida das horas extras ou das horas guardadas não aparece aqui. Atestado não desconta: só informa os dias.</p>`;
 
   return documentoDP({
     titulo: totais ? 'RELATÓRIO FALTAS TOTAIS' : 'RELATÓRIO DE FALTAS',
@@ -831,7 +831,7 @@ export function relatorioDetalhado(competencia, destinoId) {
       <b>Como ler esta abertura.</b>
       O <b>intervalo não feito</b> (suprimido) já está somado às horas extras do dia, no
       percentual do dia; a coluna própria é só para conferência. As <b>noturnas</b> são registradas para conferência; o adicional
-      noturno está desligado por parâmetro. ${escala.faltaAbate(competencia) ? 'Faltas já consideram a compensação por horas extras: só é informada a falta que as extras do próprio mês não cobriram.' : 'Falta não abate das horas extras: a não justificada vai ao DP.'}
+      noturno está desligado por parâmetro. ${escala.faltaAbate(competencia) ? 'Faltas já consideram a compensação por horas extras: só é informada a falta que as extras do próprio mês não cobriram.' : 'Falta só abate das horas extras quando o analista escolhe; sem escolha, a não justificada vai ao DP.'}
       ${c.totais.atrasados ? `<br><b>Comp. ant.</b> são horas de um mês já enviado, lançadas depois e pagas neste; não entram nos 50% e 100% do mês nem abatem falta dele.` : ''}
       ${c.totais.faltasAbsorvidas ? `<br>Neste mês, ${c.totais.faltasAbsorvidas} falta(s) foram absorvidas por horas extras e não vão ao DP.` : ''}
     </div>`;

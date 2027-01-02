@@ -78,9 +78,10 @@ export function descansoDoDia({ data, marcas = {}, trabalhados = new Set(), falt
 export const descansoMarcado = data => ({ estado: 'trabalhado', marcado: true, minDia: MIN_DIA, corte: CORTE,
   texto: `Descanso combinado na ${NOMES[dow(data)]}, marcado no lançamento` });
 
-/* Falta não abate mais das horas extras nem das guardadas (Guilherme,
-   23/12/2026): da competência de dezembro/2026 em diante, a não justificada
-   vai ao DP. Mês fechado antes disso continua como foi. */
+/* Falta não abate SOZINHA das horas (Guilherme, 23/12/2026): da competência de
+   dezembro/2026 em diante, a não justificada vai ao DP e a justificada não
+   desconta. Em 02/01/2027 voltou, como opcional, descontar em horas falta a
+   falta no Abatimento de horas. Mês fechado antes disso continua como foi. */
 export const faltaAbate = competencia => competencia < '2026-12-01';
 
 /* Divisor do salário-hora: 220 até 15/12/2026 (44 h), 210 depois (42 h). */

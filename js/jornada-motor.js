@@ -325,8 +325,8 @@ export function apurarDia(e) {
 // ------------------------------------------------------------------
 
 export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0, faltaAbate = true }) {
-  // Dez/2026 em diante a falta não abate de hora nenhuma: compensação antiga é ignorada.
-  if (!faltaAbate) dias = dias.map(d => ['compensar', 'banco'].includes(d.decisao) ? { ...d, decisao: null } : d);
+  // Dez/2026 em diante (faltaAbate = false) a falta não abate SOZINHA: só quando o
+  // analista escolhe descontar em horas (opcional de volta em 02/01/2027).
   const soma = (f) => dias.reduce((s, d) => s + (f(d) || 0), 0);
 
   let extra50  = soma(d => d.minExtra50);
@@ -403,10 +403,10 @@ export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0,
       passos.push(`Falta de ${f.data}: descontar no salário por decisão do analista — extras preservadas.`);
       continue;
     }
-    if (!faltaAbate) {
+    if (!faltaAbate && f.decisao !== 'compensar') {
       faltasInformadas += 1;
       faltasDatas.push({ ...base, absorvida: false });
-      passos.push(`Falta de ${f.data}: vai ao DP — falta não abate das horas.`);
+      passos.push(`Falta de ${f.data}: vai ao DP — sem decisão de descontar em horas.`);
       continue;
     }
     if (disponivel >= f.minDeficit) {
@@ -460,4 +460,28 @@ export function apurarCompetencia({ dias, parametros = {}, minExtraAnterior = 0,
   };
 }
 
-export default { apurarDia, apurarCompetencia, hhmmParaMin, minParaHHMM, minParaDecimal, formatar };
+/* Dezembro/2026 é apurado em duas partes (1–15 e 16–31), cada uma com as próprias
+   extras. Quando o analista manda descontar a falta em horas, vale o MÊS inteiro
+   (02/01/2027): o que faltar na parte da falta sai da outra. Primeiro as de 50%
+   (da própria parte, depois da outra), depois as de 100%. Altera `partes`. */
+export function cobrirEntrePartes(partes) {
+  const ks = Object.keys(partes);
+  for (const k of ks) for (const f of partes[k].faltasDatas) {
+    if (f.decisao !== 'compensar' || !f.semSaldo || f.semBanco) continue;
+    const ordem = [partes[k], ...ks.filter(x => x !== k).map(x => partes[x])];
+    if (ordem.reduce((s, p) => s + p.minExtra50 + p.minExtra100, 0) < f.minDeficit) continue;
+    let resto = f.minDeficit;
+    for (const campo of ['minExtra50', 'minExtra100']) for (const p of ordem) {
+      const tira = Math.min(p[campo], resto);
+      p[campo] -= tira; p.minExtraTotal -= tira; resto -= tira;
+    }
+    f.absorvida = true; f.semSaldo = false;
+    const p = partes[k];
+    if (f.justificada) p.faltasJCompensadas += 1;
+    else { p.faltasInformadas -= 1; p.faltasAbsorvidas += 1; }
+    p.memoria = [p.memoria, `Falta de ${f.data}: descontada em horas (${minParaHHMM(f.minDeficit)}) com as extras do mês inteiro.`].filter(Boolean).join('\n');
+  }
+  return partes;
+}
+
+export default { apurarDia, apurarCompetencia, cobrirEntrePartes, hhmmParaMin, minParaHHMM, minParaDecimal, formatar };
