@@ -1428,7 +1428,7 @@ const feitosCk = it => { const set = new Set(it.checks || []); return (it.checkl
 const IR_CK = {
   exVenc: { a: 'pessoas', t: 'exVenc' }, trVenc: { a: 'pessoas', t: 'trVenc' },
   fichas: { a: 'pessoas', t: 'fichas' }, folhaPonto: { a: 'pessoas', t: 'folhaPonto' },
-  bdDia: { a: 'pessoas', t: 'bdDia' }, jorLancar: { a: 'pessoas', t: 'jorLancar' }, dmMes: { a: 'pessoas', t: 'dmMes' },
+  bdDia: { a: 'pessoas', t: 'bdDia' }, jorLancar: { a: 'pessoas', t: 'jorLancar' }, jorBoletins: { a: 'pessoas', t: 'jorBoletins' }, dmMes: { a: 'pessoas', t: 'dmMes' },
   ordens: { a: 'manutencoes', x: 'acao=ordens' }, checklist: { a: 'manutencoes', x: 'acao=checklist' },
   horimetros: { a: 'manutencoes', x: 'acao=horimetros' }, atuHorimetros: { a: 'manutencoes', x: 'acao=atualizar_horimetros' }, patrimonio: { a: 'manutencoes', x: 'acao=patrimonio' },
   vistorias: { a: 'anomalias' },   // junção (09/12/2026): Anomalias do Vistorias dentro do Rastro
