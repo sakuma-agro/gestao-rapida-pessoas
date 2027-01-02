@@ -22,6 +22,7 @@ import * as hol from './jornada-holerite.js';
 import * as escala from './jornada-escala.js';
 import { acertarSemana, fraseDoAcerto, desenharDescansos, limparDescansos } from './jornada-descanso.js';
 import { desenharSemDescanso, limparSemDescanso, resumoPainel as resumoSemDescanso } from './jornada-sem-descanso.js';
+import { abrirVerificacao, usarRotulo } from './verificacao-semanal.js';
 import { desenharEscala, limparEscala } from './jornada-escala-tela.js';
 import { podeTela, acesso } from './acesso.js';
 import { SENHA_SALARIO } from './rh-salarios.js';
@@ -1596,6 +1597,7 @@ function desenharBoletins() {
           <option value="nao" ${estadoTela.filtroConf === 'nao' ? 'selected' : ''}>Falta conferir · ${comDp2.length - nConf}</option>
         </select>` : ''}
         <span class="dc-sem">${linhas.length} boletim(ns)</span>
+        <button class="btn" type="button" id="jorVerifSem" title="Folha da semana anterior com o que está lançado, para o gerente de campo conferir, corrigir à mão e assinar">Verificação semanal (gerente)</button>
       </div>
       ${comDp2.length ? `<div class="jor-conf-conta"><b>${nConf}</b> de ${comDp2.length} conferido${comDp2.length === 1 ? '' : 's'} (DP 2 · Quebra Cocão)</div>` : ''}
       ${cartoesPontos(estadoTela.filtroFunc)}
@@ -1643,6 +1645,10 @@ function desenharBoletins() {
         <button class="btn perigo" type="submit">Excluir</button></div>
     </form></dialog>` + assinatura();
 
+  $('jorVerifSem').addEventListener('click', () => {
+    usarRotulo(d => d ? (hol.ehDp2(d) ? 'Quebra Cocão' : 'Matriz') : '');
+    abrirVerificacao(aviso);
+  });
   $('jorFiltroSit').addEventListener('change', ev => { estadoTela.filtroSit = ev.target.value; desenharBoletins(); });
   $('jorFiltroFunc').addEventListener('change', ev => { estadoTela.filtroFunc = ev.target.value; desenharBoletins(); });
   $('jorFiltroConf')?.addEventListener('change', ev => { estadoTela.filtroConf = ev.target.value; desenharBoletins(); });

@@ -356,7 +356,7 @@ export async function boletinsComTipo(ini, fim) {
   const c = estado.cliente;
   const local = dados.boletins.filter(b => b.data_fato >= ini && b.data_fato <= fim);
   if (!c || !estado.sessao) return local;
-  const r = await todas(() => c.from(TABELAS.boletins).select('id,funcionario_id,data_fato,tipo_id,hora_ini,hora_fim,intervalo_min,situacao')
+  const r = await todas(() => c.from(TABELAS.boletins).select('id,funcionario_id,data_fato,tipo_id,hora_ini,hora_fim,intervalo_min,situacao,insalubridade_dia')
     .gte('data_fato', ini).lte('data_fato', fim).order('data_fato'));
   const mapa = new Map(r.map(b => [b.id, b]));
   local.forEach(b => mapa.set(b.id, b));
@@ -382,7 +382,7 @@ export async function apuracoesDe(ids) {
   try {
     const out = [];
     for (let i = 0; i < ids.length; i += 150) {
-      const r = await c.from(TABELAS.apuracoes).select('boletim_id,min_extra_50,min_extra_100,min_deficit').in('boletim_id', ids.slice(i, i + 150));
+      const r = await c.from(TABELAS.apuracoes).select('boletim_id,min_extra_50,min_extra_100,min_deficit,min_trabalhados,parametros').in('boletim_id', ids.slice(i, i + 150));
       if (r.error) throw r.error;
       out.push(...(r.data || []));
     }
