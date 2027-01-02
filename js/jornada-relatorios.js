@@ -121,6 +121,10 @@ function documentoDP({ titulo, competencia, destino, versao, corpo, assinaturas,
   </article>`;
 }
 
+/** Quem não descansou (02/01/2027): folha de uso interno, em paisagem. */
+export const folhaSemDescanso = (competencia, { corpo, destino }) => documentoDP({
+  titulo: 'QUEM NÃO DESCANSOU', competencia, destino, corpo, interno: true, assinaturas: null, classe: 'rel-paisagem' });
+
 /** Linhas do consolidado agrupadas por unidade (empregador + fazenda), em ordem alfabética. */
 function porEmpregador(c, filtro = () => true) {
   return c.unidades.map(u => {

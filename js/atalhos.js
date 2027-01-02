@@ -49,6 +49,7 @@ const PROPRIOS = {
   jorBoletins:   ['relogio', 'Jornadas lançadas'],
   jorExtras:     ['relogio', 'Resumo Ponto 1 e 2'],
   jorDescansos:  ['relogio', 'Descansos da semana'],
+  jorSemDescanso: ['alerta', 'Quem não descansou'],
   jorEscala:     ['calendario', 'Escala de descansos'],
   jorFechamento: ['calendario', 'Fechamento DP'],
   jorHistorico: ['calendario', 'Histórico de fechamentos'],

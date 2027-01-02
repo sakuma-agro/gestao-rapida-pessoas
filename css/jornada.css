@@ -839,3 +839,20 @@
 .jor-pt-tab th.p2 { background: #51534A !important; color: #fff !important; }
 .jor-pt-nome { font: inherit; color: #3F6300; background: none; border: 0; padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
 @media (max-width: 760px) { .jor-pt-faixa { grid-template-columns: 1fr; } .jor-pt > div { grid-auto-flow: row; } }
+
+/* ---- Quem não descansou (02/01/2027) ---- */
+.sd-faixa { display: inline-flex; gap: 1px; vertical-align: middle; }
+.sd-faixa i { display: block; width: 11px; height: 18px; border-radius: 2px; box-sizing: border-box; }
+.sd-T { background: #744F28; } .sd-D { background: #84BD00; } .sd-F { background: #C0392B; } .sd-A { background: #A9ABA1; }
+.sd-N { background: #fff; border: 1px dashed #A9ABA1; }
+.sd-regua { display: flex; margin-top: 4px; } .sd-regua i { height: auto; font: 400 9px/1 Arial, sans-serif; text-align: center; overflow: visible; white-space: nowrap; }
+.sd-tab td small { display: block; font-size: 11px; margin-top: 3px; } .sd-tab .ce { text-align: center; }
+.sd-tag { display: inline-block; padding: 2px 8px; border-radius: 8px; font-weight: 700; white-space: nowrap; background: #EDEFE8; color: #51534A; }
+.sd-tag.medio { background: #F3E6D8; color: #744F28; } .sd-tag.forte { background: #FDE3E3; color: #8E1F1F; }
+.sd-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 8px; font-size: 12px; color: #51534A; }
+.sd-leg span { display: inline-flex; align-items: center; gap: 6px; } .sd-leg i { width: 11px; height: 14px; border-radius: 2px; box-sizing: border-box; }
+.sd-so7 { display: inline-flex; align-items: center; gap: 6px; }
+@media print { .sd-faixa i, .sd-leg i, .sd-tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; } .sd-tab tr { break-inside: avoid; } }
+#telaJorSemDescanso .jor-barra select { width: auto; }
+.rel .sd-tab td { padding-top: 2px; padding-bottom: 2px; vertical-align: middle; } .rel .sd-tab td small { display: inline; margin: 0 0 0 6px; font-weight: 400; white-space: nowrap; }
+.rel .sd-tab td:first-child { white-space: nowrap; } .rel .sd-faixa i { height: 13px; } .rel .sd-regua i { height: auto; }

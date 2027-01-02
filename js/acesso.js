@@ -224,6 +224,7 @@ export const MODULOS = [
       ['jorHistorico',    'Histórico de fechamentos'],
       ['jorExtras',       'Resumo Ponto 1 e 2'],
       ['jorDescansos',    'Descansos da semana'],
+      ['jorSemDescanso',  'Quem não descansou'],
       ['jorEscala',       'Escala de descansos'],
     ] },
     /* Boletins diários (24/09/2026): quem entregou o boletim de serviço do dia
@@ -649,6 +650,8 @@ export function podeTela(tela) {
   if (tela === 'exAso' && acesso.telas.includes(m + ':exRel')) return true;
   /* Riscos por função (19/11/2026): quem já monta os exames por função ganha esta. */
   if (tela === 'exRiscos' && acesso.telas.includes(m + ':exFuncoes')) return true;
+  /* Quem não descansou (02/01/2027): quem vê Descansos da semana ganha esta. */
+  if (tela === 'jorSemDescanso' && acesso.telas.includes(m + ':jorDescansos')) return true;
   /* Primeiros socorros (07/12/2026): mora junto dos extintores, então quem vê Extintores ganha esta. */
   if (tela === 'vsKit' && acesso.telas.includes(m + ':vsEx')) return true;
   return !temRestricao(m) || acesso.telas.includes(m + ':' + tela);

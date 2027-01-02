@@ -21,6 +21,7 @@ import * as rsv from './recibo-servico.js';
 import * as hol from './jornada-holerite.js';
 import * as escala from './jornada-escala.js';
 import { acertarSemana, fraseDoAcerto, desenharDescansos, limparDescansos } from './jornada-descanso.js';
+import { desenharSemDescanso, limparSemDescanso, resumoPainel as resumoSemDescanso } from './jornada-sem-descanso.js';
 import { desenharEscala, limparEscala } from './jornada-escala-tela.js';
 import { podeTela, acesso } from './acesso.js';
 import { SENHA_SALARIO } from './rh-salarios.js';
@@ -112,6 +113,9 @@ export async function abrirJornada(tela) {
   if (tela === 'jorBoletins')     desenharBoletins();
   if (tela === 'jorExtras')       desenharExtras();
   if (tela === 'jorDescansos')    desenharDescansos(aviso);
+  if (tela === 'jorSemDescanso')  desenharSemDescanso({ competencia: estadoTela.competencia, cabecalho, aviso,
+    verLancamentos: fid => { Object.assign(estadoTela, { filtroFunc: fid, busca: '', filtroSit: '', filtroConf: '' }); irPara('jorBoletins'); },
+    mostrar: x => rel.mostrar(rel.folhaSemDescanso(estadoTela.competencia, x), { barra: true }) });
   if (tela === 'jorEscala')       desenharEscala(aviso);
   if (tela === 'jorFechamento')   desenharFechamento();
   if (tela === 'jorHistorico')    desenharHistorico();
@@ -126,6 +130,7 @@ export function limparJornada() {
   fer.limparFerias();
   bol.limparBoletins();
   limparDescansos();
+  limparSemDescanso();
   limparEscala();
   docm.limparDocumentos();
   tk.limparTicket();
@@ -178,6 +183,7 @@ function desenharPainel() {
   $('telaJorPainel').innerHTML = cabecalho('Departamento Pessoal', 'Apuração de jornada · Campo e Administrativo') + `
     <div class="jor-corpo">
       ${painelRecebidos()}
+      ${painelSemDescanso()}
 
       ${painelEmprestimos()}
       ${painelFerias()}
@@ -343,6 +349,17 @@ function painelRecebidos() {
           <td class="ce">${o.dias.length}</td><td>${diasTxt(o.dias)}</td>
           <td class="ce"><button type="button" class="btn mini" data-lancar-pend="${o.fid}|${o.dias[0]}|${o.tipo}" title="Abre o Lançar jornada em ${dataBR(o.dias[0])} com o tipo do dia já escolhido">Lançar</button></td></tr>`).join('')}
       </tbody></table></div>` : ''}`;
+}
+
+/* Quem está há 6 dias ou mais sem descansar (02/01/2027): para dar a folga antes do sétimo dia. */
+function painelSemDescanso() {
+  if (!podeTela('jorSemDescanso')) return '';
+  const l = resumoSemDescanso(() => { if ($('telaJorPainel') && !$('telaJorPainel').hidden) desenharPainel(); });
+  if (!l?.length) return '';
+  const um = x => `${esc(x.nome)} (${x.n} dias, até ${x.fim.slice(8, 10)}/${x.fim.slice(5, 7)})`;
+  return `<div class="jor-caixa alerta"><b>${l.length} pessoa(s) há 6 dias ou mais sem descansar</b>, pelos boletins recebidos:
+    ${l.slice(0, 8).map(um).join(', ')}${l.length > 8 ? ` e mais ${l.length - 8}` : ''}.
+    <button class="btn mini" data-ir-fer="jorSemDescanso">Quem não descansou</button></div>`;
 }
 
 /* Admissão e demissão no painel (23/10/2026): só para quem enxerga o Painel do submódulo. */
@@ -2516,5 +2533,5 @@ export function ligarJornada(navegar) {
 }
 
 const telaAtual = () =>
-  ['jorPainel','jorLancar','jorBoletins','jorExtras','jorDescansos','jorEscala','jorAbatimento','jorFechamento','jorHistorico','jorRelatorios','jorConfig']
+  ['jorPainel','jorLancar','jorBoletins','jorExtras','jorDescansos','jorSemDescanso','jorEscala','jorAbatimento','jorFechamento','jorHistorico','jorRelatorios','jorConfig']
     .find(t => !$('tela' + t.charAt(0).toUpperCase() + t.slice(1))?.hidden) || 'jorPainel';

@@ -201,6 +201,7 @@ function abrirAba(nome) {
   $('telaJorBoletins').hidden     = nome !== 'jorBoletins';
   $('telaJorExtras').hidden       = nome !== 'jorExtras';
   $('telaJorDescansos').hidden    = nome !== 'jorDescansos';
+  $('telaJorSemDescanso').hidden  = nome !== 'jorSemDescanso';
   $('telaJorEscala').hidden       = nome !== 'jorEscala';
   $('telaJorFechamento').hidden   = nome !== 'jorFechamento';
   $('telaJorAbatimento').hidden   = nome !== 'jorAbatimento';

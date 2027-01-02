@@ -363,6 +363,16 @@ export async function boletinsComTipo(ini, fim) {
   return soMeuDp([...mapa.values()]);
 }
 
+/** Marcações de Boletins diários de um período, só para conta: não mexe no
+    cache nem nas pendências (02/01/2027, Quem não descansou). */
+export async function marcasDoPeriodo(ini, fim) {
+  const c = estado.cliente;
+  const local = dados.bolEntregas.filter(x => x.data >= ini && x.data <= fim);
+  if (!c || !estado.sessao) return local;
+  return soMeuDp(await todas(() => c.from(TABELAS.bolEntregas).select('funcionario_id,data,situacao')
+    .gte('data', ini).lte('data', fim).order('data').order('chave')));
+}
+
 /** Apurações de uma lista de boletins (Marcado × Conferido por período). */
 export async function apuracoesDe(ids) {
   const c = estado.cliente;
